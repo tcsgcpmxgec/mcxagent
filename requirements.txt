@@ -1,9 +1,9 @@
 fastapi>=0.115.0,<1.0.0
 uvicorn[standard]>=0.32.0,<1.0.0
 pydantic>=2.9.0,<3.0.0
-numpy>=1.26.0,<3.0.0
+numpy>=1.26.0,<2.0.0
 pandas>=2.2.0,<3.0.0
-pandas-ta>=0.3.14b0
+git+https://github.com/twopirllc/pandas-ta.git
 google-genai>=1.0.0,<2.0.0
 langgraph>=0.2.0,<1.0.0
 google-cloud-secret-manager>=2.21.0,<3.0.0
