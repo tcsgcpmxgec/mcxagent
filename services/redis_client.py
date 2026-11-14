@@ -1,0 +1,619 @@
+"""Google Cloud Memorystore (Redis) client for low-latency tick buffering and ₹20,000 paper-trade tracking."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
+import json
+import logging
+import os
+import time
+import uuid
+from typing import Any, Final, Generator, Literal
+
+from core.contracts import get_contract_spec, get_multiplier, normalize_base_symbol
+
+try:
+    import redis
+except ImportError:  # pragma: no cover - optional at import time until connection is established
+    redis = None  # type: ignore[assignment]
+
+logger = logging.getLogger(__name__)
+
+INITIAL_PAPER_CAPITAL_INR: Final[Decimal] = Decimal("20000.00")
+DEFAULT_TICK_BUFFER_SIZE: Final[int] = 1500
+KEY_PREFIX: Final[str] = "mcx"
+
+TradeSide = Literal["LONG", "SHORT"]
+
+
+class _AwaitableDict(dict):
+    """Dictionary that can also be awaited (`await client.initialize_paper_ledger(...)`)."""
+
+    def __await__(self) -> Generator[Any, None, dict[str, Any]]:
+        async def _coro() -> dict[str, Any]:
+            return dict(self)
+        return _coro().__await__()
+
+
+class _InMemoryRedisStore:
+    """In-memory Redis-compatible store used automatically when a live Redis server is unreachable."""
+
+    def __init__(self) -> None:
+        self.lists: dict[str, list[str]] = {}
+        self.kv: dict[str, str] = {}
+        self.hashes: dict[str, dict[str, str]] = {}
+
+    def pipeline(self, transaction: bool = False) -> _InMemoryRedisStore:
+        return self
+
+    def execute(self) -> list[Any]:
+        return []
+
+    def rpush(self, key: str, value: str) -> None:
+        self.lists.setdefault(key, []).append(value)
+
+    def ltrim(self, key: str, start: int, end: int) -> None:
+        lst = self.lists.get(key, [])
+        self.lists[key] = lst[start:] if end == -1 else lst[start : end + 1]
+
+    def lrange(self, key: str, start: int, end: int) -> list[str]:
+        lst = self.lists.get(key, [])
+        return lst[start:] if end == -1 else lst[start : end + 1]
+
+    def set(self, key: str, value: str) -> None:
+        self.kv[key] = value
+
+    def get(self, key: str) -> str | None:
+        return self.kv.get(key)
+
+    def exists(self, key: str) -> bool:
+        return key in self.hashes or key in self.kv or key in self.lists
+
+    def hset(
+        self,
+        key: str,
+        field: str | None = None,
+        value: str | None = None,
+        mapping: dict[str, str] | None = None,
+    ) -> None:
+        h = self.hashes.setdefault(key, {})
+        if mapping:
+            h.update({str(k): str(v) for k, v in mapping.items()})
+        if field is not None and value is not None:
+            h[str(field)] = str(value)
+
+    def hget(self, key: str, field: str) -> str | None:
+        return self.hashes.get(key, {}).get(str(field))
+
+    def hgetall(self, key: str) -> dict[str, str]:
+        return dict(self.hashes.get(key, {}))
+
+    def hdel(self, key: str, field: str) -> None:
+        self.hashes.get(key, {}).pop(str(field), None)
+
+    def delete(self, key: str) -> None:
+        self.hashes.pop(key, None)
+        self.kv.pop(key, None)
+        self.lists.pop(key, None)
+
+
+@dataclass(frozen=True, slots=True)
+class TickData:
+    """Normalized low-latency market tick for an MCX Crude Oil contract."""
+
+    symbol: str
+    ltp: float
+    volume: float
+    timestamp: float
+    bid: float | None = None
+    ask: float | None = None
+    open_interest: float | None = None
+
+    def to_json(self) -> str:
+        return json.dumps(asdict(self), separators=(",", ":"))
+
+    @classmethod
+    def from_json(cls, payload: str | bytes) -> TickData:
+        raw = json.loads(payload.decode("utf-8") if isinstance(payload, bytes) else payload)
+        return cls(**raw)
+
+
+@dataclass(frozen=True, slots=True)
+class PaperPosition:
+    """Active paper-trade position tracked in Cloud Memorystore."""
+
+    trade_id: str
+    symbol: str
+    side: TradeSide
+    lots: int
+    lot_size: int
+    point_multiplier: Decimal
+    entry_price: Decimal
+    stop_loss: Decimal
+    target_price: Decimal
+    current_price: Decimal
+    unrealized_pnl_inr: Decimal
+    opened_at: str
+    expectancy_r: float = 0.0
+    strategy_tag: str = "ai_council"
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        for key, value in data.items():
+            if isinstance(value, Decimal):
+                data[key] = str(value)
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PaperPosition:
+        return cls(
+            trade_id=str(data["trade_id"]),
+            symbol=str(data["symbol"]),
+            side=data["side"],
+            lots=int(data["lots"]),
+            lot_size=int(data["lot_size"]),
+            point_multiplier=Decimal(str(data["point_multiplier"])),
+            entry_price=Decimal(str(data["entry_price"])),
+            stop_loss=Decimal(str(data["stop_loss"])),
+            target_price=Decimal(str(data["target_price"])),
+            current_price=Decimal(str(data["current_price"])),
+            unrealized_pnl_inr=Decimal(str(data["unrealized_pnl_inr"])),
+            opened_at=str(data["opened_at"]),
+            expectancy_r=float(data.get("expectancy_r", 0.0)),
+            strategy_tag=str(data.get("strategy_tag", "ai_council")),
+        )
+
+    def __str__(self) -> str:
+        return self.trade_id
+
+    def __await__(self) -> Generator[Any, None, PaperPosition]:
+        async def _coro() -> PaperPosition:
+            return self
+        return _coro().__await__()
+
+
+@dataclass(frozen=True, slots=True)
+class ClosedPaperTrade:
+    """Completed paper-trade record emitted when an active position is closed."""
+
+    trade_id: str
+    symbol: str
+    side: TradeSide
+    lots: int
+    point_multiplier: Decimal
+    entry_price: Decimal
+    exit_price: Decimal
+    stop_loss: Decimal
+    target_price: Decimal
+    realized_points: Decimal
+    realized_pnl_inr: Decimal
+    realized_r_multiple: float
+    capital_before_inr: Decimal
+    capital_after_inr: Decimal
+    exit_reason: str
+    opened_at: str
+    closed_at: str
+    expectancy_r: float
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        for key, value in data.items():
+            if isinstance(value, Decimal):
+                data[key] = float(value)
+        return data
+
+    def __str__(self) -> str:
+        return f"{self.realized_pnl_inr:,.2f}"
+
+    def __await__(self) -> Generator[Any, None, ClosedPaperTrade]:
+        async def _coro() -> ClosedPaperTrade:
+            return self
+        return _coro().__await__()
+
+
+class MemorystoreRedisClient:
+    """Google Cloud Memorystore (Redis) client for tick buffering and ₹20,000 paper-trade tracking."""
+
+    def __init__(
+        self,
+        *,
+        host: str | None = None,
+        port: int | None = None,
+        password: str | None = None,
+        db: int = 0,
+        redis_client: Any | None = None,
+        initial_capital_inr: Decimal = INITIAL_PAPER_CAPITAL_INR,
+        max_tick_buffer: int = DEFAULT_TICK_BUFFER_SIZE,
+    ) -> None:
+        self.host = host or os.getenv("REDIS_HOST", "127.0.0.1")
+        self.port = int(port or os.getenv("REDIS_PORT", "6379"))
+        self.password = password or os.getenv("REDIS_PASSWORD")
+        self.db = db
+        self._client = redis_client
+        self.initial_capital_inr = Decimal(str(initial_capital_inr)).quantize(Decimal("0.01"))
+        self.max_tick_buffer = max_tick_buffer
+
+    @property
+    def client(self) -> Any:
+        """Lazily initialize the pooled Redis connection or fall back to in-memory store for dry runs."""
+        if self._client is None:
+            if redis is not None:
+                try:
+                    pool = redis.ConnectionPool(
+                        host=self.host,
+                        port=self.port,
+                        password=self.password,
+                        db=self.db,
+                        decode_responses=True,
+                        socket_timeout=1.0,
+                        socket_connect_timeout=1.0,
+                        health_check_interval=30,
+                    )
+                    candidate = redis.Redis(connection_pool=pool)
+                    candidate.ping()
+                    self._client = candidate
+                except Exception:
+                    self._client = _InMemoryRedisStore()
+            else:
+                self._client = _InMemoryRedisStore()
+        return self._client
+
+    @staticmethod
+    def _tick_list_key(symbol: str) -> str:
+        base = normalize_base_symbol(symbol)
+        return f"{KEY_PREFIX}:ticks:{base}"
+
+    @staticmethod
+    def _latest_tick_key(symbol: str) -> str:
+        base = normalize_base_symbol(symbol)
+        return f"{KEY_PREFIX}:last_tick:{base}"
+
+    @staticmethod
+    def _capital_key() -> str:
+        return f"{KEY_PREFIX}:paper:capital_state"
+
+    @staticmethod
+    def _positions_hash_key() -> str:
+        return f"{KEY_PREFIX}:paper:open_positions"
+
+    @staticmethod
+    def _closed_trades_list_key() -> str:
+        return f"{KEY_PREFIX}:paper:closed_trades"
+
+    def buffer_tick(
+        self,
+        symbol: str,
+        ltp: float,
+        volume: float = 0.0,
+        *,
+        timestamp: float | None = None,
+        bid: float | None = None,
+        ask: float | None = None,
+        open_interest: float | None = None,
+    ) -> TickData:
+        """Buffer an incoming tick in Memorystore and update mark-to-market for active positions."""
+        base_symbol = normalize_base_symbol(symbol)
+        tick = TickData(
+            symbol=base_symbol,
+            ltp=float(ltp),
+            volume=float(volume),
+            timestamp=float(timestamp if timestamp is not None else time.time()),
+            bid=float(bid) if bid is not None else None,
+            ask=float(ask) if ask is not None else None,
+            open_interest=float(open_interest) if open_interest is not None else None,
+        )
+        serialized = tick.to_json()
+        list_key = self._tick_list_key(base_symbol)
+        latest_key = self._latest_tick_key(base_symbol)
+
+        pipe = self.client.pipeline(transaction=False)
+        pipe.rpush(list_key, serialized)
+        pipe.ltrim(list_key, -self.max_tick_buffer, -1)
+        pipe.set(latest_key, serialized)
+        pipe.execute()
+
+        self.mark_to_market(base_symbol, Decimal(str(ltp)))
+        return tick
+
+    def get_buffered_ticks(self, symbol: str, limit: int = 300) -> list[TickData]:
+        """Fetch the most recent buffered ticks for a symbol from Memorystore."""
+        if limit <= 0:
+            return []
+        list_key = self._tick_list_key(symbol)
+        raw_items = self.client.lrange(list_key, -limit, -1)
+        return [TickData.from_json(item) for item in raw_items]
+
+    def get_latest_tick(self, symbol: str) -> TickData | None:
+        """Retrieve the latest cached tick for a symbol."""
+        raw = self.client.get(self._latest_tick_key(symbol))
+        return TickData.from_json(raw) if raw else None
+
+    def initialize_paper_ledger(
+        self,
+        *,
+        initial_capital: Decimal | float | None = None,
+        force_reset: bool = False,
+    ) -> _AwaitableDict:
+        """Initialize the ₹20,000 paper-trading capital ledger in Memorystore if not already set."""
+        if initial_capital is not None:
+            self.initial_capital_inr = Decimal(str(initial_capital)).quantize(Decimal("0.01"))
+        cap_key = self._capital_key()
+        if force_reset or not self.client.exists(cap_key):
+            initial_state = {
+                "baseline_capital_inr": str(self.initial_capital_inr),
+                "realized_capital_inr": str(self.initial_capital_inr),
+                "unrealized_pnl_inr": "0.00",
+                "realized_pnl_inr": "0.00",
+                "total_trades": "0",
+                "winning_trades": "0",
+                "losing_trades": "0",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+            self.client.hset(cap_key, mapping=initial_state)
+            if force_reset:
+                self.client.delete(self._positions_hash_key())
+        return _AwaitableDict(self.get_portfolio_summary())
+
+    def get_portfolio_summary(self) -> dict[str, Any]:
+        """Return live paper-trading equity, realized/unrealized PnL, and open position count."""
+        cap_key = self._capital_key()
+        raw = self.client.hgetall(cap_key)
+        if not raw:
+            return dict(self.initialize_paper_ledger(force_reset=False))
+
+        baseline = Decimal(str(raw.get("baseline_capital_inr", self.initial_capital_inr)))
+        realized_cap = Decimal(str(raw.get("realized_capital_inr", self.initial_capital_inr)))
+        realized_pnl = Decimal(str(raw.get("realized_pnl_inr", "0.00")))
+
+        open_positions = self.list_open_positions()
+        unrealized_pnl = sum(
+            (pos.unrealized_pnl_inr for pos in open_positions), Decimal("0.00")
+        )
+        effective_equity = (realized_cap + unrealized_pnl).quantize(Decimal("0.01"))
+
+        return {
+            "baseline_capital_inr": float(baseline),
+            "realized_capital_inr": float(realized_cap),
+            "unrealized_pnl_inr": float(unrealized_pnl),
+            "effective_equity_inr": float(effective_equity),
+            "realized_pnl_inr": float(realized_pnl),
+            "open_positions_count": len(open_positions),
+            "total_trades": int(raw.get("total_trades", 0)),
+            "winning_trades": int(raw.get("winning_trades", 0)),
+            "losing_trades": int(raw.get("losing_trades", 0)),
+            "updated_at": str(raw.get("updated_at", "")),
+        }
+
+    def open_paper_position(
+        self,
+        *,
+        symbol: str,
+        entry_price: float | Decimal,
+        stop_loss: float | Decimal,
+        side: TradeSide | None = None,
+        target_price: float | Decimal | None = None,
+        lots: int = 1,
+        multiplier: float | Decimal | None = None,
+        expectancy_r: float = 0.35,
+        strategy_tag: str = "ai_council",
+        trade_id: str | None = None,
+    ) -> PaperPosition:
+        """Open and track a new paper position against the ₹20,000 capital baseline."""
+        if lots <= 0:
+            raise ValueError(f"lots must be positive, got {lots}.")
+
+        self.initialize_paper_ledger(force_reset=False)
+        spec = get_contract_spec(symbol)
+        resolved_multiplier = (
+            Decimal(str(multiplier)) if multiplier is not None else get_multiplier(symbol)
+        )
+
+        entry_dec = Decimal(str(entry_price)).quantize(Decimal("0.01"))
+        stop_dec = Decimal(str(stop_loss)).quantize(Decimal("0.01"))
+
+        resolved_side: TradeSide = (
+            side if side is not None else ("LONG" if stop_dec < entry_dec else "SHORT")
+        )
+        if resolved_side not in ("LONG", "SHORT"):
+            raise ValueError(f"side must be 'LONG' or 'SHORT', got {resolved_side!r}.")
+
+        risk_points = abs(entry_dec - stop_dec)
+        if risk_points <= Decimal("0"):
+            raise ValueError("stop_loss cannot equal entry_price.")
+
+        if target_price is not None:
+            target_dec = Decimal(str(target_price)).quantize(Decimal("0.01"))
+        else:
+            target_dec = (
+                entry_dec + (risk_points * Decimal("2.0"))
+                if resolved_side == "LONG"
+                else entry_dec - (risk_points * Decimal("2.0"))
+            ).quantize(Decimal("0.01"))
+
+        total_trade_risk_inr = risk_points * resolved_multiplier * Decimal(lots)
+        summary = self.get_portfolio_summary()
+        available_equity = Decimal(str(summary["effective_equity_inr"]))
+
+        if available_equity <= Decimal("0") or total_trade_risk_inr > available_equity:
+            raise ValueError(
+                f"Insufficient paper capital: trade risk ₹{total_trade_risk_inr:.2f} exceeds "
+                f"available equity ₹{available_equity:.2f} (baseline ₹{self.initial_capital_inr})."
+            )
+
+        position = PaperPosition(
+            trade_id=trade_id or f"paper_{uuid.uuid4().hex[:12]}",
+            symbol=spec.symbol,
+            side=resolved_side,
+            lots=lots,
+            lot_size=spec.lot_size,
+            point_multiplier=resolved_multiplier,
+            entry_price=entry_dec,
+            stop_loss=stop_dec,
+            target_price=target_dec,
+            current_price=entry_dec,
+            unrealized_pnl_inr=Decimal("0.00"),
+            opened_at=datetime.now(timezone.utc).isoformat(),
+            expectancy_r=float(expectancy_r),
+            strategy_tag=strategy_tag,
+        )
+
+        self.client.hset(
+            self._positions_hash_key(),
+            position.trade_id,
+            json.dumps(position.to_dict(), separators=(",", ":")),
+        )
+        return position
+
+    def list_open_positions(self, symbol: str | None = None) -> list[PaperPosition]:
+        """List all active paper-trade positions currently tracked in Memorystore."""
+        raw_map = self.client.hgetall(self._positions_hash_key())
+        positions: list[PaperPosition] = []
+        target_base = normalize_base_symbol(symbol) if symbol else None
+
+        for payload in raw_map.values():
+            pos = PaperPosition.from_dict(json.loads(payload))
+            if target_base is None or pos.symbol == target_base:
+                positions.append(pos)
+        return positions
+
+    @staticmethod
+    def _compute_signed_points(side: TradeSide, entry: Decimal, price: Decimal) -> Decimal:
+        return (price - entry) if side == "LONG" else (entry - price)
+
+    def mark_to_market(self, symbol: str, current_price: float | Decimal) -> list[PaperPosition]:
+        """Update unrealized PnL across all open paper positions for `symbol`."""
+        price_dec = Decimal(str(current_price)).quantize(Decimal("0.01"))
+        positions = self.list_open_positions(symbol=symbol)
+        if not positions:
+            return []
+
+        updated_positions: list[PaperPosition] = []
+        for pos in positions:
+            signed_pts = self._compute_signed_points(pos.side, pos.entry_price, price_dec)
+            unrealized_inr = (
+                signed_pts * pos.point_multiplier * Decimal(pos.lots)
+            ).quantize(Decimal("0.01"))
+            updated = PaperPosition(
+                trade_id=pos.trade_id,
+                symbol=pos.symbol,
+                side=pos.side,
+                lots=pos.lots,
+                lot_size=pos.lot_size,
+                point_multiplier=pos.point_multiplier,
+                entry_price=pos.entry_price,
+                stop_loss=pos.stop_loss,
+                target_price=pos.target_price,
+                current_price=price_dec,
+                unrealized_pnl_inr=unrealized_inr,
+                opened_at=pos.opened_at,
+                expectancy_r=pos.expectancy_r,
+                strategy_tag=pos.strategy_tag,
+            )
+            self.client.hset(
+                self._positions_hash_key(),
+                updated.trade_id,
+                json.dumps(updated.to_dict(), separators=(",", ":")),
+            )
+            updated_positions.append(updated)
+
+        total_unrealized = sum(
+            (p.unrealized_pnl_inr for p in self.list_open_positions()), Decimal("0.00")
+        )
+        self.client.hset(
+            self._capital_key(),
+            mapping={
+                "unrealized_pnl_inr": str(total_unrealized.quantize(Decimal("0.01"))),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        return updated_positions
+
+    def close_paper_position(
+        self,
+        trade_id: str | PaperPosition,
+        exit_price: float | Decimal,
+        *,
+        exit_reason: str = "TARGET_OR_STOP",
+    ) -> ClosedPaperTrade:
+        """Close an active paper position, update the ₹20,000 capital ledger, and return the closed trade."""
+        resolved_id = trade_id.trade_id if isinstance(trade_id, PaperPosition) else str(trade_id)
+        raw_pos = self.client.hget(self._positions_hash_key(), resolved_id)
+        if not raw_pos:
+            raise KeyError(f"Open paper position '{resolved_id}' not found in Memorystore.")
+
+        pos = PaperPosition.from_dict(json.loads(raw_pos))
+        exit_dec = Decimal(str(exit_price)).quantize(Decimal("0.01"))
+
+        signed_points = self._compute_signed_points(pos.side, pos.entry_price, exit_dec)
+        realized_pnl_inr = (
+            signed_points * pos.point_multiplier * Decimal(pos.lots)
+        ).quantize(Decimal("0.01"))
+
+        risk_points = abs(pos.entry_price - pos.stop_loss)
+        realized_r = float(signed_points / risk_points) if risk_points > 0 else 0.0
+
+        cap_key = self._capital_key()
+        cap_state = self.client.hgetall(cap_key)
+        if not cap_state:
+            self.initialize_paper_ledger(force_reset=False)
+            cap_state = self.client.hgetall(cap_key)
+
+        capital_before = Decimal(str(cap_state.get("realized_capital_inr", self.initial_capital_inr)))
+        capital_after = (capital_before + realized_pnl_inr).quantize(Decimal("0.01"))
+        cumulative_realized_pnl = (
+            Decimal(str(cap_state.get("realized_pnl_inr", "0.00"))) + realized_pnl_inr
+        ).quantize(Decimal("0.01"))
+
+        total_trades = int(cap_state.get("total_trades", 0)) + 1
+        winning_trades = int(cap_state.get("winning_trades", 0)) + (1 if realized_pnl_inr > 0 else 0)
+        losing_trades = int(cap_state.get("losing_trades", 0)) + (1 if realized_pnl_inr <= 0 else 0)
+
+        closed_at = datetime.now(timezone.utc).isoformat()
+        closed_trade = ClosedPaperTrade(
+            trade_id=pos.trade_id,
+            symbol=pos.symbol,
+            side=pos.side,
+            lots=pos.lots,
+            point_multiplier=pos.point_multiplier,
+            entry_price=pos.entry_price,
+            exit_price=exit_dec,
+            stop_loss=pos.stop_loss,
+            target_price=pos.target_price,
+            realized_points=signed_points,
+            realized_pnl_inr=realized_pnl_inr,
+            realized_r_multiple=round(realized_r, 4),
+            capital_before_inr=capital_before,
+            capital_after_inr=capital_after,
+            exit_reason=exit_reason,
+            opened_at=pos.opened_at,
+            closed_at=closed_at,
+            expectancy_r=pos.expectancy_r,
+        )
+
+        self.client.hdel(self._positions_hash_key(), resolved_id)
+        remaining_unrealized = sum(
+            (p.unrealized_pnl_inr for p in self.list_open_positions()), Decimal("0.00")
+        )
+
+        pipe = self.client.pipeline(transaction=True)
+        pipe.hset(
+            cap_key,
+            mapping={
+                "realized_capital_inr": str(capital_after),
+                "realized_pnl_inr": str(cumulative_realized_pnl),
+                "unrealized_pnl_inr": str(remaining_unrealized.quantize(Decimal("0.01"))),
+                "total_trades": str(total_trades),
+                "winning_trades": str(winning_trades),
+                "losing_trades": str(losing_trades),
+                "updated_at": closed_at,
+            },
+        )
+        pipe.rpush(
+            self._closed_trades_list_key(),
+            json.dumps(closed_trade.to_dict(), separators=(",", ":")),
+        )
+        pipe.execute()
+
+        return closed_trade

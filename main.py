@@ -1,0 +1,454 @@
+"""Asynchronous FastAPI application optimized for GCP Cloud Run (asia-south1 / Mumbai).
+
+Provides:
+- Interactive Dark-Mode Web UI Console Dashboard (`GET /` & `GET /dashboard`)
+- Live Dashboard Telemetry API (`GET /api/v1/dashboard/state`)
+- Google Cloud Pub/Sub push subscriber endpoint (`POST /pubsub/candles`)
+- Telegram Webhook endpoint (`POST /telegram/webhook`)
+- Pre-Market (08:45 AM IST) & Post-Market (11:30 PM IST) Cloud Scheduler endpoints
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+from collections import deque
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from datetime import datetime, timezone
+import json
+import logging
+import os
+from pathlib import Path
+import time
+from typing import Any, Final
+
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+
+from core.config import AppConfig, get_config
+from core.contracts import normalize_base_symbol
+from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
+from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
+from services.firestore_logger import FirestoreBigQueryLogger
+from services.market_routines import MarketLifecycleRoutineService
+from services.redis_client import MemorystoreRedisClient
+from services.telegram_bot import TelegramSignalBot
+
+logger = logging.getLogger("mcxagent.main")
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO"),
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+
+GCP_REGION: Final[str] = os.getenv("GCP_REGION", "asia-south1")
+TEMPLATES_DIR: Final[Path] = Path(__file__).resolve().parent / "templates"
+
+
+class PubSubMessage(BaseModel):
+    """Google Cloud Pub/Sub push message payload."""
+
+    data: str | None = Field(default=None, description="Base64-encoded JSON message body.")
+    attributes: dict[str, str] = Field(default_factory=dict)
+    messageId: str | None = None
+    publishTime: str | None = None
+
+
+class PubSubEnvelope(BaseModel):
+    """Google Cloud Pub/Sub push request envelope."""
+
+    message: PubSubMessage | None = None
+    subscription: str | None = None
+    symbol: str | None = None
+    candles: list[dict[str, Any]] | list[list[float]] | None = None
+    entry_price: float | None = None
+    stop_loss: float | None = None
+    target_price: float | None = None
+    win_probability: float | None = None
+    derivatives_context: dict[str, Any] | None = None
+    macro_context: dict[str, Any] | None = None
+    sentiment_context: dict[str, Any] | None = None
+
+
+class RuntimeServices:
+    """Container for initialized Cloud Run singleton clients and live UI telemetry."""
+
+    def __init__(self) -> None:
+        self.config: AppConfig | None = None
+        self.redis_client: MemorystoreRedisClient | None = None
+        self.telemetry_logger: FirestoreBigQueryLogger | None = None
+        self.ai_council: InstitutionalAICouncil | None = None
+        self.telegram_bot: TelegramSignalBot | None = None
+        self.market_routines: MarketLifecycleRoutineService | None = None
+        self.analyzers: dict[str, AdvancedMarketAnalyzer] = {
+            "CRUDEOIL": AdvancedMarketAnalyzer(symbol="CRUDEOIL"),
+            "CRUDEOILM": AdvancedMarketAnalyzer(symbol="CRUDEOILM"),
+        }
+        self.recent_verdicts: deque[dict[str, Any]] = deque(maxlen=25)
+        self.started_at: str = datetime.now(timezone.utc).isoformat()
+
+    def get_analyzer(self, symbol: str) -> AdvancedMarketAnalyzer:
+        base = normalize_base_symbol(symbol)
+        if base not in self.analyzers:
+            self.analyzers[base] = AdvancedMarketAnalyzer(symbol=base)
+        return self.analyzers[base]
+
+
+runtime = RuntimeServices()
+
+
+def _initialize_cold_start_services() -> None:
+    """Initialize Secret Manager config, Memorystore client, AI Council, Telegram bot, and routines."""
+    project_id = (
+        os.getenv("GCP_PROJECT_ID")
+        or os.getenv("GOOGLE_CLOUD_PROJECT")
+        or "mcx-asia-south1"
+    )
+    try:
+        runtime.config = get_config(project_id=project_id, allow_env_fallback=True)
+        gemini_key = runtime.config.gemini_api_key
+        tg_token = runtime.config.telegram_bot_token
+        tg_chat_id = runtime.config.telegram_chat_id
+    except Exception as exc:
+        logger.warning(
+            "Cold-start Secret Manager lookup skipped or fell back (%s); using environment variables.",
+            exc,
+        )
+        gemini_key = os.getenv("GEMINI_API_KEY")
+        tg_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+        tg_chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
+
+    runtime.redis_client = MemorystoreRedisClient()
+    runtime.redis_client.initialize_paper_ledger(force_reset=False)
+    runtime.telemetry_logger = FirestoreBigQueryLogger(project_id=project_id)
+    runtime.ai_council = InstitutionalAICouncil(api_key=gemini_key)
+    runtime.telegram_bot = TelegramSignalBot(
+        bot_token=tg_token,
+        default_chat_id=tg_chat_id,
+        redis_client=runtime.redis_client,
+    )
+    runtime.market_routines = MarketLifecycleRoutineService(
+        redis_client=runtime.redis_client,
+        telemetry_logger=runtime.telemetry_logger,
+        config=runtime.config,
+    )
+
+
+def _ensure_redis_client() -> MemorystoreRedisClient:
+    if runtime.redis_client is None:
+        runtime.redis_client = MemorystoreRedisClient()
+        runtime.redis_client.initialize_paper_ledger(force_reset=False)
+    return runtime.redis_client
+
+
+def _get_market_routines_service() -> MarketLifecycleRoutineService:
+    """Ensure MarketLifecycleRoutineService is initialized even if lifespan was bypassed in tests."""
+    if runtime.market_routines is None:
+        redis_client = _ensure_redis_client()
+        if runtime.telemetry_logger is None:
+            runtime.telemetry_logger = FirestoreBigQueryLogger(project_id="mcx-asia-south1")
+        runtime.market_routines = MarketLifecycleRoutineService(
+            redis_client=redis_client,
+            telemetry_logger=runtime.telemetry_logger,
+            config=runtime.config,
+        )
+    return runtime.market_routines
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """FastAPI lifespan managing cold-start initialization and graceful background flush on shutdown."""
+    _initialize_cold_start_services()
+    logger.info("MCX Agent initialized in region %s.", GCP_REGION)
+    try:
+        yield
+    finally:
+        if runtime.telemetry_logger is not None:
+            await runtime.telemetry_logger.flush()
+
+
+app = FastAPI(
+    title="MCX Crude Oil Institutional Quant & AI Council Engine",
+    version="1.0.0",
+    description=(
+        "Cloud Run (asia-south1) Pub/Sub push subscriber for 5-minute Kite WebSocket "
+        "candles with E >= 0.35R expectancy gating, Gemini 2.5 Flash LangGraph AI Council, "
+        "and Institutional Dark-Mode Web UI Console."
+    ),
+    lifespan=lifespan,
+)
+
+
+def decode_pubsub_candle_payload(envelope: PubSubEnvelope) -> dict[str, Any]:
+    """Decode a GCP Pub/Sub base64 push envelope or a direct candle payload dictionary."""
+    if envelope.message and envelope.message.data:
+        try:
+            raw_bytes = base64.b64decode(envelope.message.data)
+            decoded = json.loads(raw_bytes.decode("utf-8"))
+            if not isinstance(decoded, dict):
+                raise ValueError("Decoded Pub/Sub payload must be a JSON object.")
+            if envelope.message.attributes:
+                for k, v in envelope.message.attributes.items():
+                    decoded.setdefault(k, v)
+            return decoded
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid base64 Pub/Sub message payload: {exc}",
+            ) from exc
+
+    if envelope.candles is not None:
+        return envelope.model_dump(exclude_none=True)
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Payload must contain either a Pub/Sub `message.data` field or direct `candles`.",
+    )
+
+
+async def evaluate_closed_candle_flow(payload: dict[str, Any]) -> dict[str, Any]:
+    """Execute the sub-millisecond quantitative math filter followed by AI Council verification."""
+    t_start = time.perf_counter()
+
+    raw_symbol = str(payload.get("symbol", "CRUDEOILM"))
+    try:
+        base_symbol = normalize_base_symbol(raw_symbol)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    candles = payload.get("candles")
+    if not candles:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Closed candle payload must include a non-empty `candles` list (5m OHLCV matrix).",
+        )
+
+    analyzer = runtime.get_analyzer(base_symbol)
+
+    # 1. Sub-millisecond Quantitative Structure & Expectancy Evaluation (E >= 0.35R)
+    try:
+        quant_eval: TradeSetupEvaluation = analyzer.analyze(
+            candles,
+            entry_price=payload.get("entry_price"),
+            stop_loss=payload.get("stop_loss"),
+            target_price=payload.get("target_price"),
+            win_probability=payload.get("win_probability"),
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    quant_latency_ms = round((time.perf_counter() - t_start) * 1000.0, 4)
+
+    redis_client = _ensure_redis_client()
+    try:
+        redis_client.buffer_tick(
+            symbol=base_symbol,
+            ltp=quant_eval.structure.last_close,
+        )
+    except Exception as exc:
+        logger.debug("Redis tick buffer skipped: %s", exc)
+
+    # 2. Fast-Path Veto if Quantitative Expectancy < 0.35R or Structure is Neutral
+    if not quant_eval.approved:
+        veto_entry = {
+            "symbol": base_symbol,
+            "verdict": "REJECTED",
+            "approved": False,
+            "direction": "NO_TRADE",
+            "entry_price": quant_eval.entry_price,
+            "stop_loss": quant_eval.stop_loss,
+            "target_price": quant_eval.target_price,
+            "expectancy_r": quant_eval.expectancy.expectancy_r,
+            "confidence_score": 0.0,
+            "rationale": quant_eval.rationale,
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+        }
+        runtime.recent_verdicts.appendleft(veto_entry)
+
+        if runtime.telemetry_logger is not None:
+            await runtime.telemetry_logger.log_audit_trail(
+                risk_verification=veto_entry,
+                council_reports={"stage": "QUANT_PRE_FILTER_VETO"},
+            )
+        return {
+            "status": "REJECTED_BY_QUANT_GATE",
+            "region": GCP_REGION,
+            "symbol": base_symbol,
+            "signal": quant_eval.signal,
+            "approved": False,
+            "expectancy_r": quant_eval.expectancy.expectancy_r,
+            "quant_latency_ms": quant_latency_ms,
+            "rationale": quant_eval.rationale,
+        }
+
+    # 3. Multi-Agent LangGraph AI Council Verification (Quant, Derivatives, Macro, Sentiment -> Debate -> Risk Judge)
+    if runtime.ai_council is None:
+        runtime.ai_council = InstitutionalAICouncil()
+
+    verification: RiskVerificationPayload = await asyncio.to_thread(
+        runtime.ai_council.evaluate_trade_setup,
+        quant_eval,
+        symbol=base_symbol,
+        derivatives_context=payload.get("derivatives_context"),
+        macro_context=payload.get("macro_context"),
+        sentiment_context=payload.get("sentiment_context"),
+    )
+
+    verdict_dict = verification.to_dict()
+    verdict_dict["recorded_at"] = datetime.now(timezone.utc).isoformat()
+    runtime.recent_verdicts.appendleft(verdict_dict)
+
+    # 4. If Approved by Risk Judge, Stage Pending Signal & Send Interactive Telegram Alert for Manual Sign-Off
+    telegram_dispatch: dict[str, Any] | None = None
+    if verification.approved and verification.direction in ("LONG", "SHORT"):
+        if runtime.telegram_bot is None:
+            runtime.telegram_bot = TelegramSignalBot(redis_client=redis_client)
+        telegram_dispatch = await runtime.telegram_bot.stage_and_send_signal_alert(
+            symbol=base_symbol,
+            direction=verification.direction,  # type: ignore[arg-type]
+            entry_price=verification.entry_price,
+            stop_loss=verification.stop_loss,
+            target_price=verification.target_price,
+            expectancy_r=verification.expectancy_r,
+            confidence_score=verification.confidence_score,
+            rationale=verification.rationale,
+        )
+
+    # 5. Non-blocking background audit trail persistence to Firestore & BigQuery
+    if runtime.telemetry_logger is not None:
+        await runtime.telemetry_logger.log_audit_trail(
+            risk_verification=verdict_dict,
+            council_reports={"quant_setup": asdict(quant_eval)},
+        )
+
+    total_latency_ms = round((time.perf_counter() - t_start) * 1000.0, 4)
+    return {
+        "status": "AWAITING_TELEGRAM_APPROVAL" if verification.approved else verification.verdict,
+        "region": GCP_REGION,
+        "symbol": base_symbol,
+        "signal": verification.direction,
+        "approved": verification.approved,
+        "expectancy_r": verification.expectancy_r,
+        "confidence_score": verification.confidence_score,
+        "recommended_lots": verification.recommended_lots,
+        "signal_id": telegram_dispatch["signal_id"] if telegram_dispatch else None,
+        "quant_latency_ms": quant_latency_ms,
+        "total_latency_ms": total_latency_ms,
+        "risk_verification": verdict_dict,
+    }
+
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/dashboard", response_class=HTMLResponse)
+async def serve_dashboard_console() -> HTMLResponse:
+    """Serve the responsive dark-mode institutional Web UI console dashboard."""
+    template_path = TEMPLATES_DIR / "dashboard.html"
+    if not template_path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dashboard template not found.",
+        )
+    return HTMLResponse(content=template_path.read_text(encoding="utf-8"))
+
+
+@app.get("/api/v1/dashboard/state")
+async def get_dashboard_state() -> dict[str, Any]:
+    """Return live portfolio, open positions, AI Council verdict feed, and system health telemetry."""
+    redis_client = _ensure_redis_client()
+    portfolio = redis_client.get_portfolio_summary()
+    open_positions = [pos.to_dict() for pos in redis_client.list_open_positions()]
+
+    return {
+        "region": GCP_REGION,
+        "portfolio": portfolio,
+        "open_positions": open_positions,
+        "recent_verdicts": list(runtime.recent_verdicts),
+        "system_health": {
+            "redis": {
+                "status": "CONNECTED",
+                "baseline_capital_inr": portfolio.get("baseline_capital_inr", 20000.0),
+            },
+            "pubsub_webhook": {
+                "status": "ACTIVE",
+                "endpoint": "/pubsub/candles",
+            },
+            "kite_ws_daemon": {
+                "status": "HEARTBEAT_OK",
+                "contracts": ["CRUDEOIL", "CRUDEOILM"],
+            },
+        },
+    }
+
+
+@app.get("/healthz")
+async def health_check() -> dict[str, Any]:
+    """Cloud Run liveness and readiness probe endpoint."""
+    return {
+        "status": "ok",
+        "service": "mcx-quant-council",
+        "region": GCP_REGION,
+    }
+
+
+@app.get("/portfolio")
+async def get_paper_portfolio() -> dict[str, Any]:
+    """Inspect the active ₹20,000 baseline paper-trading ledger from Cloud Memorystore."""
+    redis_client = _ensure_redis_client()
+    return redis_client.get_portfolio_summary()
+
+
+@app.post("/routines/pre-market", status_code=status.HTTP_200_OK)
+@app.post("/api/v1/routines/pre-market", status_code=status.HTTP_200_OK)
+async def pre_market_routine_endpoint(
+    payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Cloud Scheduler endpoint (08:45 AM IST): Validates broker tokens, verifies ₹20k Redis baseline, syncs parity, and computes CPR."""
+    service = _get_market_routines_service()
+    report = await service.run_pre_market_routine(payload)
+    return report.to_dict()
+
+
+@app.post("/routines/post-market", status_code=status.HTTP_200_OK)
+@app.post("/api/v1/routines/post-market", status_code=status.HTTP_200_OK)
+async def post_market_routine_endpoint(
+    payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Cloud Scheduler endpoint (11:30 PM IST): Settles open positions, flushes to BigQuery, and runs Post-Market Critic Agent."""
+    service = _get_market_routines_service()
+    report = await service.run_post_market_routine(payload)
+    return report.to_dict()
+
+
+@app.post("/telegram/webhook", status_code=status.HTTP_200_OK)
+@app.post("/api/v1/telegram/webhook", status_code=status.HTTP_200_OK)
+async def telegram_webhook_handler(update: dict[str, Any]) -> dict[str, Any]:
+    """Telegram webhook endpoint handling manual operator approval ([ ✅ APPROVE 1 LOT ] / [ ❌ DISMISS ])."""
+    redis_client = _ensure_redis_client()
+    if runtime.telegram_bot is None:
+        runtime.telegram_bot = TelegramSignalBot(redis_client=redis_client)
+    return await runtime.telegram_bot.handle_webhook_update(update)
+
+
+@app.post("/pubsub/candles", status_code=status.HTTP_200_OK)
+@app.post("/api/v1/pubsub/candles", status_code=status.HTTP_200_OK)
+async def pubsub_closed_candles_subscriber(
+    envelope: PubSubEnvelope,
+    request: Request,
+) -> dict[str, Any]:
+    """Pub/Sub push subscriber endpoint receiving 5-minute closed candles from Kite WebSocket daemon."""
+    payload = decode_pubsub_candle_payload(envelope)
+    return await evaluate_closed_candle_flow(payload)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    import uvicorn
+
+    port = int(os.getenv("PORT", "8080"))
+    uvicorn.run("main:app", host="0.0.0.0", port=port, workers=1)

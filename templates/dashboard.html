@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="MCX Crude Oil Institutional Multi-Agent Quant & Risk Judge Execution Console (asia-south1)" />
+  <title>MCX Quant &amp; AI Council Console | asia-south1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: hsl(220, 18%, 7%);
+      --bg-surface: hsl(220, 16%, 10%);
+      --bg-elevated: hsl(220, 15%, 13%);
+      --bg-hover: hsl(220, 14%, 16%);
+      --border-subtle: hsl(220, 14%, 18%);
+      --text-primary: hsl(210, 20%, 94%);
+      --text-secondary: hsl(215, 14%, 66%);
+      --text-muted: hsl(215, 12%, 46%);
+      --accent-emerald: hsl(152, 68%, 46%);
+      --accent-emerald-soft: hsla(152, 68%, 46%, 0.12);
+      --accent-amber: hsl(38, 92%, 56%);
+      --accent-amber-soft: hsla(38, 92%, 56%, 0.12);
+      --accent-crimson: hsl(354, 78%, 58%);
+      --accent-crimson-soft: hsla(354, 78%, 58%, 0.12);
+      --accent-cyan: hsl(196, 82%, 54%);
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .console-shell {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 1.5rem 1.75rem 3rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* Top Institutional Header */
+    .console-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .brand-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .brand-group h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .brand-subtitle {
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-elevated);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      padding: 0.5rem 0.9rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 140ms ease, transform 100ms ease;
+    }
+
+    .btn:hover {
+      background-color: var(--bg-hover);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background-color: var(--accent-emerald-soft);
+      color: var(--accent-emerald);
+      border-color: hsla(152, 68%, 46%, 0.35);
+    }
+
+    .btn-primary:hover {
+      background-color: hsla(152, 68%, 46%, 0.2);
+    }
+
+    /* System Health Bar */
+    .health-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 0.875rem;
+    }
+
+    .health-item {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 0.875rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .health-label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    .health-title {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .health-detail {
+      font-size: 0.8125rem;
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.25rem 0.6rem;
+      border-radius: 4px;
+    }
+
+    .status-online {
+      background-color: var(--accent-emerald-soft);
+      color: var(--accent-emerald);
+    }
+
+    .status-standby {
+      background-color: var(--accent-amber-soft);
+      color: var(--accent-amber);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: currentColor;
+    }
+
+    /* Capital & Paper Ledger Metrics Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+    }
+
+    .metric-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 1.15rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .metric-name {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .metric-sub {
+      font-size: 0.75rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    .pos-val { color: var(--accent-emerald); }
+    .neg-val { color: var(--accent-crimson); }
+    .neutral-val { color: var(--text-primary); }
+
+    /* Main Two-Column Content Layout */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 1.25rem;
+    }
+
+    @media (max-width: 1024px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 0.95rem 1.25rem;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background-color: var(--bg-elevated);
+    }
+
+    .panel-title {
+      font-size: 0.875rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .panel-meta {
+      font-size: 0.75rem;
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+    }
+
+    .panel-body {
+      padding: 1.15rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* Positions Table */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+    }
+
+    th {
+      text-align: left;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      padding: 0.6rem 0.75rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    td {
+      padding: 0.75rem;
+      border-bottom: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .empty-state {
+      padding: 1.5rem 1rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.8125rem;
+      font-family: var(--font-mono);
+    }
+
+    /* AI Council Verdict Feed */
+    .verdict-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+      max-height: 460px;
+      overflow-y: auto;
+    }
+
+    .verdict-item {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 0.95rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .verdict-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .verdict-symbol {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      font-size: 0.875rem;
+    }
+
+    .verdict-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+
+    .verdict-rationale {
+      font-size: 0.8125rem;
+      color: var(--text-primary);
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <main class="console-shell">
+    <header class="console-header">
+      <div class="brand-group">
+        <h1>MCX Institutional Quant &amp; AI Council Console</h1>
+        <span class="brand-subtitle">Region: asia-south1 (Mumbai) &bull; Expectancy Gate: E &ge; 0.35R &bull; Model: gemini-2.5-flash</span>
+      </div>
+      <div class="header-actions">
+        <button id="btn-simulate-crudeoilm" class="btn btn-primary" type="button" onclick="triggerSimulatedCandle('CRUDEOILM')">
+          Simulate 5m Breakout (CRUDEOILM)
+        </button>
+        <button id="btn-simulate-crudeoil" class="btn" type="button" onclick="triggerSimulatedCandle('CRUDEOIL')">
+          Simulate 5m Breakout (CRUDEOIL)
+        </button>
+        <button id="btn-refresh-dashboard" class="btn" type="button" onclick="refreshDashboard()">
+          Refresh Telemetry
+        </button>
+      </div>
+    </header>
+
+    <!-- System Health Indicators -->
+    <section class="health-strip" aria-label="System Health Indicators">
+      <div class="health-item">
+        <div class="health-label">
+          <span class="health-title">Memorystore Redis</span>
+          <span id="health-redis-detail" class="health-detail">Sub-ms Tick &amp; Ledger Store</span>
+        </div>
+        <span id="health-redis-badge" class="status-badge status-online">
+          <span class="status-dot"></span>CONNECTED
+        </span>
+      </div>
+      <div class="health-item">
+        <div class="health-label">
+          <span class="health-title">Pub/Sub Webhook Listener</span>
+          <span id="health-pubsub-detail" class="health-detail">POST /pubsub/candles (5m Bars)</span>
+        </div>
+        <span id="health-pubsub-badge" class="status-badge status-online">
+          <span class="status-dot"></span>ACTIVE
+        </span>
+      </div>
+      <div class="health-item">
+        <div class="health-label">
+          <span class="health-title">Kite WebSocket Daemon</span>
+          <span id="health-ws-detail" class="health-detail">CRUDEOIL (₹100/pt) &bull; CRUDEOILM (₹10/pt)</span>
+        </div>
+        <span id="health-ws-badge" class="status-badge status-online">
+          <span class="status-dot"></span>HEARTBEAT OK
+        </span>
+      </div>
+    </section>
+
+    <!-- Paper Ledger & Capital Overview -->
+    <section class="metrics-grid" aria-label="Paper Ledger and Capital Overview">
+      <article class="metric-card">
+        <span class="metric-name">Capital Baseline</span>
+        <span id="metric-baseline" class="metric-value neutral-val">₹20,000.00</span>
+        <span class="metric-sub">Allocated Institutional Paper Seed</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-name">Effective Live Equity</span>
+        <span id="metric-equity" class="metric-value neutral-val">₹20,000.00</span>
+        <span id="metric-updated" class="metric-sub">Realized + Live MTM</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-name">Realized P&amp;L</span>
+        <span id="metric-realized-pnl" class="metric-value neutral-val">₹0.00</span>
+        <span id="metric-winloss" class="metric-sub">0 Closed Trades (0W / 0L)</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-name">Unrealized MTM P&amp;L</span>
+        <span id="metric-unrealized-pnl" class="metric-value neutral-val">₹0.00</span>
+        <span id="metric-open-count" class="metric-sub">0 Active Open Positions</span>
+      </article>
+    </section>
+
+    <!-- Active Open Positions & AI Council Verdict Feed -->
+    <section class="workspace-grid">
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Active Open Positions (CRUDEOIL &amp; CRUDEOILM)</h2>
+          <span class="panel-meta">₹100/pt &amp; ₹10/pt Dynamic Multipliers</span>
+        </div>
+        <div class="panel-body">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Trade ID</th>
+                  <th>Contract</th>
+                  <th>Side</th>
+                  <th>Lots</th>
+                  <th>Entry</th>
+                  <th>Stop / Target</th>
+                  <th>Live MTM</th>
+                </tr>
+              </thead>
+              <tbody id="open-positions-tbody">
+                <tr>
+                  <td colspan="7" class="empty-state">No open positions in the ₹20,000 paper ledger.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">AI Council &amp; Risk Judge Feed</h2>
+          <span class="panel-meta">Quant &bull; Derivatives &bull; Macro &bull; Sentiment &rarr; Debate</span>
+        </div>
+        <div class="panel-body">
+          <div id="verdict-feed-container" class="verdict-feed"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function formatInr(amount, signed = false) {
+      const num = Number(amount || 0);
+      const prefix = signed && num > 0 ? '+₹' : (num < 0 ? '-₹' : '₹');
+      return prefix + Math.abs(num).toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function applyColorClass(el, value) {
+      el.classList.remove('pos-val', 'neg-val', 'neutral-val');
+      if (value > 0) el.classList.add('pos-val');
+      else if (value < 0) el.classList.add('neg-val');
+      else el.classList.add('neutral-val');
+    }
+
+    async function refreshDashboard() {
+      try {
+        const res = await fetch('/api/v1/dashboard/state');
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const p = data.portfolio || {};
+        document.getElementById('metric-baseline').textContent = formatInr(p.baseline_capital_inr ?? 20000);
+        const eqEl = document.getElementById('metric-equity');
+        eqEl.textContent = formatInr(p.effective_equity_inr ?? 20000);
+        applyColorClass(eqEl, (p.effective_equity_inr ?? 20000) - (p.baseline_capital_inr ?? 20000));
+
+        const realEl = document.getElementById('metric-realized-pnl');
+        realEl.textContent = formatInr(p.realized_pnl_inr ?? 0, true);
+        applyColorClass(realEl, p.realized_pnl_inr ?? 0);
+        document.getElementById('metric-winloss').textContent =
+          `${p.total_trades ?? 0} Closed Trades (${p.winning_trades ?? 0}W / ${p.losing_trades ?? 0}L)`;
+
+        const unrealEl = document.getElementById('metric-unrealized-pnl');
+        unrealEl.textContent = formatInr(p.unrealized_pnl_inr ?? 0, true);
+        applyColorClass(unrealEl, p.unrealized_pnl_inr ?? 0);
+        document.getElementById('metric-open-count').textContent =
+          `${p.open_positions_count ?? 0} Active Open Positions`;
+
+        // Open Positions Table
+        const tbody = document.getElementById('open-positions-tbody');
+        const positions = data.open_positions || [];
+        if (positions.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No open positions in the ₹20,000 paper ledger.</td></tr>';
+        } else {
+          tbody.innerHTML = positions.map(pos => {
+            const mtm = Number(pos.unrealized_pnl_inr || 0);
+            const mtmClass = mtm > 0 ? 'pos-val' : (mtm < 0 ? 'neg-val' : 'neutral-val');
+            return `
+              <tr>
+                <td>${pos.trade_id}</td>
+                <td>${pos.symbol} (₹${pos.point_multiplier}/pt)</td>
+                <td>${pos.side}</td>
+                <td>${pos.lots}</td>
+                <td>₹${Number(pos.entry_price).toFixed(2)}</td>
+                <td>₹${Number(pos.stop_loss).toFixed(2)} / ₹${Number(pos.target_price).toFixed(2)}</td>
+                <td class="${mtmClass}">${formatInr(mtm, true)}</td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        // AI Council Verdict Feed
+        const feedEl = document.getElementById('verdict-feed-container');
+        const verdicts = data.recent_verdicts || [];
+        if (verdicts.length === 0) {
+          feedEl.innerHTML = '<div class="empty-state">No AI Council evaluations recorded yet. Click "Simulate 5m Breakout" above to test.</div>';
+        } else {
+          feedEl.innerHTML = verdicts.map(v => {
+            const approved = Boolean(v.approved);
+            const badgeClass = approved ? 'status-online' : 'status-standby';
+            const badgeLabel = approved ? `APPROVED (${v.direction})` : `REJECTED`;
+            return `
+              <article class="verdict-item">
+                <div class="verdict-top">
+                  <span class="verdict-symbol">${v.symbol} &bull; Entry ₹${Number(v.entry_price || 0).toFixed(2)}</span>
+                  <span class="status-badge ${badgeClass}">${badgeLabel}</span>
+                </div>
+                <div class="verdict-metrics">
+                  <span>Expectancy: ${Number(v.expectancy_r || 0).toFixed(2)}R</span>
+                  <span>Confidence: ${(Number(v.confidence_score || 0) * 100).toFixed(0)}%</span>
+                  <span>Stop: ₹${Number(v.stop_loss || 0).toFixed(2)}</span>
+                  <span>Target: ₹${Number(v.target_price || 0).toFixed(2)}</span>
+                </div>
+                <p class="verdict-rationale">${v.rationale || ''}</p>
+              </article>
+            `;
+          }).join('');
+        }
+      } catch (err) {
+        console.error('Failed to refresh telemetry:', err);
+      }
+    }
+
+    async function triggerSimulatedCandle(symbol) {
+      const payload = {
+        symbol: symbol,
+        candles: [
+          { timestamp: "2026-03-30T10:00:00", open: 6120.0, high: 6140.0, low: 6115.0, close: 6135.0, volume: 12500 },
+          { timestamp: "2026-03-30T10:05:00", open: 6135.0, high: 6150.0, low: 6130.0, close: 6145.0, volume: 14200 },
+          { timestamp: "2026-03-30T10:10:00", open: 6145.0, high: 6180.0, low: 6142.0, close: 6175.0, volume: 28900 }
+        ]
+      };
+      await fetch('/pubsub/candles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      await refreshDashboard();
+    }
+
+    refreshDashboard();
+    setInterval(refreshDashboard, 5000);
+  </script>
+</body>
+</html>
