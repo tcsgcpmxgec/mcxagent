@@ -20,6 +20,7 @@ from decimal import Decimal
 import json
 import logging
 import os
+import time
 from typing import Any, Final, Literal
 
 try:
@@ -38,6 +39,7 @@ except ImportError:  # pragma: no cover
     genai_types = None  # type: ignore[assignment]
 
 from core.contracts import get_contract_specs, normalize_base_symbol
+from core.telemetry import log_structured_event
 from quant_engine import MIN_EXPECTANCY_R, QuantEngine, VectorizedQuantSnapshot
 from rag_knowledge import MCXRAGKnowledgeBase
 from services.redis_client import INITIAL_PAPER_CAPITAL_INR
@@ -178,14 +180,51 @@ class ConsensusDeliberationResult:
         }
 
 
-def _normalize_quant_dict(metrics: VectorizedQuantSnapshot | dict[str, Any]) -> dict[str, Any]:
+def _normalize_quant_dict(metrics: VectorizedQuantSnapshot | dict[str, Any] | None) -> dict[str, Any]:
+    if metrics is None:
+        return {
+            "symbol": "CRUDEOILM",
+            "signal": "NO_TRADE",
+            "regime": "MISSING_DATA_FEED",
+            "trend_bias": "NEUTRAL",
+            "expectancy_r": 0.0,
+            "atr_14": 0.0,
+            "total_volume": 0.0,
+            "entry_price": 0.0,
+            "stop_loss": 0.0,
+            "target_price": 0.0,
+        }
     if hasattr(metrics, "to_dict") and callable(metrics.to_dict):
         return metrics.to_dict()
     if is_dataclass(metrics) and not isinstance(metrics, type):
         return asdict(metrics)
     if isinstance(metrics, dict):
+        if not metrics:
+            return {
+                "symbol": "CRUDEOILM",
+                "signal": "NO_TRADE",
+                "regime": "MISSING_DATA_FEED",
+                "trend_bias": "NEUTRAL",
+                "expectancy_r": 0.0,
+                "atr_14": 0.0,
+                "total_volume": 0.0,
+                "entry_price": 0.0,
+                "stop_loss": 0.0,
+                "target_price": 0.0,
+            }
         return dict(metrics)
-    raise TypeError(f"Unsupported quant metrics type: {type(metrics)!r}")
+    return {
+        "symbol": "CRUDEOILM",
+        "signal": "NO_TRADE",
+        "regime": "MISSING_DATA_FEED",
+        "trend_bias": "NEUTRAL",
+        "expectancy_r": 0.0,
+        "atr_14": 0.0,
+        "total_volume": 0.0,
+        "entry_price": 0.0,
+        "stop_loss": 0.0,
+        "target_price": 0.0,
+    }
 
 
 class QuantAnalystAgent:
@@ -202,9 +241,16 @@ class QuantAnalystAgent:
         cpr_compressed = bool(quant_metrics.get("cpr_is_compressed", False))
         poc_price = float(quant_metrics.get("poc_price", 0.0))
         latest_close = float(quant_metrics.get("latest_close", quant_metrics.get("entry_price", 0.0)))
+        total_volume = float(quant_metrics.get("total_volume", 1.0))
+
+        zero_volume = bool("total_volume" in quant_metrics and total_volume <= 0.0) or regime == "ZERO_VOLUME_ILLIQUID"
+        atr_pct = (atr_14 / max(latest_close, 1.0)) * 100.0 if latest_close > 0 else 0.0
+        extreme_volatility = bool(atr_pct > 1.50 or regime == "EXTREME_VOLATILITY_SHOCK")
 
         has_structural_edge = (
-            trend_bias in ("BULLISH", "BEARISH")
+            not zero_volume
+            and not extreme_volatility
+            and trend_bias in ("BULLISH", "BEARISH")
             and regime in ("BREAKOUT_EXPANSION", "TRENDING")
             and signal in ("LONG", "SHORT")
             and atr_14 > 0.0
@@ -217,6 +263,12 @@ class QuantAnalystAgent:
             rationale = (
                 f"Quant structure confirmed: {trend_bias} ({regime}) with 14-period ATR={atr_14:.2f}, "
                 f"CPR width={cpr_width_pct:.4f}% (compressed={cpr_compressed}), close ₹{latest_close:.2f} vs POC ₹{poc_price:.2f}."
+            )
+        elif zero_volume:
+            rationale = "Quant Analyst FAIL-SAFE VETO: zero-volume / illiquid bar detected (total_volume <= 0)."
+        elif extreme_volatility:
+            rationale = (
+                f"Quant Analyst FAIL-SAFE VETO: extreme market volatility shock (ATR={atr_14:.2f} pts / {atr_pct:.2f}% of price)."
             )
         else:
             rationale = (
@@ -236,6 +288,7 @@ class QuantAnalystAgent:
                 "cpr_width_pct": cpr_width_pct,
                 "cpr_is_compressed": cpr_compressed,
                 "poc_price": poc_price,
+                "total_volume": total_volume,
             },
             rationale=rationale,
         )
@@ -635,13 +688,13 @@ class MultiAgentCouncilOrchestrator:
 
     def run_programmatic_precheck(
         self,
-        quant_metrics: VectorizedQuantSnapshot | dict[str, Any],
+        quant_metrics: VectorizedQuantSnapshot | dict[str, Any] | None,
         *,
         symbol: str = "CRUDEOIL",
         current_equity_inr: float | None = None,
         lots: int = 1,
     ) -> dict[str, Any]:
-        """Enforce programmatic pre-checks ensuring E >= 0.35R and 2% dynamic risk cap on live `current_equity`."""
+        """Enforce programmatic pre-checks ensuring E >= 0.35R, valid volume/volatility, and 2% dynamic risk cap on live `current_equity`."""
         q_dict = _normalize_quant_dict(quant_metrics)
         resolved_symbol = normalize_base_symbol(symbol or str(q_dict.get("symbol", "CRUDEOIL")))
         equity = float(current_equity_inr if current_equity_inr is not None else self.capital_baseline_inr)
@@ -649,9 +702,16 @@ class MultiAgentCouncilOrchestrator:
         expectancy_r = float(q_dict.get("expectancy_r", 0.0))
         atr_14 = float(q_dict.get("atr_14", 0.0))
         signal = str(q_dict.get("signal", "NO_TRADE")).upper()
+        regime = str(q_dict.get("regime", "ROTATIONAL_CHOP"))
         entry_price = float(q_dict.get("entry_price", q_dict.get("latest_close", 0.0)))
         stop_loss = float(q_dict.get("stop_loss", 0.0))
         risk_points = abs(entry_price - stop_loss)
+        total_volume = float(q_dict.get("total_volume", 1.0))
+
+        zero_volume = bool("total_volume" in q_dict and total_volume <= 0.0) or regime == "ZERO_VOLUME_ILLIQUID"
+        atr_pct = (atr_14 / max(entry_price, 1.0)) * 100.0 if entry_price > 0 else 0.0
+        extreme_volatility = bool(atr_pct > 1.50 or regime == "EXTREME_VOLATILITY_SHOCK")
+        missing_feed = bool(regime == "MISSING_DATA_FEED" or entry_price <= 0.0)
 
         sizing = compute_dynamic_position_sizing(
             current_equity_inr=equity,
@@ -664,15 +724,27 @@ class MultiAgentCouncilOrchestrator:
         max_risk_inr = sizing["max_allowed_risk_inr"]
 
         passes_expectancy_gate = expectancy_r >= (self.min_expectancy_r - 1e-9)
-        passes_structure_gate = signal in ("LONG", "SHORT") and atr_14 > 0.0
+        passes_structure_gate = (
+            not missing_feed
+            and not zero_volume
+            and not extreme_volatility
+            and signal in ("LONG", "SHORT")
+            and atr_14 > 0.0
+        )
         passes_capital_gate = bool(sizing["passes_risk_cap"] and 0.0 < risk_inr <= max_risk_inr)
 
         veto_reasons: list[str] = []
+        if missing_feed:
+            veto_reasons.append("Fail-safe veto: missing or empty candle data feed")
+        if zero_volume:
+            veto_reasons.append("Fail-safe veto: zero-volume / illiquid bar detected")
+        if extreme_volatility:
+            veto_reasons.append(f"Fail-safe veto: extreme market volatility shock (ATR={atr_14:.2f} / {atr_pct:.2f}%)")
         if not passes_expectancy_gate:
             veto_reasons.append(
                 f"Programmatic pre-check failed: expectancy {expectancy_r:.3f}R < {self.min_expectancy_r:.2f}R gate"
             )
-        if not passes_structure_gate:
+        if not passes_structure_gate and not (missing_feed or zero_volume or extreme_volatility):
             veto_reasons.append(
                 f"Programmatic pre-check failed: non-actionable signal={signal} or invalid ATR={atr_14:.4f}"
             )
@@ -702,7 +774,7 @@ class MultiAgentCouncilOrchestrator:
 
     def deliberate(
         self,
-        quant_metrics: VectorizedQuantSnapshot | dict[str, Any],
+        quant_metrics: VectorizedQuantSnapshot | dict[str, Any] | None,
         *,
         symbol: str | None = None,
         macro_context: str = "Normal intraday session; WTI and USD/INR aligned",
@@ -713,8 +785,12 @@ class MultiAgentCouncilOrchestrator:
         lots: int = 1,
     ) -> ConsensusDeliberationResult:
         """Run programmatic pre-checks, RAG grounding, and all 4 specialist agents (100% consensus gate)."""
+        t0 = time.perf_counter()
         q_dict = _normalize_quant_dict(quant_metrics)
-        resolved_symbol = normalize_base_symbol(symbol or str(q_dict.get("symbol", "CRUDEOIL")))
+        try:
+            resolved_symbol = normalize_base_symbol(symbol or str(q_dict.get("symbol", "CRUDEOIL")))
+        except Exception:
+            resolved_symbol = "CRUDEOILM"
         effective_macro = macro_notes if macro_notes else macro_context
         effective_equity = (
             current_equity_inr
@@ -785,6 +861,7 @@ class MultiAgentCouncilOrchestrator:
                 f"Vetoes -> {' | '.join(dissenting)}"
             )
 
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 4)
         audit_meta = {
             "model_name": self.model_name,
             "temperature": self.temperature,
@@ -792,7 +869,24 @@ class MultiAgentCouncilOrchestrator:
             "strict_audit_behavior": True,
             "vertex_region": self.location,
             "embedding_model": rag_grounding.get("embedding_model", "text-embedding-004"),
+            "deliberation_latency_ms": latency_ms,
         }
+
+        log_structured_event(
+            "COUNCIL_AUDIT_DECISION",
+            component="council_orchestrator",
+            latency_ms=latency_ms,
+            symbol=resolved_symbol,
+            decision=final_decision,
+            unanimous_consensus=unanimous,
+            votes_for_approve=approve_count,
+            total_agents=total_agents,
+            direction=final_direction,
+            expectancy_r=float(q_dict.get("expectancy_r", 0.0)),
+            current_equity_inr=round(float(effective_equity), 2),
+            dynamic_lots=precheck["dynamic_lots"],
+            veto_reasons=precheck["veto_reasons"],
+        )
 
         return ConsensusDeliberationResult(
             symbol=resolved_symbol,
@@ -825,12 +919,34 @@ class MultiAgentCouncilOrchestrator:
         current_equity_inr: float | None = None,
         lots: int = 1,
     ) -> ConsensusDeliberationResult:
-        """Compute quantitative metrics via `QuantEngine` and run the 4-agent consensus deliberation."""
-        base_symbol = normalize_base_symbol(symbol)
-        quant = QuantEngine(symbol=base_symbol)
-        snapshot = quant.evaluate_frame(candle_df, symbol=base_symbol)
+        """Compute quantitative metrics via `QuantEngine` and run the 4-agent consensus deliberation (fail-safe on missing/corrupted feeds)."""
+        try:
+            base_symbol = normalize_base_symbol(symbol)
+        except Exception:
+            base_symbol = "CRUDEOILM"
+
+        try:
+            quant = QuantEngine(symbol=base_symbol)
+            snapshot = quant.evaluate_frame(candle_df, symbol=base_symbol)
+            metrics_input: Any = snapshot
+        except Exception as exc:
+            logger.warning("Fail-safe triggered in deliberate_on_candles for %s: %s", base_symbol, exc)
+            metrics_input = {
+                "symbol": base_symbol,
+                "signal": "NO_TRADE",
+                "regime": "MISSING_DATA_FEED",
+                "trend_bias": "NEUTRAL",
+                "expectancy_r": 0.0,
+                "atr_14": 0.0,
+                "total_volume": 0.0,
+                "entry_price": 0.0,
+                "stop_loss": 0.0,
+                "target_price": 0.0,
+                "feed_error": str(exc),
+            }
+
         return self.deliberate(
-            snapshot,
+            metrics_input,
             symbol=base_symbol,
             macro_context=macro_context,
             inventory_event_active=inventory_event_active,

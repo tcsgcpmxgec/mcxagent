@@ -1,7 +1,12 @@
 # ==============================================================================
 # Google Cloud Build CI/CD Pipeline for tcsgcpmxgec/mcxagent.git
 # Target Region: asia-south1 (Mumbai)
-# Runtime: Cloud Run (Always-On CPU allocation, --min-instances=1, port 8080)
+# Runtime: Cloud Run (Always-On CPU allocation, --min-instances=1, --max-instances=3, --concurrency=80)
+# Required Runtime Service Account IAM Roles & Secret Manager Bindings:
+#   - roles/secretmanager.secretAccessor (for BROKER_API_KEY, BROKER_API_SECRET, BROKER_ACCESS_TOKEN, GEMINI_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)
+#   - roles/aiplatform.user              (for Vertex AI text-embedding-004 & Gemini 2.5 Pro in asia-south1)
+#   - roles/datastore.user               (for Firestore Native Mode audit trails)
+#   - roles/bigquery.dataEditor          (for BigQuery mcx_quant_analytics streaming)
 # ==============================================================================
 
 substitutions:
@@ -10,7 +15,7 @@ substitutions:
   _AR_REPO: mcx-repo
   _REPO_URL: https://github.com/tcsgcpmxgec/mcxagent.git
   _MIN_INSTANCES: "1"
-  _MAX_INSTANCES: "10"
+  _MAX_INSTANCES: "3"
   _CPU: "2"
   _MEMORY: 2Gi
   _CONCURRENCY: "80"
@@ -21,12 +26,14 @@ options:
   dynamicSubstitutions: true
 
 steps:
-  # Step 1: Execute End-to-End Dry-Run Simulation Gate before building image
+  # Step 1: Execute Stress Test Suite (tests/test_quant_council.py) & End-to-End Dry-Run Simulation Gate
   - name: python:3.11-slim-bookworm
     id: dry-run-verification
-    entrypoint: python3
+    entrypoint: sh
     args:
-      - scripts/dry_run_simulator.py
+      - -c
+      - |
+        python3 -m unittest discover -s tests -p "test_*.py" -v && python3 scripts/dry_run_simulator.py
 
   # Step 2: Build Multi-Stage Production Docker Image with BuildKit caching
   - name: gcr.io/cloud-builders/docker
@@ -51,7 +58,7 @@ steps:
       - push
       - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
 
-  # Step 4: Deploy to GCP Cloud Run (asia-south1) with Always-On CPU & --min-instances=1
+  # Step 4: Deploy to GCP Cloud Run (asia-south1) with Always-On CPU, --min-instances=1, --max-instances=3, --concurrency=80
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     id: deploy-cloud-run-mumbai
     waitFor:
@@ -71,7 +78,7 @@ steps:
       - --cpu=${_CPU}
       - --memory=${_MEMORY}
       - --concurrency=${_CONCURRENCY}
-      - --set-env-vars=GCP_PROJECT_ID=${PROJECT_ID},GCP_REGION=${_REGION},APP_ENV=production
+      - --set-env-vars=GCP_PROJECT_ID=${PROJECT_ID},GCP_REGION=${_REGION},APP_ENV=production,TRADING_MODE=PAPER
       - --quiet
 
 images:

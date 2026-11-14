@@ -336,7 +336,12 @@ class QuantEngine:
 
         last_bar = records[-1]
         latest_close = float(last_bar["close"])
+        latest_vol = float(last_bar.get("volume", 0.0))
         latest_ts = str(last_bar.get("timestamp", ""))
+
+        zero_volume_fail_safe = bool(vp["total_volume"] <= 0.0 or latest_vol <= 0.0)
+        atr_pct_of_price = (latest_atr / max(latest_close, 1.0)) * 100.0
+        extreme_volatility_fail_safe = bool(atr_pct_of_price > 1.50)
 
         half = max(len(records) // 2, 1)
         first_half = records[:half]
@@ -358,7 +363,9 @@ class QuantEngine:
         below_cpr = latest_close < cpr["cpr_bottom"]
         above_poc = latest_close >= vp["poc_price"]
 
-        if hh_hl and above_cpr:
+        if zero_volume_fail_safe:
+            trend_bias = "NEUTRAL"
+        elif hh_hl and above_cpr:
             trend_bias = "BULLISH"
         elif lh_ll and below_cpr:
             trend_bias = "BEARISH"
@@ -369,7 +376,11 @@ class QuantEngine:
         else:
             trend_bias = "NEUTRAL"
 
-        if cpr["is_compressed"] and (above_cpr or below_cpr):
+        if zero_volume_fail_safe:
+            regime = "ZERO_VOLUME_ILLIQUID"
+        elif extreme_volatility_fail_safe:
+            regime = "EXTREME_VOLATILITY_SHOCK"
+        elif cpr["is_compressed"] and (above_cpr or below_cpr):
             regime = "BREAKOUT_EXPANSION"
         elif trend_bias != "NEUTRAL":
             regime = "TRENDING"
@@ -395,12 +406,21 @@ class QuantEngine:
             win_prob += 0.05
         if (direction == "LONG" and above_poc) or (direction == "SHORT" and not above_poc):
             win_prob += 0.03
-        if regime == "ROTATIONAL_CHOP":
-            win_prob -= 0.08
+        if regime in ("ROTATIONAL_CHOP", "ZERO_VOLUME_ILLIQUID", "EXTREME_VOLATILITY_SHOCK"):
+            win_prob -= 0.12
         win_prob = round(max(0.20, min(0.75, win_prob)), 4)
 
-        expectancy_r = round((win_prob * rr_ratio) - ((1.0 - win_prob) * 1.0), 4)
-        passes_gate = bool(expectancy_r >= self.min_expectancy_r and trend_bias != "NEUTRAL")
+        if zero_volume_fail_safe:
+            expectancy_r = 0.0
+        else:
+            expectancy_r = round((win_prob * rr_ratio) - ((1.0 - win_prob) * 1.0), 4)
+
+        passes_gate = bool(
+            not zero_volume_fail_safe
+            and not extreme_volatility_fail_safe
+            and expectancy_r >= self.min_expectancy_r
+            and trend_bias != "NEUTRAL"
+        )
         signal = direction if passes_gate else "NO_TRADE"
 
         return VectorizedQuantSnapshot(

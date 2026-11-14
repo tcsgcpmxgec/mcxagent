@@ -13,6 +13,7 @@ import uuid
 from typing import Any, Final, Generator, Literal
 
 from core.contracts import get_contract_spec, get_multiplier, normalize_base_symbol
+from core.telemetry import log_structured_event
 
 try:
     import redis
@@ -354,10 +355,11 @@ class MemorystoreRedisClient:
             self.client.hset(cap_key, mapping=initial_state)
             if force_reset:
                 self.client.delete(self._positions_hash_key())
+                self.client.delete(self._closed_trades_list_key())
         return _AwaitableDict(self.get_portfolio_summary())
 
     def get_portfolio_summary(self) -> dict[str, Any]:
-        """Return live paper-trading equity, realized/unrealized PnL, and open position count."""
+        """Return live compounding equity (`Initial Baseline + Realized P&L + Unrealized MTM P&L`), growth %, and 2% risk limit."""
         cap_key = self._capital_key()
         raw = self.client.hgetall(cap_key)
         if not raw:
@@ -371,14 +373,30 @@ class MemorystoreRedisClient:
         unrealized_pnl = sum(
             (pos.unrealized_pnl_inr for pos in open_positions), Decimal("0.00")
         )
-        effective_equity = (realized_cap + unrealized_pnl).quantize(Decimal("0.01"))
+        # Dynamic Compounding Equity: Current Equity = Initial Baseline + Realized P&L + Unrealized MTM P&L
+        current_equity = (baseline + realized_pnl + unrealized_pnl).quantize(Decimal("0.01"))
+        compounded_growth_inr = (current_equity - baseline).quantize(Decimal("0.01"))
+        compounded_growth_pct = (
+            round(float((compounded_growth_inr / baseline) * Decimal("100.0")), 4)
+            if baseline > Decimal("0")
+            else 0.0
+        )
+        max_allowable_risk_inr = round(float(current_equity) * 0.02, 2)
 
         return {
+            "initial_baseline_inr": float(baseline),
             "baseline_capital_inr": float(baseline),
             "realized_capital_inr": float(realized_cap),
-            "unrealized_pnl_inr": float(unrealized_pnl),
-            "effective_equity_inr": float(effective_equity),
             "realized_pnl_inr": float(realized_pnl),
+            "unrealized_pnl_inr": float(unrealized_pnl),
+            "unrealized_mtm_pnl_inr": float(unrealized_pnl),
+            "current_equity": float(current_equity),
+            "current_equity_inr": float(current_equity),
+            "effective_equity_inr": float(current_equity),
+            "compounded_growth_inr": float(compounded_growth_inr),
+            "compounded_growth_pct": compounded_growth_pct,
+            "max_allowable_risk_pct": 2.0,
+            "max_allowable_risk_inr": max_allowable_risk_inr,
             "open_positions_count": len(open_positions),
             "total_trades": int(raw.get("total_trades", 0)),
             "winning_trades": int(raw.get("winning_trades", 0)),
@@ -624,4 +642,132 @@ class MemorystoreRedisClient:
         )
         pipe.execute()
 
+        log_structured_event(
+            "LEDGER_PNL_ADJUSTMENT",
+            component="redis_ledger",
+            trade_id=pos.trade_id,
+            symbol=pos.symbol,
+            side=pos.side,
+            lots=pos.lots,
+            entry_price=float(pos.entry_price),
+            exit_price=float(exit_dec),
+            realized_pnl_inr=float(realized_pnl_inr),
+            realized_r_multiple=round(realized_r, 4),
+            cumulative_realized_pnl_inr=float(cumulative_realized_pnl),
+            current_equity_inr=float(capital_after + remaining_unrealized),
+            exit_reason=exit_reason,
+        )
+
         return closed_trade
+
+    def list_closed_trades(self, limit: int = 500) -> list[dict[str, Any]]:
+        """Return historical closed trades recorded in the dynamic compounding ledger."""
+        if limit <= 0:
+            return []
+        raw_items = self.client.lrange(self._closed_trades_list_key(), -limit, -1)
+        out: list[dict[str, Any]] = []
+        for raw in raw_items:
+            try:
+                out.append(json.loads(raw))
+            except Exception:
+                continue
+        return out
+
+    def get_live_analytics(self) -> dict[str, Any]:
+        """Aggregate historical trade performance, win rates, profit factor, expectancy, and drawdown from the dynamic ledger."""
+        summary = self.get_portfolio_summary()
+        closed_trades = self.list_closed_trades(limit=1000)
+        open_positions = [pos.to_dict() for pos in self.list_open_positions()]
+
+        total_closed = len(closed_trades)
+        wins = [t for t in closed_trades if float(t.get("realized_pnl_inr", 0.0)) > 0.0]
+        losses = [t for t in closed_trades if float(t.get("realized_pnl_inr", 0.0)) <= 0.0]
+
+        win_count = len(wins)
+        loss_count = len(losses)
+        win_rate = round(win_count / total_closed, 4) if total_closed > 0 else 0.0
+        win_rate_pct = round(win_rate * 100.0, 2)
+
+        gross_profit_inr = round(sum(float(t.get("realized_pnl_inr", 0.0)) for t in wins), 2)
+        gross_loss_inr = round(abs(sum(float(t.get("realized_pnl_inr", 0.0)) for t in losses)), 2)
+
+        if gross_loss_inr > 0.0:
+            profit_factor = round(gross_profit_inr / gross_loss_inr, 4)
+        elif gross_profit_inr > 0.0:
+            profit_factor = 999.0
+        else:
+            profit_factor = 0.0
+
+        avg_win_inr = round(gross_profit_inr / win_count, 2) if win_count > 0 else 0.0
+        avg_loss_inr = round(gross_loss_inr / loss_count, 2) if loss_count > 0 else 0.0
+        avg_r_multiple = (
+            round(
+                sum(float(t.get("realized_r_multiple", 0.0)) for t in closed_trades) / total_closed,
+                4,
+            )
+            if total_closed > 0
+            else 0.0
+        )
+
+        # Compute equity curve & maximum drawdown across closed trades + current MTM
+        baseline_inr = float(summary.get("initial_baseline_inr", 20000.0))
+        running_equity = baseline_inr
+        peak_equity = baseline_inr
+        max_drawdown_inr = 0.0
+        max_drawdown_pct = 0.0
+
+        for trade in closed_trades:
+            running_equity = round(running_equity + float(trade.get("realized_pnl_inr", 0.0)), 2)
+            if running_equity > peak_equity:
+                peak_equity = running_equity
+            dd_inr = round(peak_equity - running_equity, 2)
+            dd_pct = round((dd_inr / peak_equity) * 100.0, 4) if peak_equity > 0 else 0.0
+            if dd_inr > max_drawdown_inr:
+                max_drawdown_inr = dd_inr
+            if dd_pct > max_drawdown_pct:
+                max_drawdown_pct = dd_pct
+
+        current_equity_inr = float(summary.get("current_equity_inr", running_equity))
+        if current_equity_inr > peak_equity:
+            peak_equity = current_equity_inr
+        live_dd_inr = round(max(peak_equity - current_equity_inr, 0.0), 2)
+        live_dd_pct = round((live_dd_inr / peak_equity) * 100.0, 4) if peak_equity > 0 else 0.0
+        max_drawdown_inr = max(max_drawdown_inr, live_dd_inr)
+        max_drawdown_pct = max(max_drawdown_pct, live_dd_pct)
+
+        return {
+            "initial_baseline_inr": baseline_inr,
+            "current_equity_inr": current_equity_inr,
+            "current_equity": current_equity_inr,
+            "compounded_growth_inr": summary.get("compounded_growth_inr", 0.0),
+            "compounded_growth_pct": summary.get("compounded_growth_pct", 0.0),
+            "realized_pnl_inr": summary.get("realized_pnl_inr", 0.0),
+            "unrealized_mtm_pnl_inr": summary.get("unrealized_mtm_pnl_inr", 0.0),
+            "net_pnl_inr": round(
+                float(summary.get("realized_pnl_inr", 0.0))
+                + float(summary.get("unrealized_mtm_pnl_inr", 0.0)),
+                2,
+            ),
+            "max_allowable_risk_pct": summary.get("max_allowable_risk_pct", 2.0),
+            "max_allowable_risk_inr": summary.get("max_allowable_risk_inr", round(current_equity_inr * 0.02, 2)),
+            "total_closed_trades": total_closed,
+            "winning_trades": win_count,
+            "losing_trades": loss_count,
+            "win_rate": win_rate,
+            "win_rate_pct": win_rate_pct,
+            "gross_profit_inr": gross_profit_inr,
+            "gross_loss_inr": gross_loss_inr,
+            "profit_factor": profit_factor,
+            "average_win_inr": avg_win_inr,
+            "average_loss_inr": avg_loss_inr,
+            "average_r_multiple": avg_r_multiple,
+            "realized_expectancy_r": avg_r_multiple,
+            "peak_equity_inr": round(peak_equity, 2),
+            "max_drawdown_inr": round(max_drawdown_inr, 2),
+            "max_drawdown_pct": round(max_drawdown_pct, 4),
+            "open_positions_count": len(open_positions),
+            "open_positions": open_positions,
+            "closed_trades": closed_trades,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+

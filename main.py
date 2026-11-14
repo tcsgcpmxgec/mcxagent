@@ -34,6 +34,7 @@ from agents.council_orchestrator import (
 from broker_executor import BrokerExecutor, get_broker_executor
 from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
+from core.telemetry import get_recent_telemetry_events, log_structured_event
 from data_feed import CandleFrame, KiteDataFeed
 from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
 from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
@@ -518,6 +519,41 @@ async def get_paper_portfolio() -> dict[str, Any]:
     return _compute_ledger_snapshot()
 
 
+@app.get("/api/analytics/live", status_code=status.HTTP_200_OK)
+@app.get("/api/v1/analytics/live", status_code=status.HTTP_200_OK)
+async def get_live_analytics_endpoint() -> dict[str, Any]:
+    """Aggregate historical trade performance, win rates, profit factor, slippage, and structured telemetry from the dynamic compounding ledger."""
+    redis_client = _ensure_redis_client()
+    ledger = _compute_ledger_snapshot()
+    analytics = redis_client.get_live_analytics()
+
+    executor = runtime.broker_executor or get_broker_executor(redis_client=redis_client)
+    executions = executor.list_executions()
+    total_executions = len(executions)
+    total_slippage_inr = round(sum(float(e.get("slippage_inr", 0.0)) for e in executions), 2)
+    avg_slippage_pts = (
+        round(sum(float(e.get("slippage_pts", 0.0)) for e in executions) / total_executions, 4)
+        if total_executions > 0
+        else 0.0
+    )
+
+    analytics.update(
+        {
+            "region": GCP_REGION,
+            "active_margin_inr": ledger["active_margin_inr"],
+            "available_margin": ledger["available_margin"],
+            "available_margin_inr": ledger["available_margin_inr"],
+            "margin_utilization": ledger["margin_utilization"],
+            "margin_utilization_pct": ledger["margin_utilization_pct"],
+            "total_executions": total_executions,
+            "average_slippage_pts": avg_slippage_pts,
+            "total_slippage_inr": total_slippage_inr,
+            "recent_telemetry_events": get_recent_telemetry_events(limit=25),
+        }
+    )
+    return analytics
+
+
 @app.get("/api/engine/status", status_code=status.HTTP_200_OK)
 async def get_engine_runner_status() -> dict[str, Any]:
     """Return the live status and cycle telemetry of the background `LiveEngineRunner`."""
@@ -672,57 +708,110 @@ async def council_deliberate_endpoint(
         project_id=config.project_id if (config := runtime.config) else None
     )
 
+    has_explicit_candles = "candles" in req
     raw_candles = req.get("candles")
-    if raw_candles:
-        normalized_rows: list[dict[str, Any]] = []
-        for idx, item in enumerate(raw_candles):
-            if isinstance(item, dict):
-                normalized_rows.append(
-                    {
-                        "timestamp": str(item.get("timestamp", item.get("date", f"bar_{idx}"))),
-                        "open": float(item["open"]),
-                        "high": float(item["high"]),
-                        "low": float(item["low"]),
-                        "close": float(item["close"]),
-                        "volume": float(item.get("volume", 0.0)),
-                    }
-                )
-            elif isinstance(item, (list, tuple)) and len(item) >= 5:
-                normalized_rows.append(
-                    {
-                        "timestamp": f"bar_{idx}",
-                        "open": float(item[0]),
-                        "high": float(item[1]),
-                        "low": float(item[2]),
-                        "close": float(item[3]),
-                        "volume": float(item[4]),
-                    }
-                )
-        candle_df = feed._records_to_dataframe(normalized_rows)
-        data_source = "request_payload_candles"
+    feed_error: str | None = None
+    candle_df: Any = None
+
+    if has_explicit_candles:
+        if not raw_candles or not isinstance(raw_candles, list):
+            feed_error = "Missing or empty `candles` list in request payload."
+            data_source = "missing_request_payload_candles"
+        else:
+            normalized_rows: list[dict[str, Any]] = []
+            try:
+                for idx, item in enumerate(raw_candles):
+                    if isinstance(item, dict):
+                        normalized_rows.append(
+                            {
+                                "timestamp": str(item.get("timestamp", item.get("date", f"bar_{idx}"))),
+                                "open": float(item["open"]),
+                                "high": float(item["high"]),
+                                "low": float(item["low"]),
+                                "close": float(item["close"]),
+                                "volume": float(item.get("volume", 0.0)),
+                            }
+                        )
+                    elif isinstance(item, (list, tuple)) and len(item) >= 5:
+                        normalized_rows.append(
+                            {
+                                "timestamp": f"bar_{idx}",
+                                "open": float(item[0]),
+                                "high": float(item[1]),
+                                "low": float(item[2]),
+                                "close": float(item[3]),
+                                "volume": float(item[4]),
+                            }
+                        )
+                candle_df = feed._records_to_dataframe(normalized_rows)
+                data_source = "request_payload_candles"
+            except Exception as exc:
+                feed_error = f"Malformed candle row in payload: {exc}"
+                data_source = "malformed_request_payload_candles"
     else:
-        candle_df = await asyncio.to_thread(
-            feed.fetch_intraday_candles,
-            base_symbol,
-            interval=resolved_interval,
-            csv_path=csv_path,
-        )
-        data_source = feed.last_data_source
+        try:
+            candle_df = await asyncio.to_thread(
+                feed.fetch_intraday_candles,
+                base_symbol,
+                interval=resolved_interval,
+                csv_path=csv_path,
+            )
+            data_source = feed.last_data_source
+        except Exception as exc:
+            feed_error = f"Data feed ingestion error: {exc}"
+            data_source = "failed_data_feed"
 
     quant = QuantEngine(symbol=base_symbol)
-    try:
-        quant_metrics_obj = await asyncio.to_thread(
-            quant.evaluate_frame,
-            candle_df,
-            symbol=base_symbol,
-        )
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(exc),
-        ) from exc
+    if feed_error is None and candle_df is not None:
+        try:
+            quant_metrics_obj = await asyncio.to_thread(
+                quant.evaluate_frame,
+                candle_df,
+                symbol=base_symbol,
+            )
+            quant_metrics = quant_metrics_obj.to_dict()
+        except Exception as exc:
+            feed_error = str(exc)
+            quant_metrics = {
+                "symbol": base_symbol,
+                "signal": "NO_TRADE",
+                "regime": "MISSING_DATA_FEED",
+                "trend_bias": "NEUTRAL",
+                "expectancy_r": 0.0,
+                "atr_14": 0.0,
+                "cpr_width_pct": 0.0,
+                "cpr_is_compressed": False,
+                "poc_price": 0.0,
+                "total_volume": 0.0,
+                "entry_price": 0.0,
+                "stop_loss": 0.0,
+                "target_price": 0.0,
+                "reward_to_risk_ratio": 0.0,
+                "win_probability": 0.0,
+                "passes_expectancy_gate": False,
+                "feed_error": feed_error,
+            }
+    else:
+        quant_metrics = {
+            "symbol": base_symbol,
+            "signal": "NO_TRADE",
+            "regime": "MISSING_DATA_FEED",
+            "trend_bias": "NEUTRAL",
+            "expectancy_r": 0.0,
+            "atr_14": 0.0,
+            "cpr_width_pct": 0.0,
+            "cpr_is_compressed": False,
+            "poc_price": 0.0,
+            "total_volume": 0.0,
+            "entry_price": 0.0,
+            "stop_loss": 0.0,
+            "target_price": 0.0,
+            "reward_to_risk_ratio": 0.0,
+            "win_probability": 0.0,
+            "passes_expectancy_gate": False,
+            "feed_error": feed_error or "Missing candle frame",
+        }
 
-    quant_metrics = quant_metrics_obj.to_dict()
     for override_key in ("entry_price", "stop_loss", "target_price", "win_probability", "expectancy_r"):
         if req.get(override_key) is not None:
             quant_metrics[override_key] = float(req[override_key])

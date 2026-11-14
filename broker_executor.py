@@ -20,11 +20,13 @@ from datetime import datetime, timezone
 import json
 import logging
 import os
+import time
 from typing import Any, Final, Literal
 import uuid
 
 from core.config import get_config
 from core.contracts import CRUDEOIL, CRUDEOILM, get_contract_specs, normalize_base_symbol
+from core.telemetry import log_structured_event
 from data_feed import KiteDataFeed
 from services.redis_client import KEY_PREFIX, MemorystoreRedisClient, PaperPosition
 
@@ -221,6 +223,17 @@ class BrokerExecutor:
             pass
         return self._local_executions.get(order_id)
 
+    def list_executions(self) -> list[dict[str, Any]]:
+        """Return all recorded broker order executions from Redis or local memory."""
+        try:
+            redis_client = self._ensure_redis()
+            raw_map = redis_client.client.hgetall(BROKER_EXECUTIONS_HASH_KEY)
+            if raw_map:
+                return [json.loads(v) for v in raw_map.values()]
+        except Exception:
+            pass
+        return list(self._local_executions.values())
+
     def execute_order(
         self,
         trade_payload: dict[str, Any] | None = None,
@@ -246,6 +259,7 @@ class BrokerExecutor:
         - In `LIVE` mode: calls `kite.place_order(...)` on exchange `"MCX"`, retrieves the live fill
           price from `kite.order_history(order_id)` (or live tick), and posts the position to the ledger.
         """
+        t0 = time.perf_counter()
         payload = dict(trade_payload or {})
         raw_symbol = str(symbol or payload.get("symbol", "CRUDEOILM"))
         base_symbol, resolved_tradingsymbol = self.resolve_mcx_tradingsymbol(
@@ -417,6 +431,8 @@ class BrokerExecutor:
             logger.debug("Post-fill MTM update skipped: %s", exc)
 
         ledger_summary = redis_client.get_portfolio_summary()
+        execution_latency_ms = round((time.perf_counter() - t0) * 1000.0, 4)
+        broker_raw_response["execution_latency_ms"] = execution_latency_ms
 
         record = BrokerExecutionRecord(
             order_id=order_id,
@@ -447,6 +463,24 @@ class BrokerExecutor:
             broker_raw_response=broker_raw_response,
         )
         self._persist_execution_record(record)
+        log_structured_event(
+            "BROKER_ORDER_EXECUTED",
+            component="broker_executor",
+            latency_ms=execution_latency_ms,
+            order_id=order_id,
+            position_id=position.trade_id,
+            signal_id=resolved_signal_id,
+            trading_mode=effective_mode,
+            symbol=base_symbol,
+            direction=resolved_direction,
+            lots=resolved_lots,
+            quantity_bbl=quantity_bbl,
+            requested_entry_price=round(requested_entry, 2),
+            average_fill_price=average_fill_price,
+            slippage_pts=slippage_pts,
+            slippage_inr=slippage_inr,
+            current_equity_inr=ledger_summary.get("current_equity_inr", 20000.0),
+        )
         return record
 
 
