@@ -483,10 +483,15 @@
       await Promise.all([refreshLedger(), refreshDashboardState(), refreshKiteStatus()]);
     }
 
+    if (window.location.search.includes('request_token=')) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
     refreshAll();
     runCouncilAudit();
     setInterval(refreshAll, 15000);
   </script>
 </body>
 </html>
+
 

@@ -430,8 +430,33 @@ async def evaluate_closed_candle_flow(payload: dict[str, Any]) -> dict[str, Any]
 
 @app.get("/", response_class=HTMLResponse)
 @app.get("/dashboard", response_class=HTMLResponse)
-async def serve_dashboard_console() -> HTMLResponse:
-    """Serve the responsive dark-mode Tailwind CSS dashboard (`templates/index.html`) at `/` and `/dashboard`."""
+async def serve_dashboard_console(
+    request_token: str | None = None,
+    action: str | None = None,
+    status_param: str | None = None,
+) -> HTMLResponse:
+    """Serve the responsive dark-mode Tailwind CSS dashboard (`templates/index.html`) at `/` and `/dashboard`.
+
+    Also handles Zerodha Kite OAuth redirects directly on `/` when the Cloud Run `.app` root URL
+    is configured as the Redirect URL (`https://<service>.run.app/?request_token=...&action=login&status=success`).
+    """
+    _ = (action, status_param)
+    if request_token:
+        try:
+            runner = _ensure_engine_runner()
+            await asyncio.to_thread(
+                runner.data_feed.activate_session,
+                request_token=request_token,
+            )
+            if runtime.broker_executor is not None:
+                runtime.broker_executor.api_key = runner.data_feed.api_key
+                runtime.broker_executor.access_token = runner.data_feed.access_token
+                runtime.broker_executor._kite_client = None
+            await runner.run_single_cycle(force_alert=False)
+            logger.info("Activated live Zerodha Kite session from root /?request_token= redirect.")
+        except Exception as exc:
+            logger.warning("Root /?request_token= exchange skipped or failed: %s", exc)
+
     index_path = TEMPLATES_DIR / "index.html"
     fallback_path = TEMPLATES_DIR / "dashboard.html"
     target_path = index_path if index_path.exists() else fallback_path
