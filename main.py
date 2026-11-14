@@ -27,12 +27,14 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from agents.council_orchestrator import MultiAgentCouncilOrchestrator
 from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
-from data_feed import KiteDataFeed
+from data_feed import CandleFrame, KiteDataFeed
 from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
 from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
 from quant_engine import QuantEngine
+from rag_knowledge import MCXRAGKnowledgeBase
 from services.firestore_logger import FirestoreBigQueryLogger
 from services.market_routines import MarketLifecycleRoutineService
 from services.redis_client import MemorystoreRedisClient
@@ -81,6 +83,7 @@ class RuntimeServices:
         self.redis_client: MemorystoreRedisClient | None = None
         self.telemetry_logger: FirestoreBigQueryLogger | None = None
         self.ai_council: InstitutionalAICouncil | None = None
+        self.council_orchestrator: MultiAgentCouncilOrchestrator | None = None
         self.telegram_bot: TelegramSignalBot | None = None
         self.market_routines: MarketLifecycleRoutineService | None = None
         self.analyzers: dict[str, AdvancedMarketAnalyzer] = {
@@ -125,6 +128,12 @@ def _initialize_cold_start_services() -> None:
     runtime.redis_client.initialize_paper_ledger(force_reset=False)
     runtime.telemetry_logger = FirestoreBigQueryLogger(project_id=project_id)
     runtime.ai_council = InstitutionalAICouncil(api_key=gemini_key)
+    rag_kb = MCXRAGKnowledgeBase(project_id=project_id, location=GCP_REGION)
+    runtime.council_orchestrator = MultiAgentCouncilOrchestrator(
+        rag_knowledge=rag_kb,
+        project_id=project_id,
+        location=GCP_REGION,
+    )
     runtime.telegram_bot = TelegramSignalBot(
         bot_token=tg_token,
         default_chat_id=tg_chat_id,
@@ -455,6 +464,160 @@ async def run_quantitative_backtest_endpoint(
     )
     backtest_result["data_source"] = feed.last_data_source
     return backtest_result
+
+
+def _get_council_orchestrator() -> MultiAgentCouncilOrchestrator:
+    """Ensure MultiAgentCouncilOrchestrator is initialized even if lifespan was bypassed in tests."""
+    if runtime.council_orchestrator is None:
+        project_id = (
+            (runtime.config.project_id if runtime.config else None)
+            or os.getenv("GCP_PROJECT_ID")
+            or os.getenv("GOOGLE_CLOUD_PROJECT")
+            or "mcx-asia-south1"
+        )
+        rag_kb = MCXRAGKnowledgeBase(project_id=project_id, location=GCP_REGION)
+        runtime.council_orchestrator = MultiAgentCouncilOrchestrator(
+            rag_knowledge=rag_kb,
+            project_id=project_id,
+            location=GCP_REGION,
+        )
+    return runtime.council_orchestrator
+
+
+@app.get("/api/council/deliberate", status_code=status.HTTP_200_OK)
+@app.post("/api/council/deliberate", status_code=status.HTTP_200_OK)
+@app.post("/api/v1/council/deliberate", status_code=status.HTTP_200_OK)
+async def council_deliberate_endpoint(
+    symbol: str = "CRUDEOIL",
+    interval: str = "5minute",
+    inventory_event_active: bool = False,
+    capital_inr: float | None = None,
+    payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Pass ingested candle data through `QuantEngine` and `MultiAgentCouncilOrchestrator`, returning structured JSON consensus decisions."""
+    req = payload or {}
+    raw_symbol = str(req.get("symbol", symbol))
+    resolved_interval = str(req.get("interval", interval))
+    resolved_inventory_event = bool(
+        req.get("inventory_event_active", inventory_event_active)
+    )
+    csv_path = req.get("csv_path")
+    macro_notes = str(req.get("macro_notes", ""))
+
+    try:
+        base_symbol = normalize_base_symbol(raw_symbol)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    feed = KiteDataFeed(
+        project_id=config.project_id if (config := runtime.config) else None
+    )
+
+    raw_candles = req.get("candles")
+    if raw_candles:
+        normalized_rows: list[dict[str, Any]] = []
+        for idx, item in enumerate(raw_candles):
+            if isinstance(item, dict):
+                normalized_rows.append(
+                    {
+                        "timestamp": str(item.get("timestamp", item.get("date", f"bar_{idx}"))),
+                        "open": float(item["open"]),
+                        "high": float(item["high"]),
+                        "low": float(item["low"]),
+                        "close": float(item["close"]),
+                        "volume": float(item.get("volume", 0.0)),
+                    }
+                )
+            elif isinstance(item, (list, tuple)) and len(item) >= 5:
+                normalized_rows.append(
+                    {
+                        "timestamp": f"bar_{idx}",
+                        "open": float(item[0]),
+                        "high": float(item[1]),
+                        "low": float(item[2]),
+                        "close": float(item[3]),
+                        "volume": float(item[4]),
+                    }
+                )
+        candle_df = feed._records_to_dataframe(normalized_rows)
+        data_source = "request_payload_candles"
+    else:
+        candle_df = await asyncio.to_thread(
+            feed.fetch_intraday_candles,
+            base_symbol,
+            interval=resolved_interval,
+            csv_path=csv_path,
+        )
+        data_source = feed.last_data_source
+
+    quant = QuantEngine(symbol=base_symbol)
+    try:
+        quant_metrics_obj = await asyncio.to_thread(
+            quant.evaluate_frame,
+            candle_df,
+            symbol=base_symbol,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    quant_metrics = quant_metrics_obj.to_dict()
+    for override_key in ("entry_price", "stop_loss", "target_price", "win_probability", "expectancy_r"):
+        if req.get(override_key) is not None:
+            quant_metrics[override_key] = float(req[override_key])
+
+    redis_client = _ensure_redis_client()
+    portfolio = redis_client.get_portfolio_summary()
+    resolved_capital_inr = float(
+        req.get(
+            "capital_inr",
+            capital_inr
+            if capital_inr is not None
+            else portfolio.get("current_equity_inr", 20000.0),
+        )
+    )
+
+    orchestrator = _get_council_orchestrator()
+    consensus = await asyncio.to_thread(
+        orchestrator.deliberate,
+        quant_metrics,
+        symbol=base_symbol,
+        capital_inr=resolved_capital_inr,
+        inventory_event_active=resolved_inventory_event,
+        macro_notes=macro_notes,
+    )
+
+    result = consensus.to_dict()
+    result["data_source"] = data_source
+
+    # Record in live dashboard telemetry feed
+    exec_plan = result.get("execution_plan", {})
+    runtime.recent_verdicts.appendleft(
+        {
+            "symbol": base_symbol,
+            "verdict": result["decision"],
+            "approved": result["approved"],
+            "direction": result["direction"],
+            "entry_price": exec_plan.get("entry_price", quant_metrics["entry_price"]),
+            "stop_loss": exec_plan.get("stop_loss", quant_metrics["stop_loss"]),
+            "target_price": exec_plan.get("take_profit_t2", quant_metrics["target_price"]),
+            "expectancy_r": quant_metrics["expectancy_r"],
+            "confidence_score": round(
+                sum(v["confidence"] for v in result["agent_votes"])
+                / max(len(result["agent_votes"]), 1),
+                4,
+            ),
+            "rationale": result["summary_rationale"],
+            "recorded_at": result["deliberated_at"],
+        }
+    )
+
+    return result
 
 
 @app.post("/routines/pre-market", status_code=status.HTTP_200_OK)

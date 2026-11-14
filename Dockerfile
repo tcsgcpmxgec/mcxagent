@@ -54,6 +54,7 @@ RUN groupadd --gid 10001 appgroup && \
 COPY --from=builder /opt/venv /opt/venv
 
 # Copy application source with non-root ownership
+COPY --chown=appuser:appgroup agents/ ./agents/
 COPY --chown=appuser:appgroup core/ ./core/
 COPY --chown=appuser:appgroup daemon/ ./daemon/
 COPY --chown=appuser:appgroup engine/ ./engine/
@@ -63,6 +64,7 @@ COPY --chown=appuser:appgroup templates/ ./templates/
 COPY --chown=appuser:appgroup data/ ./data/
 COPY --chown=appuser:appgroup data_feed.py ./data_feed.py
 COPY --chown=appuser:appgroup quant_engine.py ./quant_engine.py
+COPY --chown=appuser:appgroup rag_knowledge.py ./rag_knowledge.py
 COPY --chown=appuser:appgroup main.py ./main.py
 
 USER appuser:appgroup
