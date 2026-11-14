@@ -55,6 +55,9 @@ class _InMemoryRedisStore:
     def rpush(self, key: str, value: str) -> None:
         self.lists.setdefault(key, []).append(value)
 
+    def lpush(self, key: str, value: str) -> None:
+        self.lists.setdefault(key, []).insert(0, value)
+
     def ltrim(self, key: str, start: int, end: int) -> None:
         lst = self.lists.get(key, [])
         self.lists[key] = lst[start:] if end == -1 else lst[start : end + 1]
@@ -63,8 +66,12 @@ class _InMemoryRedisStore:
         lst = self.lists.get(key, [])
         return lst[start:] if end == -1 else lst[start : end + 1]
 
-    def set(self, key: str, value: str) -> None:
+    def set(self, key: str, value: str, *, nx: bool = False, ex: int | None = None) -> bool:
+        _ = ex
+        if nx and key in self.kv:
+            return False
         self.kv[key] = value
+        return True
 
     def get(self, key: str) -> str | None:
         return self.kv.get(key)
@@ -555,6 +562,61 @@ class MemorystoreRedisClient:
     ) -> list[PaperPosition]:
         """Alias for `mark_to_market` used by background monitoring loops."""
         return self.mark_to_market(symbol, current_price)
+
+    def evaluate_and_close_triggered_positions(
+        self,
+        symbol: str,
+        current_price: float | Decimal,
+    ) -> list[ClosedPaperTrade]:
+        """Automatically close any open positions for `symbol` whose `stop_loss` or `target_price` was hit by `current_price`."""
+        price_dec = Decimal(str(current_price)).quantize(Decimal("0.01"))
+        open_positions = self.list_open_positions(symbol=symbol)
+        closed_trades: list[ClosedPaperTrade] = []
+
+        for pos in open_positions:
+            exit_reason: str | None = None
+            if pos.side == "LONG":
+                if price_dec <= pos.stop_loss:
+                    exit_reason = "STOP_LOSS"
+                elif price_dec >= pos.target_price:
+                    exit_reason = "TARGET_HIT"
+            else:  # SHORT
+                if price_dec >= pos.stop_loss:
+                    exit_reason = "STOP_LOSS"
+                elif price_dec <= pos.target_price:
+                    exit_reason = "TARGET_HIT"
+
+            if exit_reason is not None:
+                closed = self.close_paper_position(
+                    pos.trade_id,
+                    price_dec,
+                    exit_reason=exit_reason,
+                )
+                closed_trades.append(closed)
+
+        return closed_trades
+
+    def acquire_alert_dedup_lock(
+        self,
+        symbol: str,
+        bar_timestamp: str,
+        direction: str,
+        *,
+        ttl_seconds: int = 3600,
+    ) -> bool:
+        """Acquire a cross-instance Redis lock so multi-instance Cloud Run deployments never duplicate Telegram alerts."""
+        base_symbol = normalize_base_symbol(symbol)
+        lock_key = f"{KEY_PREFIX}:council:alert_lock:{base_symbol}:{bar_timestamp}:{direction}"
+        try:
+            acquired = self.client.set(
+                lock_key,
+                datetime.now(timezone.utc).isoformat(),
+                nx=True,
+                ex=ttl_seconds,
+            )
+            return bool(acquired)
+        except Exception:
+            return True
 
     def close_paper_position(
         self,

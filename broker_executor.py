@@ -141,15 +141,22 @@ class BrokerExecutor:
             return self._kite_client
         return None
 
-    @staticmethod
-    def resolve_mcx_tradingsymbol(symbol: str, explicit_tradingsymbol: str | None = None) -> tuple[str, str]:
-        """Resolve canonical base symbol (`CRUDEOIL` or `CRUDEOILM`) and MCX tradingsymbol."""
+    def resolve_mcx_tradingsymbol(self, symbol: str, explicit_tradingsymbol: str | None = None) -> tuple[str, str]:
+        """Resolve canonical base symbol (`CRUDEOIL` or `CRUDEOILM`) and active MCX futures tradingsymbol."""
         base_symbol = normalize_base_symbol(symbol)
         if explicit_tradingsymbol:
             return base_symbol, explicit_tradingsymbol.strip().upper()
         env_override = os.getenv(f"KITE_TRADINGSYMBOL_{base_symbol}", "").strip().upper()
         if env_override:
             return base_symbol, env_override
+        if hasattr(self, "data_feed") and self.data_feed is not None and hasattr(self.data_feed, "resolve_active_mcx_contract"):
+            try:
+                contract = self.data_feed.resolve_active_mcx_contract(base_symbol)
+                tsym = str(contract.get("tradingsymbol", base_symbol)).strip().upper()
+                if tsym:
+                    return base_symbol, tsym
+            except Exception:
+                pass
         return base_symbol, base_symbol
 
     def _fetch_live_tick_price(self, base_symbol: str, fallback_price: float) -> tuple[float, str]:
@@ -250,6 +257,7 @@ class BrokerExecutor:
         expectancy_r: float | None = None,
         trading_mode_override: str | None = None,
         tradingsymbol: str | None = None,
+        enforce_margin_gate: bool = False,
     ) -> BrokerExecutionRecord:
         """Execute an MCX Crude Oil (`CRUDEOIL` 100 bbl or `CRUDEOILM` 10 bbl) order and update the dynamic ledger.
 
@@ -275,6 +283,17 @@ class BrokerExecutor:
         transaction_type: Literal["BUY", "SELL"] = "BUY" if resolved_direction == "LONG" else "SELL"
 
         resolved_lots = max(int(lots if lots is not None else payload.get("lots", 1) or 1), 1)
+        if enforce_margin_gate or bool(payload.get("enforce_margin_gate", False)):
+            redis_pre = self._ensure_redis()
+            pre_summary = redis_pre.get_portfolio_summary()
+            avail_margin = float(pre_summary.get("available_margin_inr", 0.0))
+            margin_per_lot = float(spec.initial_margin_inr)
+            required_margin = margin_per_lot * resolved_lots
+            if required_margin > avail_margin:
+                raise ValueError(
+                    f"Insufficient available margin for {base_symbol}: required ₹{required_margin:,.2f} "
+                    f"({resolved_lots} lot(s) @ ₹{margin_per_lot:,.2f}/lot) exceeds available margin ₹{avail_margin:,.2f}."
+                )
         quantity_bbl = resolved_lots * lot_size_bbl
 
         resolved_order_type: Literal["MARKET", "LIMIT"] = (

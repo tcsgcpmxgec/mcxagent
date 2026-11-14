@@ -279,11 +279,33 @@ class MCXRAGKnowledgeBase:
                     exc,
                 )
 
-        # Pre-index the institutional knowledge corpus
-        self._doc_embeddings: dict[str, list[float]] = {
-            doc.doc_id: self.embed_text(f"{doc.category} {doc.title} {doc.regime_tag} {doc.content}")
+        # Pre-index the institutional knowledge corpus using a single batch embedding call
+        doc_texts = [
+            f"{doc.category} {doc.title} {doc.regime_tag} {doc.content}"
             for doc in self.corpus
+        ]
+        batch_vectors = self.embed_texts_batch(doc_texts)
+        self._doc_embeddings: dict[str, list[float]] = {
+            doc.doc_id: vec for doc, vec in zip(self.corpus, batch_vectors)
         }
+
+    def embed_texts_batch(self, texts: Sequence[str]) -> list[list[float]]:
+        """Batch-embed multiple texts in a single Vertex AI `text-embedding-004` RPC (with local fallback)."""
+        if not texts:
+            return []
+        if self.vertex_initialized and self._embedding_model is not None:
+            try:
+                inputs = (
+                    [TextEmbeddingInput(text=t, task_type="RETRIEVAL_DOCUMENT") for t in texts]
+                    if TextEmbeddingInput is not None
+                    else list(texts)
+                )
+                embeddings = self._embedding_model.get_embeddings(inputs)
+                if embeddings and len(embeddings) == len(texts):
+                    return [[float(v) for v in emb.values] for emb in embeddings]
+            except Exception as exc:
+                logger.debug("Vertex AI batch embedding fell back to local vectors: %s", exc)
+        return [_deterministic_text_embedding(t) for t in texts]
 
     def embed_text(self, text: str) -> list[float]:
         """Generate an embedding vector using Vertex AI `text-embedding-004` (or deterministic fallback)."""

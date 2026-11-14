@@ -172,6 +172,16 @@ def format_council_audit_markdown(
     dir_icon = "🟢" if staged.direction == "LONG" else ("🔴" if staged.direction == "SHORT" else "⚪")
     cpr_comp_flag = "YES (Narrow Breakout)" if metrics_dict.get("cpr_is_compressed") else "NO (Standard)"
 
+    risk_metrics = risk_audit.get("metrics_evaluated") or {}
+    live_equity_inr = float(
+        risk_metrics.get(
+            "current_equity_inr",
+            consensus.get("current_equity_inr", audit_dict.get("current_equity_inr", 20000.0)),
+        )
+        or 20000.0
+    )
+    lot_label = f"{staged.lots} LOT" if staged.lots == 1 else f"{staged.lots} LOTS"
+
     lines = [
         f"{dir_icon} *MCX ZERO-HALLUCINATION COMPLIANCE AUDIT*",
         f"*Signal ID:* `{staged.signal_id}`",
@@ -184,9 +194,9 @@ def format_council_audit_markdown(
         f"• *CPR Width:* `{staged.cpr_width_pct:.4f}%` | *Compressed:* `{cpr_comp_flag}`",
         f"• *Volume Profile POC:* `₹{staged.poc_price:.2f}`",
         "",
-        "🎯 *EXECUTION SPECIALIST LEVELS (1 LOT)*",
+        f"🎯 *EXECUTION SPECIALIST LEVELS ({lot_label})*",
         f"• *Entry Price:* `₹{staged.entry_price:.2f}` (Band `₹{staged.entry_range_low:.2f} – ₹{staged.entry_range_high:.2f}`)",
-        f"• *Stop Loss (1.2x ATR):* `₹{staged.stop_loss:.2f}` (Risk: `-₹{staged.total_risk_inr:,.2f}` on ₹20,000 baseline)",
+        f"• *Stop Loss (1.2x ATR):* `₹{staged.stop_loss:.2f}` (Risk: `-₹{staged.total_risk_inr:,.2f}` on ₹{live_equity_inr:,.2f} live equity)",
         f"• *Take Profit T1 / T2 / T3:* `₹{staged.target_t1:.2f}` / `₹{staged.target_t2:.2f}` / `₹{staged.target_t3:.2f}`",
         "",
         "🛡 *4-AGENT COMPLIANCE VOTES*",

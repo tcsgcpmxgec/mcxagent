@@ -231,8 +231,8 @@ class FirestoreBigQueryLogger:
         try:
             self._write_firestore_document(firestore_collection, document_id, payload)
         except Exception as exc:
-            logger.error(
-                "Background Firestore write failed (collection=%s, id=%s): %s",
+            logger.debug(
+                "Background Firestore write skipped/unavailable (collection=%s, id=%s): %s",
                 firestore_collection,
                 document_id,
                 exc,
@@ -241,8 +241,8 @@ class FirestoreBigQueryLogger:
         try:
             self._stream_bigquery_row(bq_table, payload, row_id=document_id)
         except Exception as exc:
-            logger.error(
-                "Background BigQuery stream failed (table=%s, id=%s): %s",
+            logger.debug(
+                "Background BigQuery stream skipped/unavailable (table=%s, id=%s): %s",
                 bq_table,
                 document_id,
                 exc,

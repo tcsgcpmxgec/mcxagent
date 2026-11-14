@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 import os
 import time
@@ -34,10 +34,21 @@ from telegram_webhook import dispatch_council_alert
 
 logger = logging.getLogger("mcxagent.engine_runner")
 
+IST_TZ: Final[timezone] = timezone(timedelta(hours=5, minutes=30))
 DEFAULT_MONITORED_SYMBOLS: Final[tuple[str, ...]] = ("CRUDEOIL", "CRUDEOILM")
 DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = float(
     os.getenv("ENGINE_POLL_INTERVAL_SECONDS", "60.0")
 )
+
+
+def is_mcx_market_open(now_utc: datetime | None = None) -> bool:
+    """Return True if current IST time falls within MCX Crude Oil trading hours (Mon-Fri, 09:00-23:55 IST)."""
+    dt_utc = now_utc or datetime.now(timezone.utc)
+    dt_ist = dt_utc.astimezone(IST_TZ)
+    if dt_ist.weekday() >= 5:  # Saturday (5) or Sunday (6)
+        return False
+    minutes_of_day = dt_ist.hour * 60 + dt_ist.minute
+    return (9 * 60) <= minutes_of_day <= (23 * 60 + 55)
 
 
 @dataclass(slots=True)
@@ -63,6 +74,7 @@ class SymbolCycleReport:
     telegram_dispatched: bool
     telegram_signal_id: str | None = None
     rationale: str = ""
+    auto_closed_trades: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -104,6 +116,7 @@ class LiveEngineRunner:
         redis_client: MemorystoreRedisClient | None = None,
         council_orchestrator: DeterministicAuditCouncilOrchestrator | None = None,
         dispatch_alerts: bool = True,
+        respect_market_hours: bool | None = None,
     ) -> None:
         self.project_id = (
             project_id
@@ -116,6 +129,11 @@ class LiveEngineRunner:
         self.poll_interval_seconds = max(float(poll_interval_seconds), 1.0)
         self.interval = interval
         self.dispatch_alerts = dispatch_alerts
+        self.respect_market_hours = (
+            respect_market_hours
+            if respect_market_hours is not None
+            else os.getenv("RESPECT_MCX_MARKET_HOURS", "false").lower() in ("1", "true", "yes")
+        )
 
         self.data_feed = data_feed or KiteDataFeed(project_id=self.project_id)
         self.redis_client = redis_client or MemorystoreRedisClient()
@@ -153,7 +171,7 @@ class LiveEngineRunner:
         """Poll live tick & intraday candles for `symbol`, run Quant + Council Audit, and alert on 4/4 approval."""
         base_symbol = normalize_base_symbol(symbol)
 
-        # 1. Poll live tick and update Redis tick buffer + MTM
+        # 1. Poll live tick, update Redis tick buffer + MTM, and auto-close any triggered SL/Target positions
         raw_tick = await asyncio.to_thread(self.data_feed.fetch_live_tick, base_symbol)
         tick: dict[str, Any] = (
             raw_tick.to_dict()
@@ -162,6 +180,7 @@ class LiveEngineRunner:
         )
         ltp = float(tick.get("ltp", tick.get("last_price", 0.0)))
         tick_source = str(tick.get("source", "UNKNOWN"))
+        auto_closed_ids: list[str] = []
 
         try:
             self.redis_client.buffer_tick(
@@ -171,6 +190,11 @@ class LiveEngineRunner:
                 open_interest=int(tick.get("oi", 0)),
             )
             self.redis_client.update_mark_to_market(symbol=base_symbol, current_price=ltp)
+            closed_list = self.redis_client.evaluate_and_close_triggered_positions(
+                symbol=base_symbol,
+                current_price=ltp,
+            )
+            auto_closed_ids = [c.trade_id for c in closed_list]
         except Exception as exc:
             logger.debug("Redis tick/MTM update skipped for %s: %s", base_symbol, exc)
 
@@ -210,7 +234,7 @@ class LiveEngineRunner:
         direction = str(audit_result.get("direction", "NO_TRADE"))
         bar_ts = str(quant_metrics.get("latest_timestamp", ""))
 
-        # 4. Dispatch Telegram alert if all gates pass (and bar has not already been alerted)
+        # 4. Dispatch Telegram alert if all gates pass (and bar has not already been alerted across instances)
         telegram_dispatched = False
         telegram_signal_id: str | None = None
         dedup_key = (bar_ts, direction)
@@ -220,7 +244,13 @@ class LiveEngineRunner:
             and approved
             and unanimous
             and decision == "APPROVE"
-            and (force_alert or self._last_alerted_bar.get(base_symbol) != dedup_key)
+            and (
+                force_alert
+                or (
+                    self._last_alerted_bar.get(base_symbol) != dedup_key
+                    and self.redis_client.acquire_alert_dedup_lock(base_symbol, bar_ts, direction)
+                )
+            )
         ):
             alert_res = await dispatch_council_alert(
                 audit_result,
@@ -252,6 +282,7 @@ class LiveEngineRunner:
             telegram_dispatched=telegram_dispatched,
             telegram_signal_id=telegram_signal_id,
             rationale=str(audit_result.get("summary_rationale", "")),
+            auto_closed_trades=auto_closed_ids,
         )
         self.state.last_reports[base_symbol] = report.to_dict()
         return report
@@ -286,12 +317,16 @@ class LiveEngineRunner:
     async def _monitoring_loop(self) -> None:
         """Continuous background monitoring loop."""
         logger.info(
-            "LiveEngineRunner started (symbols=%s, poll_interval=%.1fs).",
+            "LiveEngineRunner started (symbols=%s, poll_interval=%.1fs, respect_market_hours=%s).",
             self.symbols,
             self.poll_interval_seconds,
+            self.respect_market_hours,
         )
         while not self._stop_event.is_set():
-            await self.run_single_cycle(force_alert=False)
+            if not self.respect_market_hours or is_mcx_market_open():
+                await self.run_single_cycle(force_alert=False)
+            else:
+                logger.debug("Outside MCX trading hours (09:00-23:55 IST Mon-Fri); skipping background poll.")
             try:
                 await asyncio.wait_for(
                     self._stop_event.wait(),

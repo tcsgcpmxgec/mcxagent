@@ -250,6 +250,8 @@ class KiteDataFeed:
         self.api_secret = resolved_secret
         self.access_token = resolved_token
         self.last_data_source: str = "UNINITIALIZED"
+        self._cached_mcx_contracts: dict[str, dict[str, Any]] = {}
+        self._instruments_cached_date: str | None = None
 
     def _resolve_broker_credentials(
         self,
@@ -294,12 +296,67 @@ class KiteDataFeed:
         self._kite_client = client
         return self._kite_client
 
-    @staticmethod
-    def resolve_instrument_token(symbol: str, custom_token: int | None = None) -> int:
+    def resolve_active_mcx_contract(self, symbol: str) -> dict[str, Any]:
+        """Resolve the nearest non-expired MCX Futures contract (`tradingsymbol` and `instrument_token`) via Kite."""
+        base = normalize_base_symbol(symbol)
+        today_str = datetime.now(IST_TZ).date().isoformat()
+
+        env_token = os.environ.get(f"KITE_TOKEN_{base}", "").strip()
+        env_tsym = os.environ.get(f"KITE_TRADINGSYMBOL_{base}", "").strip().upper()
+        if env_token and env_tsym:
+            return {
+                "symbol": base,
+                "tradingsymbol": env_tsym,
+                "instrument_token": int(env_token),
+                "expiry": today_str,
+                "source": "ENV_OVERRIDE",
+            }
+
+        if self._instruments_cached_date == today_str and base in self._cached_mcx_contracts:
+            return self._cached_mcx_contracts[base]
+
+        if self.kite is not None and hasattr(self.kite, "instruments"):
+            try:
+                instruments = self.kite.instruments("MCX") or []
+                fut_candidates: list[tuple[str, dict[str, Any]]] = []
+                for inst in instruments:
+                    inst_name = str(inst.get("name", "")).strip().upper()
+                    inst_type = str(inst.get("instrument_type", "")).strip().upper()
+                    if inst_name == base and inst_type == "FUT":
+                        exp = inst.get("expiry")
+                        exp_str = exp.isoformat() if hasattr(exp, "isoformat") else str(exp or "")
+                        if not exp_str or exp_str >= today_str:
+                            fut_candidates.append((exp_str, inst))
+                if fut_candidates:
+                    fut_candidates.sort(key=lambda item: item[0])
+                    chosen_exp, chosen_inst = fut_candidates[0]
+                    resolved = {
+                        "symbol": base,
+                        "tradingsymbol": str(chosen_inst.get("tradingsymbol", base)).strip().upper(),
+                        "instrument_token": int(chosen_inst.get("instrument_token", DEFAULT_INSTRUMENT_TOKENS[base])),
+                        "expiry": chosen_exp,
+                        "source": "KITE_INSTRUMENTS_MCX",
+                    }
+                    self._cached_mcx_contracts[base] = resolved
+                    self._instruments_cached_date = today_str
+                    return resolved
+            except Exception as exc:
+                logger.debug("Kite instruments('MCX') lookup skipped for %s: %s", base, exc)
+
+        fallback = {
+            "symbol": base,
+            "tradingsymbol": env_tsym or base,
+            "instrument_token": int(env_token) if env_token else DEFAULT_INSTRUMENT_TOKENS[base],
+            "expiry": today_str,
+            "source": "DEFAULT_FALLBACK",
+        }
+        return fallback
+
+    def resolve_instrument_token(self, symbol: str, custom_token: int | None = None) -> int:
         if custom_token is not None:
             return int(custom_token)
-        base = normalize_base_symbol(symbol)
-        return DEFAULT_INSTRUMENT_TOKENS[base]
+        contract = self.resolve_active_mcx_contract(symbol)
+        return int(contract["instrument_token"])
 
     def _local_csv_candidates(self, symbol: str, interval: str) -> list[Path]:
         base = normalize_base_symbol(symbol)
@@ -472,8 +529,9 @@ class KiteDataFeed:
     ) -> LiveTickQuote:
         """Fetch a live tick quote from Kite Connect (`quote`), falling back to latest cached candle."""
         base_symbol = normalize_base_symbol(symbol)
-        token = self.resolve_instrument_token(base_symbol, instrument_token)
-        instrument_key = f"MCX:{base_symbol}"
+        contract = self.resolve_active_mcx_contract(base_symbol)
+        token = int(instrument_token) if instrument_token is not None else int(contract["instrument_token"])
+        instrument_key = f"MCX:{contract['tradingsymbol']}"
 
         if self.kite is not None:
             try:

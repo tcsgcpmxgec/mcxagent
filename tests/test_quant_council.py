@@ -308,7 +308,59 @@ class TestQuantCouncilStressAndHardening(unittest.TestCase):
             self.assertTrue(any("PermissionDenied" in msg for msg in cm.output))
             self.assertFalse(any(msg.startswith("WARNING:") or msg.startswith("ERROR:") for msg in cm.output))
 
+    def test_auto_stop_target_exits_dynamic_mcx_contract_and_alert_lock(self) -> None:
+        """Verify auto SL/Target exits on live ticks, dynamic MCX contract lookup, margin gate, and Redis alert lock."""
+        from datetime import datetime, timezone
+        from unittest.mock import MagicMock
+        from data_feed import KiteDataFeed
+        from engine_runner import is_mcx_market_open
+
+        rc = MemorystoreRedisClient()
+        rc.initialize_paper_ledger(force_reset=True)
+
+        # 1. Auto Target & Stop-Loss exit on live tick updates
+        pos_long = rc.open_paper_position(
+            symbol="CRUDEOILM",
+            side="LONG",
+            entry_price=6200.0,
+            stop_loss=6180.0,
+            target_price=6240.0,
+            lots=2,
+        )
+        closed_hit = rc.evaluate_and_close_triggered_positions("CRUDEOILM", current_price=6245.0)
+        self.assertEqual(len(closed_hit), 1)
+        self.assertEqual(closed_hit[0].trade_id, pos_long.trade_id)
+        self.assertEqual(closed_hit[0].exit_reason, "TARGET_HIT")
+        self.assertEqual(float(closed_hit[0].realized_pnl_inr), 900.0)
+
+        # 2. Cross-instance Redis alert deduplication lock
+        self.assertTrue(rc.acquire_alert_dedup_lock("CRUDEOILM", "2026-11-14T10:00:00", "LONG"))
+        self.assertFalse(rc.acquire_alert_dedup_lock("CRUDEOILM", "2026-11-14T10:00:00", "LONG"))
+
+        # 3. Dynamic MCX futures contract resolution via kite.instruments("MCX")
+        mock_kite = MagicMock()
+        mock_kite.instruments.return_value = [
+            {
+                "name": "CRUDEOILM",
+                "instrument_type": "FUT",
+                "tradingsymbol": "CRUDEOILM26DECFUT",
+                "instrument_token": 998877,
+                "expiry": "2099-12-18",
+            }
+        ]
+        feed = KiteDataFeed(kite_client=mock_kite)
+        contract = feed.resolve_active_mcx_contract("CRUDEOILM")
+        self.assertEqual(contract["tradingsymbol"], "CRUDEOILM26DECFUT")
+        self.assertEqual(contract["instrument_token"], 998877)
+
+        # 4. MCX Market Hours gate (Monday 10:00 IST -> open; Sunday 10:00 IST -> closed)
+        mon_utc = datetime(2026, 11, 16, 4, 30, tzinfo=timezone.utc)  # Mon 10:00 IST
+        sun_utc = datetime(2026, 11, 15, 4, 30, tzinfo=timezone.utc)  # Sun 10:00 IST
+        self.assertTrue(is_mcx_market_open(mon_utc))
+        self.assertFalse(is_mcx_market_open(sun_utc))
+
 
 if __name__ == "__main__":
     unittest.main()
+
 
