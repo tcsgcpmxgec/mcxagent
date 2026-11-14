@@ -160,7 +160,7 @@ class LiveEngineRunner:
             if hasattr(raw_tick, "to_dict") and callable(raw_tick.to_dict)
             else dict(raw_tick)
         )
-        ltp = float(tick.get("last_price", 0.0))
+        ltp = float(tick.get("ltp", tick.get("last_price", 0.0)))
         tick_source = str(tick.get("source", "UNKNOWN"))
 
         try:
