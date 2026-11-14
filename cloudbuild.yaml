@@ -26,34 +26,33 @@ options:
   dynamicSubstitutions: true
 
 steps:
-  # Step 1: Execute Stress Test Suite (tests/test_quant_council.py) & End-to-End Dry-Run Simulation Gate
-  - name: python:3.11-slim-bookworm
+  # Step 1: Build Multi-Stage Production Docker Image with all dependencies in /opt/venv
+  - name: gcr.io/cloud-builders/docker
+    id: build-container-image
+    env:
+      - DOCKER_BUILDKIT=1
+    args:
+      - build
+      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
+      - --label=org.opencontainers.image.source=${_REPO_URL}
+      - .
+
+  # Step 2: Execute Stress Test Suite (tests/test_quant_council.py) & End-to-End Dry-Run Simulation Gate
+  - name: ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
     id: dry-run-verification
+    waitFor:
+      - build-container-image
     entrypoint: sh
     args:
       - -c
       - |
         python3 -m unittest discover -s tests -p "test_*.py" -v && python3 scripts/dry_run_simulator.py
 
-  # Step 2: Build Multi-Stage Production Docker Image with BuildKit caching
-  - name: gcr.io/cloud-builders/docker
-    id: build-container-image
-    waitFor:
-      - dry-run-verification
-    env:
-      - DOCKER_BUILDKIT=1
-    args:
-      - build
-      - --cache-from=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
-      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
-      - --label=org.opencontainers.image.source=${_REPO_URL}
-      - .
-
   # Step 3: Push Container Image to Artifact Registry in asia-south1
   - name: gcr.io/cloud-builders/docker
     id: push-container-image
     waitFor:
-      - build-container-image
+      - dry-run-verification
     args:
       - push
       - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
