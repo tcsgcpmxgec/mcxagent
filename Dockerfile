@@ -65,6 +65,7 @@ COPY --chown=appuser:appgroup data/ ./data/
 COPY --chown=appuser:appgroup data_feed.py ./data_feed.py
 COPY --chown=appuser:appgroup quant_engine.py ./quant_engine.py
 COPY --chown=appuser:appgroup rag_knowledge.py ./rag_knowledge.py
+COPY --chown=appuser:appgroup telegram_webhook.py ./telegram_webhook.py
 COPY --chown=appuser:appgroup main.py ./main.py
 
 USER appuser:appgroup

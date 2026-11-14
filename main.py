@@ -42,6 +42,11 @@ from services.firestore_logger import FirestoreBigQueryLogger
 from services.market_routines import MarketLifecycleRoutineService
 from services.redis_client import MemorystoreRedisClient
 from services.telegram_bot import TelegramSignalBot
+from telegram_webhook import (
+    dispatch_council_alert,
+    get_telegram_controller,
+    router as telegram_webhook_router,
+)
 
 logger = logging.getLogger("mcxagent.main")
 logging.basicConfig(
@@ -154,6 +159,7 @@ def _ensure_redis_client() -> MemorystoreRedisClient:
     if runtime.redis_client is None:
         runtime.redis_client = MemorystoreRedisClient()
         runtime.redis_client.initialize_paper_ledger(force_reset=False)
+    get_telegram_controller(redis_client=runtime.redis_client)
     return runtime.redis_client
 
 
@@ -193,6 +199,7 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+app.include_router(telegram_webhook_router)
 
 
 def decode_pubsub_candle_payload(envelope: PubSubEnvelope) -> dict[str, Any]:
@@ -598,6 +605,14 @@ async def council_deliberate_endpoint(
         macro_notes=macro_notes,
     )
     result["data_source"] = data_source
+
+    if result.get("approved") and req.get("dispatch_telegram", True):
+        telegram_alert = await dispatch_council_alert(
+            result,
+            quant_metrics,
+            redis_client=redis_client,
+        )
+        result["telegram_alert"] = telegram_alert
 
     # Record in live dashboard telemetry feed
     exec_plan = result.get("execution_plan", {})
