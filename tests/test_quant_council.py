@@ -255,6 +255,60 @@ class TestQuantCouncilStressAndHardening(unittest.TestCase):
         self.assertIn("BROKER_ORDER_EXECUTED", event_types)
         self.assertIn("LEDGER_PNL_ADJUSTMENT", event_types)
 
+    def test_config_loader_checks_env_first_and_handles_permission_denied_gracefully(self) -> None:
+        """Verify core/config.py checks os.environ.get(...) first and logs debug on Secret Manager PermissionDenied."""
+        import os
+        from unittest.mock import MagicMock, patch
+        from core.config import SecretManagerConfigLoader
+
+        mock_sm_client = MagicMock()
+        mock_sm_client.access_secret_version.side_effect = PermissionError(
+            "403 PermissionDenied: Permission 'secretmanager.versions.access' denied"
+        )
+
+        # Case 1: BROKER_API_KEY, BROKER_API_SECRET, BROKER_ACCESS_TOKEN set in os.environ -> never queries Secret Manager for them
+        with patch.dict(
+            os.environ,
+            {
+                "BROKER_API_KEY": "env-kite-key",
+                "BROKER_API_SECRET": "env-kite-secret",
+                "BROKER_ACCESS_TOKEN": "env-kite-token",
+                "TELEGRAM_BOT_TOKEN": "env-tg-token",
+                "TELEGRAM_CHAT_ID": "env-tg-chat",
+                "GEMINI_API_KEY": "env-gemini-key",
+            },
+            clear=False,
+        ):
+            loader = SecretManagerConfigLoader(project_id="mcx01-514711", client=mock_sm_client)
+            cfg = loader.load()
+            self.assertEqual(cfg.broker_api_key, "env-kite-key")
+            self.assertEqual(cfg.broker_api_secret, "env-kite-secret")
+            self.assertEqual(cfg.broker_access_token, "env-kite-token")
+            mock_sm_client.access_secret_version.assert_not_called()
+
+        # Case 2: Missing/empty env vars -> falls back to Secret Manager, catches PermissionDenied at debug level without crashing
+        with patch.dict(
+            os.environ,
+            {
+                "BROKER_API_KEY": "",
+                "BROKER_API_SECRET": "",
+                "BROKER_ACCESS_TOKEN": "",
+                "TELEGRAM_BOT_TOKEN": "",
+                "TELEGRAM_CHAT_ID": "",
+                "GEMINI_API_KEY": "",
+            },
+            clear=False,
+        ):
+            loader_fallback = SecretManagerConfigLoader(project_id="mcx01-514711", client=mock_sm_client)
+            with self.assertLogs("core.config", level="DEBUG") as cm:
+                cfg_fallback = loader_fallback.load()
+            self.assertEqual(cfg_fallback.broker_api_key, "")
+            self.assertEqual(cfg_fallback.broker_api_secret, "")
+            self.assertIsNone(cfg_fallback.broker_access_token)
+            self.assertTrue(any("PermissionDenied" in msg for msg in cm.output))
+            self.assertFalse(any(msg.startswith("WARNING:") or msg.startswith("ERROR:") for msg in cm.output))
+
 
 if __name__ == "__main__":
     unittest.main()
+

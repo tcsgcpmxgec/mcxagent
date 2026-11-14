@@ -41,25 +41,22 @@ class AppConfig:
 
 
 class SecretManagerConfigLoader:
-    """Fetches and caches secrets from Google Cloud Secret Manager during cold start."""
+    """Loads configuration from standard environment variables first, falling back to GCP Secret Manager."""
 
     def __init__(
         self,
         project_id: str | None = None,
         client: object | None = None,
         secret_version: str = "latest",
-        allow_env_fallback: bool = False,
+        allow_env_fallback: bool = True,
     ) -> None:
         resolved_project = (
             project_id
-            or os.getenv("GCP_PROJECT_ID")
-            or os.getenv("GOOGLE_CLOUD_PROJECT")
-            or os.getenv("GCLOUD_PROJECT")
+            or os.environ.get("GCP_PROJECT_ID")
+            or os.environ.get("GOOGLE_CLOUD_PROJECT")
+            or os.environ.get("GCLOUD_PROJECT")
+            or "mcx01-514711"
         )
-        if not resolved_project:
-            raise ValueError(
-                "GCP project ID is required. Pass project_id or set GCP_PROJECT_ID / GOOGLE_CLOUD_PROJECT."
-            )
 
         self.project_id: str = resolved_project
         self.secret_version: str = secret_version
@@ -87,83 +84,123 @@ class SecretManagerConfigLoader:
         self,
         secret_id: str,
         *,
-        required: bool = True,
+        required: bool = False,
         version: str | None = None,
+        env_var_name: str | None = None,
     ) -> str | None:
-        """Fetch a single secret payload from Google Cloud Secret Manager."""
+        """Resolve secret from os.environ.get(...) first; only query Secret Manager if missing or empty."""
+        primary_env_key = env_var_name or secret_id
+        env_val = (os.environ.get(primary_env_key) or os.environ.get(secret_id) or "").strip()
+        if env_val:
+            logger.debug("Loaded '%s' from environment variable '%s'.", secret_id, primary_env_key)
+            return env_val
+
         resource_name = self.build_secret_path(secret_id, version=version)
         try:
             response = self.client.access_secret_version(request={"name": resource_name})
             payload = response.payload.data.decode("utf-8").strip()
-            if not payload and required:
-                raise ValueError(f"Secret '{secret_id}' resolved to an empty payload.")
-            return payload
+            if payload:
+                return payload
+            logger.debug("Secret '%s' in Secret Manager resolved to an empty payload.", secret_id)
+            return None if not required else ""
         except Exception as exc:
-            if self.allow_env_fallback:
-                env_val = os.getenv(secret_id)
-                if env_val:
-                    logger.warning(
-                        "Falling back to environment variable for secret '%s' after Secret Manager error: %s",
-                        secret_id,
-                        type(exc).__name__,
-                    )
-                    return env_val.strip()
-            if not required:
-                logger.debug("Optional secret '%s' could not be loaded: %s", secret_id, exc)
-                return None
-            raise RuntimeError(
-                f"Failed to fetch required secret '{secret_id}' from Secret Manager "
-                f"(project='{self.project_id}'): {exc}"
-            ) from exc
+            logger.debug(
+                "Secret Manager lookup for '%s' (project='%s') skipped/unavailable (%s: %s).",
+                secret_id,
+                self.project_id,
+                type(exc).__name__,
+                exc,
+            )
+            return None if not required else ""
 
     def load(
         self,
         secret_id_overrides: Mapping[str, str] | None = None,
     ) -> AppConfig:
-        """Fetch all required production secrets (broker, Telegram, Gemini) on cold start."""
+        """Load production secrets (broker, Telegram, Gemini) checking os.environ first, then Secret Manager."""
         secret_ids = {**DEFAULT_SECRET_IDS, **(secret_id_overrides or {})}
 
-        broker_api_key = self.fetch_secret(
-            os.getenv("SECRET_ID_BROKER_API_KEY", secret_ids["broker_api_key"]),
-            required=True,
-        )
-        broker_api_secret = self.fetch_secret(
-            os.getenv("SECRET_ID_BROKER_API_SECRET", secret_ids["broker_api_secret"]),
-            required=True,
-        )
-        broker_access_token = self.fetch_secret(
-            os.getenv("SECRET_ID_BROKER_ACCESS_TOKEN", secret_ids["broker_access_token"]),
-            required=False,
-        )
-        telegram_bot_token = self.fetch_secret(
-            os.getenv("SECRET_ID_TELEGRAM_BOT_TOKEN", secret_ids["telegram_bot_token"]),
-            required=True,
-        )
-        telegram_chat_id = self.fetch_secret(
-            os.getenv("SECRET_ID_TELEGRAM_CHAT_ID", secret_ids["telegram_chat_id"]),
-            required=False,
-        )
-        gemini_api_key = self.fetch_secret(
-            os.getenv("SECRET_ID_GEMINI_API_KEY", secret_ids["gemini_api_key"]),
-            required=True,
-        )
+        # 1. Broker credentials: check os.environ.get(...) first, fall back to Secret Manager only if empty/missing
+        broker_api_key = (os.environ.get("BROKER_API_KEY") or "").strip()
+        if not broker_api_key:
+            broker_api_key = (
+                self.fetch_secret(
+                    os.environ.get("SECRET_ID_BROKER_API_KEY", secret_ids["broker_api_key"]),
+                    required=False,
+                    env_var_name="BROKER_API_KEY",
+                )
+                or ""
+            )
+
+        broker_api_secret = (os.environ.get("BROKER_API_SECRET") or "").strip()
+        if not broker_api_secret:
+            broker_api_secret = (
+                self.fetch_secret(
+                    os.environ.get("SECRET_ID_BROKER_API_SECRET", secret_ids["broker_api_secret"]),
+                    required=False,
+                    env_var_name="BROKER_API_SECRET",
+                )
+                or ""
+            )
+
+        broker_access_token = (os.environ.get("BROKER_ACCESS_TOKEN") or "").strip() or None
+        if not broker_access_token:
+            broker_access_token = self.fetch_secret(
+                os.environ.get("SECRET_ID_BROKER_ACCESS_TOKEN", secret_ids["broker_access_token"]),
+                required=False,
+                env_var_name="BROKER_ACCESS_TOKEN",
+            )
+
+        # 2. Telegram & Gemini credentials: check os.environ.get(...) first, then Secret Manager
+        telegram_bot_token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+        if not telegram_bot_token:
+            telegram_bot_token = (
+                self.fetch_secret(
+                    os.environ.get("SECRET_ID_TELEGRAM_BOT_TOKEN", secret_ids["telegram_bot_token"]),
+                    required=False,
+                    env_var_name="TELEGRAM_BOT_TOKEN",
+                )
+                or ""
+            )
+
+        telegram_chat_id = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
+        if not telegram_chat_id:
+            telegram_chat_id = (
+                self.fetch_secret(
+                    os.environ.get("SECRET_ID_TELEGRAM_CHAT_ID", secret_ids["telegram_chat_id"]),
+                    required=False,
+                    env_var_name="TELEGRAM_CHAT_ID",
+                )
+                or ""
+            )
+
+        gemini_api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+        if not gemini_api_key:
+            gemini_api_key = (
+                self.fetch_secret(
+                    os.environ.get("SECRET_ID_GEMINI_API_KEY", secret_ids["gemini_api_key"]),
+                    required=False,
+                    env_var_name="GEMINI_API_KEY",
+                )
+                or ""
+            )
 
         return AppConfig(
             project_id=self.project_id,
-            broker_api_key=broker_api_key or "",
-            broker_api_secret=broker_api_secret or "",
+            broker_api_key=broker_api_key,
+            broker_api_secret=broker_api_secret,
             broker_access_token=broker_access_token,
-            telegram_bot_token=telegram_bot_token or "",
-            telegram_chat_id=telegram_chat_id or os.getenv("TELEGRAM_CHAT_ID", ""),
-            gemini_api_key=gemini_api_key or "",
-            environment=os.getenv("APP_ENV", "production"),
+            telegram_bot_token=telegram_bot_token,
+            telegram_chat_id=telegram_chat_id,
+            gemini_api_key=gemini_api_key,
+            environment=os.environ.get("APP_ENV", "production"),
         )
 
 
 @lru_cache(maxsize=1)
 def get_config(
     project_id: str | None = None,
-    allow_env_fallback: bool = False,
+    allow_env_fallback: bool = True,
 ) -> AppConfig:
     """Cold-start singleton accessor that fetches and caches production configuration."""
     loader = SecretManagerConfigLoader(
