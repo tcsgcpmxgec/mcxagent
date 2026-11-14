@@ -36,6 +36,7 @@ from core.contracts import normalize_base_symbol
 from data_feed import CandleFrame, KiteDataFeed
 from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
 from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
+from engine_runner import LiveEngineRunner
 from quant_engine import QuantEngine
 from rag_knowledge import MCXRAGKnowledgeBase, query_knowledge_base
 from services.firestore_logger import FirestoreBigQueryLogger
@@ -94,6 +95,7 @@ class RuntimeServices:
         self.council_orchestrator: DeterministicAuditCouncilOrchestrator | None = None
         self.telegram_bot: TelegramSignalBot | None = None
         self.market_routines: MarketLifecycleRoutineService | None = None
+        self.engine_runner: LiveEngineRunner | None = None
         self.analyzers: dict[str, AdvancedMarketAnalyzer] = {
             "CRUDEOIL": AdvancedMarketAnalyzer(symbol="CRUDEOIL"),
             "CRUDEOILM": AdvancedMarketAnalyzer(symbol="CRUDEOILM"),
@@ -153,6 +155,12 @@ def _initialize_cold_start_services() -> None:
         telemetry_logger=runtime.telemetry_logger,
         config=runtime.config,
     )
+    runtime.engine_runner = LiveEngineRunner(
+        project_id=project_id,
+        location=GCP_REGION,
+        redis_client=runtime.redis_client,
+        council_orchestrator=runtime.council_orchestrator,
+    )
 
 
 def _ensure_redis_client() -> MemorystoreRedisClient:
@@ -161,6 +169,20 @@ def _ensure_redis_client() -> MemorystoreRedisClient:
         runtime.redis_client.initialize_paper_ledger(force_reset=False)
     get_telegram_controller(redis_client=runtime.redis_client)
     return runtime.redis_client
+
+
+def _ensure_engine_runner() -> LiveEngineRunner:
+    if runtime.engine_runner is None:
+        redis_client = _ensure_redis_client()
+        orchestrator = _get_council_orchestrator()
+        runtime.engine_runner = LiveEngineRunner(
+            location=GCP_REGION,
+            redis_client=redis_client,
+            council_orchestrator=orchestrator,
+        )
+    if not runtime.engine_runner.state.running:
+        runtime.engine_runner.start_background_loop()
+    return runtime.engine_runner
 
 
 def _get_market_routines_service() -> MarketLifecycleRoutineService:
@@ -179,12 +201,16 @@ def _get_market_routines_service() -> MarketLifecycleRoutineService:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """FastAPI lifespan managing cold-start initialization and graceful background flush on shutdown."""
+    """FastAPI lifespan managing cold-start initialization, background engine runner, and graceful flush."""
     _initialize_cold_start_services()
+    if runtime.engine_runner is not None:
+        runtime.engine_runner.start_background_loop()
     logger.info("MCX Agent initialized in region %s.", GCP_REGION)
     try:
         yield
     finally:
+        if runtime.engine_runner is not None:
+            await runtime.engine_runner.stop_background_loop()
         if runtime.telemetry_logger is not None:
             await runtime.telemetry_logger.flush()
 
@@ -200,6 +226,24 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(telegram_webhook_router)
+
+
+@app.on_event("startup")
+async def _on_startup_hook() -> None:
+    """Ensure cold-start services and LiveEngineRunner background loop start across all FastAPI versions."""
+    if runtime.redis_client is None:
+        _initialize_cold_start_services()
+    runner = _ensure_engine_runner()
+    runner.start_background_loop()
+
+
+@app.on_event("shutdown")
+async def _on_shutdown_hook() -> None:
+    """Gracefully stop background engine runner and flush telemetry on shutdown."""
+    if runtime.engine_runner is not None:
+        await runtime.engine_runner.stop_background_loop()
+    if runtime.telemetry_logger is not None:
+        await runtime.telemetry_logger.flush()
 
 
 def decode_pubsub_candle_payload(envelope: PubSubEnvelope) -> dict[str, Any]:
@@ -372,32 +416,104 @@ async def evaluate_closed_candle_flow(payload: dict[str, Any]) -> dict[str, Any]
 @app.get("/", response_class=HTMLResponse)
 @app.get("/dashboard", response_class=HTMLResponse)
 async def serve_dashboard_console() -> HTMLResponse:
-    """Serve the responsive dark-mode institutional Web UI console dashboard."""
-    template_path = TEMPLATES_DIR / "dashboard.html"
-    if not template_path.exists():
+    """Serve the responsive dark-mode Tailwind CSS dashboard (`templates/index.html`) at `/` and `/dashboard`."""
+    index_path = TEMPLATES_DIR / "index.html"
+    fallback_path = TEMPLATES_DIR / "dashboard.html"
+    target_path = index_path if index_path.exists() else fallback_path
+    if not target_path.exists():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Dashboard template not found.",
         )
-    return HTMLResponse(content=template_path.read_text(encoding="utf-8"))
+    return HTMLResponse(content=target_path.read_text(encoding="utf-8"))
+
+
+def _compute_ledger_snapshot() -> dict[str, Any]:
+    """Compute the ₹20,000 capital baseline, active margin, available margin, and live P&L."""
+    redis_client = _ensure_redis_client()
+    portfolio = redis_client.get_portfolio_summary()
+    open_positions = [pos.to_dict() for pos in redis_client.list_open_positions()]
+
+    baseline_inr = float(portfolio.get("baseline_capital_inr", 20000.0))
+    realized_pnl_inr = float(portfolio.get("realized_pnl_inr", 0.0))
+    unrealized_pnl_inr = float(portfolio.get("unrealized_pnl_inr", 0.0))
+    effective_equity_inr = float(
+        portfolio.get("effective_equity_inr", baseline_inr + realized_pnl_inr + unrealized_pnl_inr)
+    )
+
+    # Calculate active margin utilized across open positions (approx. 10% SPAN/exposure margin or risk-based margin capped at equity)
+    active_margin_inr = 0.0
+    for pos in open_positions:
+        entry = float(pos.get("entry_price", 0.0))
+        stop = float(pos.get("stop_loss", 0.0))
+        mult = float(pos.get("point_multiplier", 10.0))
+        lots = int(pos.get("lots", 1))
+        pos_risk_margin = max(abs(entry - stop) * mult * lots * 2.0, 1500.0 * lots)
+        active_margin_inr += round(min(pos_risk_margin, baseline_inr * 0.45), 2)
+
+    active_margin_inr = round(active_margin_inr, 2)
+    available_margin_inr = round(max(effective_equity_inr - active_margin_inr, 0.0), 2)
+    margin_utilization_pct = (
+        round((active_margin_inr / effective_equity_inr) * 100.0, 2)
+        if effective_equity_inr > 0
+        else 0.0
+    )
+
+    return {
+        "region": GCP_REGION,
+        "currency": "INR",
+        "baseline_capital_inr": round(baseline_inr, 2),
+        "current_equity_inr": round(float(portfolio.get("current_equity_inr", baseline_inr + realized_pnl_inr)), 2),
+        "effective_equity_inr": round(effective_equity_inr, 2),
+        "realized_pnl_inr": round(realized_pnl_inr, 2),
+        "unrealized_pnl_inr": round(unrealized_pnl_inr, 2),
+        "active_margin_inr": active_margin_inr,
+        "available_margin_inr": available_margin_inr,
+        "margin_utilization_pct": margin_utilization_pct,
+        "open_positions_count": len(open_positions),
+        "open_positions": open_positions,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@app.get("/api/ledger", status_code=status.HTTP_200_OK)
+@app.get("/api/v1/ledger", status_code=status.HTTP_200_OK)
+@app.get("/portfolio", status_code=status.HTTP_200_OK)
+async def get_paper_portfolio() -> dict[str, Any]:
+    """Track the ₹20,000 capital baseline, active margin, available margin, and live P&L."""
+    return _compute_ledger_snapshot()
+
+
+@app.get("/api/engine/status", status_code=status.HTTP_200_OK)
+async def get_engine_runner_status() -> dict[str, Any]:
+    """Return the live status and cycle telemetry of the background `LiveEngineRunner`."""
+    runner = _ensure_engine_runner()
+    return runner.state.to_dict()
+
+
+@app.post("/api/engine/run-cycle", status_code=status.HTTP_200_OK)
+async def trigger_engine_runner_cycle(force_alert: bool = False) -> dict[str, Any]:
+    """Trigger an immediate monitoring cycle across CRUDEOIL and CRUDEOILM."""
+    runner = _ensure_engine_runner()
+    return await runner.run_single_cycle(force_alert=force_alert)
 
 
 @app.get("/api/v1/dashboard/state")
 async def get_dashboard_state() -> dict[str, Any]:
     """Return live portfolio, open positions, AI Council verdict feed, and system health telemetry."""
-    redis_client = _ensure_redis_client()
-    portfolio = redis_client.get_portfolio_summary()
-    open_positions = [pos.to_dict() for pos in redis_client.list_open_positions()]
+    ledger = _compute_ledger_snapshot()
+    runner = _ensure_engine_runner()
 
     return {
         "region": GCP_REGION,
-        "portfolio": portfolio,
-        "open_positions": open_positions,
+        "portfolio": ledger,
+        "open_positions": ledger["open_positions"],
         "recent_verdicts": list(runtime.recent_verdicts),
+        "engine_runner": runner.state.to_dict(),
         "system_health": {
             "redis": {
                 "status": "CONNECTED",
-                "baseline_capital_inr": portfolio.get("baseline_capital_inr", 20000.0),
+                "baseline_capital_inr": ledger["baseline_capital_inr"],
             },
             "pubsub_webhook": {
                 "status": "ACTIVE",
@@ -419,13 +535,6 @@ async def health_check() -> dict[str, Any]:
         "service": "mcx-quant-council",
         "region": GCP_REGION,
     }
-
-
-@app.get("/portfolio")
-async def get_paper_portfolio() -> dict[str, Any]:
-    """Inspect the active ₹20,000 baseline paper-trading ledger from Cloud Memorystore."""
-    redis_client = _ensure_redis_client()
-    return redis_client.get_portfolio_summary()
 
 
 @app.get("/api/backtest/run", status_code=status.HTTP_200_OK)

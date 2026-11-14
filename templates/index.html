@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCX Crude Oil Institutional Quant & Zero-Hallucination Audit Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate950: '#070b14',
+            slate900: '#0f172a',
+            slate800: '#1e293b',
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate950 text-slate-100 min-h-screen font-sans antialiased selection:bg-emerald-500/30">
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="h-3 w-3 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_12px_#34d399]"></div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+            MCX Crude Oil Quant &amp; Zero-Hallucination Audit Console
+          </h1>
+          <p class="text-xs text-slate-400">
+            GCP Cloud Run (<span id="region-badge" class="text-sky-400 font-mono">asia-south1</span>) •
+            Vertex AI <span class="font-mono text-emerald-400">text-embedding-004</span> &amp;
+            <span class="font-mono text-purple-400">gemini-2.5-pro (temp=0.0)</span> •
+            Expectancy Gate <span class="font-mono text-amber-300">E &ge; 0.35R</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="symbol-select" class="bg-slate-800 border border-slate-700 text-xs rounded-lg px-3 py-2 font-mono text-slate-200">
+          <option value="CRUDEOIL">CRUDEOIL (100 BBL | ₹100/pt)</option>
+          <option value="CRUDEOILM">CRUDEOILM (10 BBL | ₹10/pt)</option>
+        </select>
+        <button onclick="runCouncilAudit()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition shadow">
+          ⚡ Run Council Audit
+        </button>
+        <button onclick="runEngineCycle()" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition shadow">
+          🔄 Poll Kite &amp; Audit Cycle
+        </button>
+        <button onclick="refreshAll()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg transition">
+          ↻ Refresh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Top Row: ₹20,000 Capital Ledger & Margin KPIs -->
+    <section>
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          ₹20,000.00 Capital Baseline, Margin &amp; Live P&amp;L Ledger (<code class="text-sky-400">/api/ledger</code>)
+        </h2>
+        <span id="last-updated" class="text-xs font-mono text-slate-500">Syncing...</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Baseline Capital</div>
+          <div id="kpi-baseline" class="text-xl font-bold font-mono text-white mt-1">₹20,000.00</div>
+          <div class="text-[11px] text-slate-500 mt-1">Strict Risk Cap: 20% (₹4,000)</div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Effective Equity</div>
+          <div id="kpi-equity" class="text-xl font-bold font-mono text-emerald-400 mt-1">₹20,000.00</div>
+          <div id="kpi-open-count" class="text-[11px] text-slate-500 mt-1">0 Active Lots</div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Active / Free Margin</div>
+          <div class="flex items-baseline gap-2 mt-1">
+            <span id="kpi-active-margin" class="text-lg font-bold font-mono text-amber-300">₹0.00</span>
+            <span class="text-xs text-slate-500">/</span>
+            <span id="kpi-free-margin" class="text-sm font-mono text-slate-300">₹20,000.00</span>
+          </div>
+          <div id="kpi-margin-util" class="text-[11px] text-slate-500 mt-1">Utilization: 0.0%</div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Realized P&amp;L</div>
+          <div id="kpi-realized" class="text-xl font-bold font-mono text-slate-200 mt-1">₹0.00</div>
+          <div class="text-[11px] text-slate-500 mt-1">Closed Intraday Trades</div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Unrealized MTM P&amp;L</div>
+          <div id="kpi-unrealized" class="text-xl font-bold font-mono text-slate-200 mt-1">₹0.00</div>
+          <div class="text-[11px] text-slate-500 mt-1">Live Kite Tick Mark-to-Market</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- System Health & Live Engine Runner Telemetry -->
+    <section class="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+        <div>
+          <div class="text-[11px] text-slate-400 uppercase">Memorystore Redis</div>
+          <div id="health-redis" class="text-xs font-mono font-semibold text-emerald-400 mt-0.5">CONNECTED</div>
+        </div>
+        <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">₹20k Ledger</span>
+      </div>
+
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+        <div>
+          <div class="text-[11px] text-slate-400 uppercase">Live Engine Runner</div>
+          <div id="health-runner" class="text-xs font-mono font-semibold text-emerald-400 mt-0.5">ACTIVE</div>
+        </div>
+        <span id="runner-cycles" class="px-2 py-0.5 text-[10px] font-mono rounded bg-sky-500/10 text-sky-400 border border-sky-500/30">Cycles: 0</span>
+      </div>
+
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+        <div>
+          <div class="text-[11px] text-slate-400 uppercase">Vertex AI RAG (asia-south1)</div>
+          <div class="text-xs font-mono font-semibold text-purple-400 mt-0.5">text-embedding-004</div>
+        </div>
+        <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-purple-500/10 text-purple-300 border border-purple-500/30">Indexed</span>
+      </div>
+
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
+        <div>
+          <div class="text-[11px] text-slate-400 uppercase">Telegram Webhook Control</div>
+          <div class="text-xs font-mono font-semibold text-emerald-400 mt-0.5">/api/telegram/webhook</div>
+        </div>
+        <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Armed</span>
+      </div>
+    </section>
+
+    <!-- Main Grid: Left = Latest Zero-Hallucination Council Audit, Right = Open Positions & Verdict Feed -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left 7 Cols: Deterministic Audit Council Deliberation Inspector -->
+      <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-white">
+              Zero-Hallucination 4-Agent Compliance Audit (<code class="text-emerald-400">/api/council/deliberate</code>)
+            </h3>
+            <p class="text-xs text-slate-400">
+              Requires 100% (4/4) Unanimous Agent Consensus + Programmatic Pre-Check (<code class="text-amber-300">E &ge; 0.35R</code>)
+            </p>
+          </div>
+          <span id="audit-badge" class="px-2.5 py-1 text-xs font-mono font-bold rounded-full bg-slate-800 text-slate-300">
+            READY
+          </span>
+        </div>
+
+        <!-- Quant & Execution Summary -->
+        <div id="audit-metrics-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
+            <div class="text-slate-400 text-[10px]">14-Period ATR</div>
+            <div id="m-atr" class="text-sm font-bold text-white mt-0.5">--</div>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
+            <div class="text-slate-400 text-[10px]">CPR Width %</div>
+            <div id="m-cpr" class="text-sm font-bold text-white mt-0.5">--</div>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
+            <div class="text-slate-400 text-[10px]">Volume Profile POC</div>
+            <div id="m-poc" class="text-sm font-bold text-sky-400 mt-0.5">--</div>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
+            <div class="text-slate-400 text-[10px]">Expectancy (R)</div>
+            <div id="m-exp" class="text-sm font-bold text-emerald-400 mt-0.5">--</div>
+          </div>
+        </div>
+
+        <!-- 4 Specialist Agent Audit Cards -->
+        <div id="agent-audit-cards" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs font-semibold text-slate-200">1. Quant Analyst</span>
+              <span id="vote-quant" class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800">--</span>
+            </div>
+            <p id="rat-quant" class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">Awaiting deliberation...</p>
+          </div>
+
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs font-semibold text-slate-200">2. Risk Manager (₹20k Cap)</span>
+              <span id="vote-risk" class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800">--</span>
+            </div>
+            <p id="rat-risk" class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">Awaiting deliberation...</p>
+          </div>
+
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs font-semibold text-slate-200">3. Macro &amp; RAG Strategist</span>
+              <span id="vote-macro" class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800">--</span>
+            </div>
+            <p id="rat-macro" class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">Awaiting deliberation...</p>
+          </div>
+
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+            <div class="flex justify-between items-center">
+              <span class="text-xs font-semibold text-slate-200">4. Execution Specialist</span>
+              <span id="vote-exec" class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800">--</span>
+            </div>
+            <p id="rat-exec" class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">Awaiting deliberation...</p>
+          </div>
+        </div>
+
+        <!-- Consensus Summary Footer -->
+        <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-300" id="consensus-summary">
+          Click "⚡ Run Council Audit" to evaluate intraday 5m candles through QuantEngine + DeterministicAuditCouncilOrchestrator.
+        </div>
+      </div>
+
+      <!-- Right 5 Cols: Open Positions & Recent Verdicts -->
+      <div class="lg:col-span-5 space-y-6">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-3">
+            Active Open Positions (CRUDEOIL / CRUDEOILM)
+          </h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs font-mono">
+              <thead class="text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="pb-2">Symbol</th>
+                  <th class="pb-2">Side</th>
+                  <th class="pb-2">Entry</th>
+                  <th class="pb-2">SL / Target</th>
+                  <th class="pb-2 text-right">MTM P&amp;L</th>
+                </tr>
+              </thead>
+              <tbody id="open-positions-tbody" class="divide-y divide-slate-800/60">
+                <tr>
+                  <td colspan="5" class="py-4 text-center text-slate-500">No open positions</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-3">
+            Live AI Council &amp; Risk Judge Audit Feed
+          </h3>
+          <div id="verdicts-feed" class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+            <div class="text-xs text-slate-500 font-mono">No recent verdicts recorded yet.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const fmtINR = (val) => {
+      const num = Number(val || 0);
+      return '₹' + num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+
+    function badgeClass(vote) {
+      return vote === 'APPROVE'
+        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+        : 'bg-rose-500/20 text-rose-300 border border-rose-500/40';
+    }
+
+    async function refreshLedger() {
+      try {
+        const res = await fetch('/api/ledger');
+        const data = await res.json();
+        document.getElementById('kpi-baseline').textContent = fmtINR(data.baseline_capital_inr);
+        document.getElementById('kpi-equity').textContent = fmtINR(data.effective_equity_inr);
+        document.getElementById('kpi-active-margin').textContent = fmtINR(data.active_margin_inr);
+        document.getElementById('kpi-free-margin').textContent = fmtINR(data.available_margin_inr);
+        document.getElementById('kpi-margin-util').textContent = `Utilization: ${Number(data.margin_utilization_pct || 0).toFixed(1)}%`;
+        document.getElementById('kpi-realized').textContent = fmtINR(data.realized_pnl_inr);
+        document.getElementById('kpi-unrealized').textContent = fmtINR(data.unrealized_pnl_inr);
+        document.getElementById('kpi-open-count').textContent = `${data.open_positions_count || 0} Open Position(s)`;
+
+        const tbody = document.getElementById('open-positions-tbody');
+        const positions = data.open_positions || [];
+        if (!positions.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-slate-500">No open positions</td></tr>';
+        } else {
+          tbody.innerHTML = positions.map(p => `
+            <tr>
+              <td class="py-2 font-semibold text-white">${p.symbol} (${p.lots}L)</td>
+              <td class="py-2 ${p.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}">${p.side}</td>
+              <td class="py-2">₹${Number(p.entry_price).toFixed(2)}</td>
+              <td class="py-2 text-slate-400">₹${Number(p.stop_loss).toFixed(0)} / ₹${Number(p.target_price).toFixed(0)}</td>
+              <td class="py-2 text-right font-semibold ${Number(p.unrealized_pnl_inr) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+                ${fmtINR(p.unrealized_pnl_inr)}
+              </td>
+            </tr>
+          `).join('');
+        }
+      } catch (err) {
+        console.error('Ledger fetch error:', err);
+      }
+    }
+
+    async function refreshDashboardState() {
+      try {
+        const res = await fetch('/api/v1/dashboard/state');
+        const data = await res.json();
+        if (data.engine_runner) {
+          document.getElementById('runner-cycles').textContent = `Cycles: ${data.engine_runner.cycle_count || 0}`;
+        }
+        const feed = document.getElementById('verdicts-feed');
+        const verdicts = data.recent_verdicts || [];
+        if (verdicts.length) {
+          feed.innerHTML = verdicts.map(v => `
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-xs">
+              <div class="flex items-center justify-between font-mono">
+                <span class="font-bold text-white">${v.symbol} • ${v.direction}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] ${badgeClass(v.verdict === 'APPROVE' || v.approved ? 'APPROVE' : 'REJECT')}">
+                  ${v.verdict} (${Number(v.expectancy_r || 0).toFixed(2)}R)
+                </span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-1">${v.rationale || ''}</div>
+            </div>
+          `).join('');
+        }
+        document.getElementById('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        console.error('Dashboard state error:', err);
+      }
+    }
+
+    function renderAuditResult(data) {
+      const qm = data.quant_metrics || {};
+      document.getElementById('m-atr').textContent = `${Number(qm.atr_14 || 0).toFixed(2)} pts`;
+      document.getElementById('m-cpr').textContent = `${Number(qm.cpr_width_pct || 0).toFixed(4)}%`;
+      document.getElementById('m-poc').textContent = `₹${Number(qm.poc_price || 0).toFixed(2)}`;
+      document.getElementById('m-exp').textContent = `${Number(qm.expectancy_r || 0).toFixed(3)}R`;
+
+      const badge = document.getElementById('audit-badge');
+      badge.textContent = `${data.decision} (${data.votes_for_approve}/${data.total_agents})`;
+      badge.className = `px-2.5 py-1 text-xs font-mono font-bold rounded-full ${badgeClass(data.decision)}`;
+
+      const mapCard = (prefix, obj) => {
+        if (!obj) return;
+        const vEl = document.getElementById('vote-' + prefix);
+        vEl.textContent = obj.vote || '--';
+        vEl.className = `text-[11px] font-mono px-2 py-0.5 rounded ${badgeClass(obj.vote)}`;
+        document.getElementById('rat-' + prefix).textContent = obj.rationale || '';
+      };
+      mapCard('quant', data.quant_audit);
+      mapCard('risk', data.risk_audit);
+      mapCard('macro', data.macro_audit);
+      mapCard('exec', data.execution_audit);
+
+      document.getElementById('consensus-summary').textContent = data.summary_rationale || '';
+    }
+
+    async function runCouncilAudit() {
+      const symbol = document.getElementById('symbol-select').value;
+      const res = await fetch(`/api/council/deliberate?symbol=${encodeURIComponent(symbol)}`);
+      const data = await res.json();
+      renderAuditResult(data);
+      await refreshAll();
+    }
+
+    async function runEngineCycle() {
+      await fetch('/api/engine/run-cycle', { method: 'POST' });
+      await refreshAll();
+    }
+
+    async function refreshAll() {
+      await Promise.all([refreshLedger(), refreshDashboardState()]);
+    }
+
+    refreshAll();
+    runCouncilAudit();
+    setInterval(refreshAll, 15000);
+  </script>
+</body>
+</html>

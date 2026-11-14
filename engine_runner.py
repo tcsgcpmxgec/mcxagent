@@ -1,0 +1,365 @@
+"""Automated Live-Monitoring & Decision Support Engine Runner (`engine_runner.py`).
+
+Implements an asynchronous background monitoring loop for Cloud Run (`asia-south1`)
+anchored to the ₹20,000.00 capital baseline:
+1. Periodically polls live ticks (`fetch_live_tick`) and 5-minute intraday candles
+   (`fetch_intraday_candles`) from Zerodha Kite (`KiteDataFeed`) with seamless CSV/GCS fallback.
+2. Updates Redis Memorystore tick buffers and marks open paper positions to market.
+3. Computes vectorized quantitative metrics (`QuantEngine`: CPR compression, 14-period ATR,
+   Volume Profile POC, and E >= 0.35R expectancy gate).
+4. Invokes the Vertex AI RAG-grounded `DeterministicAuditCouncilOrchestrator`
+   (`gemini-2.5-pro`, `temperature=0.0`, 4/4 unanimous consensus).
+5. Dispatches interactive Telegram alerts (`dispatch_council_alert`) with
+   ("✅ Execute via Broker", "❌ Dismiss") buttons when trade setups clear all gates.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+import logging
+import os
+import time
+from typing import Any, Final, Sequence
+
+from agents.council_orchestrator import DeterministicAuditCouncilOrchestrator
+from core.contracts import normalize_base_symbol
+from data_feed import KiteDataFeed
+from quant_engine import QuantEngine
+from rag_knowledge import MCXRAGKnowledgeBase
+from services.redis_client import INITIAL_PAPER_CAPITAL_INR, MemorystoreRedisClient
+from telegram_webhook import dispatch_council_alert
+
+logger = logging.getLogger("mcxagent.engine_runner")
+
+DEFAULT_MONITORED_SYMBOLS: Final[tuple[str, ...]] = ("CRUDEOIL", "CRUDEOILM")
+DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = float(
+    os.getenv("ENGINE_POLL_INTERVAL_SECONDS", "60.0")
+)
+
+
+@dataclass(slots=True)
+class SymbolCycleReport:
+    """Telemetry report for a single symbol evaluation in a monitoring cycle."""
+
+    symbol: str
+    timestamp: str
+    ltp: float
+    tick_source: str
+    candle_source: str
+    atr_14: float
+    cpr_width_pct: float
+    cpr_is_compressed: bool
+    poc_price: float
+    expectancy_r: float
+    passes_quant_gate: bool
+    council_decision: str
+    unanimous_consensus: bool
+    votes_for_approve: int
+    total_agents: int
+    direction: str
+    telegram_dispatched: bool
+    telegram_signal_id: str | None = None
+    rationale: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class EngineRunnerState:
+    """Live state of the background `LiveEngineRunner` daemon."""
+
+    running: bool = False
+    cycle_count: int = 0
+    started_at: str | None = None
+    last_cycle_at: str | None = None
+    last_cycle_duration_ms: float = 0.0
+    poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS
+    monitored_symbols: list[str] = field(
+        default_factory=lambda: list(DEFAULT_MONITORED_SYMBOLS)
+    )
+    alerts_dispatched_count: int = 0
+    last_reports: dict[str, dict[str, Any]] = field(default_factory=dict)
+    last_error: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+class LiveEngineRunner:
+    """Asynchronous background monitoring loop orchestrating Kite feed, Quant, RAG Council, and Telegram."""
+
+    def __init__(
+        self,
+        *,
+        symbols: Sequence[str] = DEFAULT_MONITORED_SYMBOLS,
+        poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS,
+        interval: str = "5minute",
+        project_id: str | None = None,
+        location: str = "asia-south1",
+        data_feed: KiteDataFeed | None = None,
+        redis_client: MemorystoreRedisClient | None = None,
+        council_orchestrator: DeterministicAuditCouncilOrchestrator | None = None,
+        dispatch_alerts: bool = True,
+    ) -> None:
+        self.project_id = (
+            project_id
+            or os.getenv("GCP_PROJECT_ID")
+            or os.getenv("GOOGLE_CLOUD_PROJECT")
+            or "mcx-asia-south1"
+        )
+        self.location = location
+        self.symbols = [normalize_base_symbol(s) for s in symbols]
+        self.poll_interval_seconds = max(float(poll_interval_seconds), 1.0)
+        self.interval = interval
+        self.dispatch_alerts = dispatch_alerts
+
+        self.data_feed = data_feed or KiteDataFeed(project_id=self.project_id)
+        self.redis_client = redis_client or MemorystoreRedisClient()
+        self.redis_client.initialize_paper_ledger(force_reset=False)
+
+        if council_orchestrator is not None:
+            self.council = council_orchestrator
+        else:
+            rag_kb = MCXRAGKnowledgeBase(
+                project_id=self.project_id,
+                location=self.location,
+            )
+            self.council = DeterministicAuditCouncilOrchestrator(
+                rag_knowledge=rag_kb,
+                project_id=self.project_id,
+                location=self.location,
+            )
+
+        self.state = EngineRunnerState(
+            running=False,
+            poll_interval_seconds=self.poll_interval_seconds,
+            monitored_symbols=list(self.symbols),
+        )
+        self._task: asyncio.Task[None] | None = None
+        self._stop_event = asyncio.Event()
+        # Deduplication key: symbol -> last alerted (latest_timestamp, direction)
+        self._last_alerted_bar: dict[str, tuple[str, str]] = {}
+
+    async def evaluate_symbol(
+        self,
+        symbol: str,
+        *,
+        force_alert: bool = False,
+    ) -> SymbolCycleReport:
+        """Poll live tick & intraday candles for `symbol`, run Quant + Council Audit, and alert on 4/4 approval."""
+        base_symbol = normalize_base_symbol(symbol)
+
+        # 1. Poll live tick and update Redis tick buffer + MTM
+        tick = await asyncio.to_thread(self.data_feed.fetch_live_tick, base_symbol)
+        ltp = float(tick.get("last_price", 0.0))
+        tick_source = str(tick.get("source", "UNKNOWN"))
+
+        try:
+            self.redis_client.buffer_tick(
+                symbol=base_symbol,
+                ltp=ltp,
+                volume=int(tick.get("volume", 0)),
+                open_interest=int(tick.get("oi", 0)),
+            )
+            self.redis_client.update_mark_to_market(symbol=base_symbol, current_price=ltp)
+        except Exception as exc:
+            logger.debug("Redis tick/MTM update skipped for %s: %s", base_symbol, exc)
+
+        # 2. Fetch 5-minute intraday candles and run vectorized QuantEngine
+        candle_df = await asyncio.to_thread(
+            self.data_feed.fetch_intraday_candles,
+            base_symbol,
+            interval=self.interval,
+        )
+        candle_source = self.data_feed.last_data_source
+
+        quant = QuantEngine(symbol=base_symbol)
+        snapshot = await asyncio.to_thread(
+            quant.evaluate_frame,
+            candle_df,
+            symbol=base_symbol,
+        )
+        quant_metrics = snapshot.to_dict()
+
+        # 3. Query current ₹20,000 paper ledger equity and run DeterministicAuditCouncilOrchestrator
+        portfolio = self.redis_client.get_portfolio_summary()
+        effective_equity = float(
+            portfolio.get("effective_equity_inr", float(INITIAL_PAPER_CAPITAL_INR))
+        )
+
+        audit_result = await asyncio.to_thread(
+            self.council.audit,
+            quant_metrics,
+            symbol=base_symbol,
+            capital_inr=effective_equity,
+        )
+
+        approved = bool(audit_result.get("approved", False))
+        unanimous = bool(audit_result.get("unanimous_consensus", False))
+        decision = str(audit_result.get("decision", "REJECT"))
+        direction = str(audit_result.get("direction", "NO_TRADE"))
+        bar_ts = str(quant_metrics.get("latest_timestamp", ""))
+
+        # 4. Dispatch Telegram alert if all gates pass (and bar has not already been alerted)
+        telegram_dispatched = False
+        telegram_signal_id: str | None = None
+        dedup_key = (bar_ts, direction)
+
+        if (
+            self.dispatch_alerts
+            and approved
+            and unanimous
+            and decision == "APPROVE"
+            and (force_alert or self._last_alerted_bar.get(base_symbol) != dedup_key)
+        ):
+            alert_res = await dispatch_council_alert(
+                audit_result,
+                quant_metrics,
+                redis_client=self.redis_client,
+            )
+            telegram_dispatched = True
+            telegram_signal_id = str(alert_res.get("signal_id", ""))
+            self._last_alerted_bar[base_symbol] = dedup_key
+            self.state.alerts_dispatched_count += 1
+
+        report = SymbolCycleReport(
+            symbol=base_symbol,
+            timestamp=bar_ts or datetime.now(timezone.utc).isoformat(),
+            ltp=round(ltp, 2),
+            tick_source=tick_source,
+            candle_source=candle_source,
+            atr_14=float(quant_metrics.get("atr_14", 0.0)),
+            cpr_width_pct=float(quant_metrics.get("cpr_width_pct", 0.0)),
+            cpr_is_compressed=bool(quant_metrics.get("cpr_is_compressed", False)),
+            poc_price=float(quant_metrics.get("poc_price", 0.0)),
+            expectancy_r=float(quant_metrics.get("expectancy_r", 0.0)),
+            passes_quant_gate=bool(quant_metrics.get("passes_expectancy_gate", False)),
+            council_decision=decision,
+            unanimous_consensus=unanimous,
+            votes_for_approve=int(audit_result.get("votes_for_approve", 0)),
+            total_agents=int(audit_result.get("total_agents", 4)),
+            direction=direction,
+            telegram_dispatched=telegram_dispatched,
+            telegram_signal_id=telegram_signal_id,
+            rationale=str(audit_result.get("summary_rationale", "")),
+        )
+        self.state.last_reports[base_symbol] = report.to_dict()
+        return report
+
+    async def run_single_cycle(self, *, force_alert: bool = False) -> dict[str, Any]:
+        """Execute one complete monitoring pass across all configured MCX Crude symbols."""
+        t0 = time.perf_counter()
+        reports: dict[str, dict[str, Any]] = {}
+
+        for sym in self.symbols:
+            try:
+                rep = await self.evaluate_symbol(sym, force_alert=force_alert)
+                reports[sym] = rep.to_dict()
+            except Exception as exc:
+                logger.exception("Engine cycle error for symbol %s: %s", sym, exc)
+                self.state.last_error = f"{sym}: {exc}"
+                reports[sym] = {"symbol": sym, "error": str(exc)}
+
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+        self.state.cycle_count += 1
+        self.state.last_cycle_at = datetime.now(timezone.utc).isoformat()
+        self.state.last_cycle_duration_ms = elapsed_ms
+
+        return {
+            "cycle_count": self.state.cycle_count,
+            "executed_at": self.state.last_cycle_at,
+            "duration_ms": elapsed_ms,
+            "alerts_dispatched_count": self.state.alerts_dispatched_count,
+            "reports": reports,
+        }
+
+    async def _monitoring_loop(self) -> None:
+        """Continuous background monitoring loop."""
+        logger.info(
+            "LiveEngineRunner started (symbols=%s, poll_interval=%.1fs).",
+            self.symbols,
+            self.poll_interval_seconds,
+        )
+        while not self._stop_event.is_set():
+            await self.run_single_cycle(force_alert=False)
+            try:
+                await asyncio.wait_for(
+                    self._stop_event.wait(),
+                    timeout=self.poll_interval_seconds,
+                )
+            except asyncio.TimeoutError:
+                continue
+
+        logger.info("LiveEngineRunner stopped cleanly.")
+
+    def start_background_loop(self) -> asyncio.Task[None]:
+        """Start the non-blocking background monitoring loop inside the running event loop."""
+        if self._task is not None and not self._task.done():
+            return self._task
+
+        self._stop_event.clear()
+        self.state.running = True
+        self.state.started_at = datetime.now(timezone.utc).isoformat()
+        self._task = asyncio.create_task(self._monitoring_loop(), name="mcx-live-engine-runner")
+        return self._task
+
+    async def stop_background_loop(self) -> None:
+        """Signal the background monitoring loop to stop and await completion."""
+        self.state.running = False
+        self._stop_event.set()
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+        self._task = None
+
+
+async def _cli_main() -> None:  # pragma: no cover
+    parser = argparse.ArgumentParser(
+        description="MCX Crude Oil Automated Live-Monitoring & Decision Support Engine Runner"
+    )
+    parser.add_argument(
+        "--symbols",
+        nargs="+",
+        default=list(DEFAULT_MONITORED_SYMBOLS),
+        help="MCX symbols to monitor (default: CRUDEOIL CRUDEOILM)",
+    )
+    parser.add_argument(
+        "--interval-seconds",
+        type=float,
+        default=DEFAULT_POLL_INTERVAL_SECONDS,
+        help="Polling interval in seconds (default: 60)",
+    )
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Run a single monitoring cycle and exit.",
+    )
+    args = parser.parse_args()
+
+    runner = LiveEngineRunner(
+        symbols=args.symbols,
+        poll_interval_seconds=args.interval_seconds,
+    )
+    if args.once:
+        summary = await runner.run_single_cycle(force_alert=True)
+        import json
+
+        print(json.dumps(summary, indent=2))
+        return
+
+    task = runner.start_background_loop()
+    try:
+        await task
+    except KeyboardInterrupt:
+        await runner.stop_background_loop()
+
+
+if __name__ == "__main__":  # pragma: no cover
+    asyncio.run(_cli_main())
