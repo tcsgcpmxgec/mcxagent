@@ -154,7 +154,12 @@ class LiveEngineRunner:
         base_symbol = normalize_base_symbol(symbol)
 
         # 1. Poll live tick and update Redis tick buffer + MTM
-        tick = await asyncio.to_thread(self.data_feed.fetch_live_tick, base_symbol)
+        raw_tick = await asyncio.to_thread(self.data_feed.fetch_live_tick, base_symbol)
+        tick: dict[str, Any] = (
+            raw_tick.to_dict()
+            if hasattr(raw_tick, "to_dict") and callable(raw_tick.to_dict)
+            else dict(raw_tick)
+        )
         ltp = float(tick.get("last_price", 0.0))
         tick_source = str(tick.get("source", "UNKNOWN"))
 
