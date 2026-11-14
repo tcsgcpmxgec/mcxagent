@@ -325,9 +325,21 @@ class KiteDataFeed:
         resolved_secret = (api_secret or os.environ.get("BROKER_API_SECRET") or self.api_secret or "").strip()
         resolved_token = (access_token or "").strip()
         req_token = (request_token or "").strip()
+        if "request_token=" in req_token:
+            from urllib.parse import parse_qs, urlparse
+
+            parsed_qs = parse_qs(urlparse(req_token).query or req_token.split("?", 1)[-1])
+            if parsed_qs.get("request_token"):
+                req_token = parsed_qs["request_token"][0].strip()
 
         if not resolved_key:
             raise ValueError("BROKER_API_KEY is required to activate a Zerodha Kite session.")
+
+        os.environ["BROKER_API_KEY"] = resolved_key
+        self.api_key = resolved_key
+        if resolved_secret:
+            os.environ["BROKER_API_SECRET"] = resolved_secret
+            self.api_secret = resolved_secret
 
         user_profile: dict[str, Any] = {}
         if req_token and not resolved_token:
@@ -347,11 +359,14 @@ class KiteDataFeed:
             }
 
         if not resolved_token:
-            raise ValueError("Provide either `request_token` (with BROKER_API_SECRET) or `access_token`.")
+            return {
+                "status": "CREDENTIALS_SAVED_AWAITING_LOGIN",
+                "connected": False,
+                "api_key_masked": f"{resolved_key[:4]}***{resolved_key[-2:]}" if len(resolved_key) > 6 else "***",
+                "login_url": self.get_login_url(resolved_key),
+                "message": "API Key & Secret saved. Open login_url to complete Zerodha login and obtain request_token.",
+            }
 
-        os.environ["BROKER_API_KEY"] = resolved_key
-        if resolved_secret:
-            os.environ["BROKER_API_SECRET"] = resolved_secret
         os.environ["BROKER_ACCESS_TOKEN"] = resolved_token
         try:
             get_config.cache_clear()
