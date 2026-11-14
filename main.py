@@ -199,7 +199,9 @@ def decode_pubsub_candle_payload(envelope: PubSubEnvelope) -> dict[str, Any]:
             ) from exc
 
     if envelope.candles is not None:
-        return envelope.model_dump(exclude_none=True)
+        if hasattr(envelope, "model_dump"):
+            return envelope.model_dump(exclude_none=True)
+        return envelope.dict(exclude_none=True)
 
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
