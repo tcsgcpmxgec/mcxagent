@@ -260,8 +260,11 @@ class KiteDataFeed:
         api_secret: str | None,
         access_token: str | None,
     ) -> tuple[str, str, str]:
-        if api_key and access_token:
-            return api_key, api_secret or "", access_token
+        env_key = (api_key or os.environ.get("BROKER_API_KEY") or "").strip()
+        env_secret = (api_secret or os.environ.get("BROKER_API_SECRET") or "").strip()
+        env_token = (access_token or os.environ.get("BROKER_ACCESS_TOKEN") or "").strip()
+        if env_key and env_token:
+            return env_key, env_secret, env_token
 
         try:
             if self._secret_loader is not None:
@@ -269,24 +272,27 @@ class KiteDataFeed:
             else:
                 cfg = get_config(project_id=self.project_id, allow_env_fallback=True)
             return (
-                api_key or cfg.broker_api_key,
-                api_secret or cfg.broker_api_secret,
-                access_token or (cfg.broker_access_token or ""),
+                env_key or cfg.broker_api_key,
+                env_secret or cfg.broker_api_secret,
+                env_token or (cfg.broker_access_token or ""),
             )
         except Exception as exc:
             logger.debug(
                 "Secret Manager credential lookup fell back to environment/cache mode: %s",
                 exc,
             )
-            return (
-                api_key or os.getenv("BROKER_API_KEY", ""),
-                api_secret or os.getenv("BROKER_API_SECRET", ""),
-                access_token or os.getenv("BROKER_ACCESS_TOKEN", ""),
-            )
+            return env_key, env_secret, env_token
 
     @property
     def kite(self) -> Any | None:
         """Return an authenticated KiteConnect client if credentials and package are available."""
+        latest_key = (os.environ.get("BROKER_API_KEY") or self.api_key or "").strip()
+        latest_token = (os.environ.get("BROKER_ACCESS_TOKEN") or self.access_token or "").strip()
+        if latest_key and latest_token and (latest_key != self.api_key or latest_token != self.access_token):
+            self.api_key = latest_key
+            self.access_token = latest_token
+            self._kite_client = None
+
         if self._kite_client is not None:
             return self._kite_client
         if KiteConnect is None or not self.api_key or not self.access_token:
@@ -295,6 +301,86 @@ class KiteDataFeed:
         client.set_access_token(self.access_token)
         self._kite_client = client
         return self._kite_client
+
+    def get_login_url(self, api_key: str | None = None) -> str:
+        """Return the Zerodha Kite Connect OAuth login URL for generating a daily `request_token`."""
+        resolved_key = (api_key or os.environ.get("BROKER_API_KEY") or self.api_key or "").strip()
+        if KiteConnect is not None and resolved_key:
+            try:
+                return str(KiteConnect(api_key=resolved_key).login_url())
+            except Exception:
+                pass
+        return f"https://kite.zerodha.com/connect/login?v=3&api_key={resolved_key}"
+
+    def activate_session(
+        self,
+        *,
+        api_key: str | None = None,
+        api_secret: str | None = None,
+        request_token: str | None = None,
+        access_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Exchange a Zerodha `request_token` (or bind a direct `access_token`) and activate live Kite data."""
+        resolved_key = (api_key or os.environ.get("BROKER_API_KEY") or self.api_key or "").strip()
+        resolved_secret = (api_secret or os.environ.get("BROKER_API_SECRET") or self.api_secret or "").strip()
+        resolved_token = (access_token or "").strip()
+        req_token = (request_token or "").strip()
+
+        if not resolved_key:
+            raise ValueError("BROKER_API_KEY is required to activate a Zerodha Kite session.")
+
+        user_profile: dict[str, Any] = {}
+        if req_token and not resolved_token:
+            if not resolved_secret:
+                raise ValueError("BROKER_API_SECRET is required to exchange request_token for access_token.")
+            if KiteConnect is None:
+                raise RuntimeError("kiteconnect package is not installed.")
+            kite_tmp = KiteConnect(api_key=resolved_key)
+            session_data = kite_tmp.generate_session(req_token, api_secret=resolved_secret)
+            resolved_token = str(session_data.get("access_token", "")).strip()
+            user_profile = {
+                "user_id": session_data.get("user_id"),
+                "user_name": session_data.get("user_name"),
+                "user_shortname": session_data.get("user_shortname"),
+                "email": session_data.get("email"),
+                "broker": session_data.get("broker", "ZERODHA"),
+            }
+
+        if not resolved_token:
+            raise ValueError("Provide either `request_token` (with BROKER_API_SECRET) or `access_token`.")
+
+        os.environ["BROKER_API_KEY"] = resolved_key
+        if resolved_secret:
+            os.environ["BROKER_API_SECRET"] = resolved_secret
+        os.environ["BROKER_ACCESS_TOKEN"] = resolved_token
+        try:
+            get_config.cache_clear()
+        except Exception:
+            pass
+
+        self.api_key = resolved_key
+        if resolved_secret:
+            self.api_secret = resolved_secret
+        self.access_token = resolved_token
+        self._kite_client = None
+        self._cached_mcx_contracts.clear()
+
+        crude_contract = self.resolve_active_mcx_contract("CRUDEOIL")
+        crude_mini_contract = self.resolve_active_mcx_contract("CRUDEOILM")
+        masked_key = f"{resolved_key[:4]}***{resolved_key[-2:]}" if len(resolved_key) > 6 else "***"
+        masked_token = f"{resolved_token[:4]}***{resolved_token[-4:]}" if len(resolved_token) > 8 else "***"
+
+        return {
+            "status": "LIVE_SESSION_ACTIVE",
+            "connected": self.kite is not None,
+            "api_key_masked": masked_key,
+            "access_token_masked": masked_token,
+            "user_profile": user_profile,
+            "contracts": {
+                "CRUDEOIL": crude_contract,
+                "CRUDEOILM": crude_mini_contract,
+            },
+        }
 
     def resolve_active_mcx_contract(self, symbol: str) -> dict[str, Any]:
         """Resolve the nearest non-expired MCX Futures contract (`tradingsymbol` and `instrument_token`) via Kite."""

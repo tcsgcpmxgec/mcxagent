@@ -40,6 +40,12 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
+        <span id="kite-feed-badge" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          FEED: CHECKING...
+        </span>
+        <button onclick="document.getElementById('kite-modal').classList.remove('hidden')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition shadow">
+          🔑 Connect Kite Live
+        </button>
         <select id="symbol-select" class="bg-slate-800 border border-slate-700 text-xs rounded-lg px-3 py-2 font-mono text-slate-200">
           <option value="CRUDEOIL">CRUDEOIL (100 BBL | ₹100/pt)</option>
           <option value="CRUDEOILM">CRUDEOILM (10 BBL | ₹10/pt)</option>
@@ -56,6 +62,43 @@
       </div>
     </div>
   </header>
+
+  <!-- Zerodha Kite Live Session Modal -->
+  <div id="kite-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white">🔑 Activate Zerodha Kite Connect Live Feed</h3>
+        <button onclick="document.getElementById('kite-modal').classList.add('hidden')" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+      <p class="text-xs text-slate-400">
+        Enter your Kite API credentials and either a daily <code class="text-amber-300">request_token</code> (from Zerodha login redirect) or an active <code class="text-emerald-300">access_token</code>.
+      </p>
+      <div class="space-y-2.5 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">BROKER_API_KEY</label>
+          <input id="inp-kite-key" type="text" placeholder="e.g. xxxxyyyyzzzz" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 font-mono text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">BROKER_API_SECRET (needed if exchanging request_token)</label>
+          <input id="inp-kite-secret" type="password" placeholder="API Secret from developers.kite.trade" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 font-mono text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Request Token (from ?request_token=...) OR Access Token</label>
+          <input id="inp-kite-req-token" type="text" placeholder="Paste request_token (if exchanging)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 font-mono text-white mb-1.5" />
+          <input id="inp-kite-acc-token" type="text" placeholder="Or paste existing access_token directly" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 font-mono text-white" />
+        </div>
+      </div>
+      <div id="kite-modal-msg" class="text-xs font-mono text-slate-400"></div>
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button onclick="openKiteOAuthLogin()" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-300 text-xs font-semibold px-3 py-2 rounded-lg">
+          ↗ Open Zerodha Login URL
+        </button>
+        <button onclick="submitKiteSession()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-lg">
+          ✅ Activate Live Data
+        </button>
+      </div>
+    </div>
+  </div>
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
     <!-- Top Row: Dynamic Compounding Capital Ledger & Margin KPIs -->
@@ -365,6 +408,64 @@
       document.getElementById('consensus-summary').textContent = data.summary_rationale || '';
     }
 
+    async function refreshKiteStatus() {
+      try {
+        const res = await fetch('/api/kite/status');
+        const st = await res.json();
+        const badge = document.getElementById('kite-feed-badge');
+        if (st.connected) {
+          badge.textContent = `LIVE KITE (${st.api_key_masked}) • ₹${Number(st.latest_crudeoilm_ltp || 0).toFixed(0)}`;
+          badge.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        } else {
+          badge.textContent = `CSV FALLBACK (${st.tick_source || 'OFFLINE'})`;
+          badge.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        }
+      } catch (err) {
+        console.error('Kite status fetch error:', err);
+      }
+    }
+
+    function openKiteOAuthLogin() {
+      const apiKey = document.getElementById('inp-kite-key').value.trim();
+      const url = apiKey
+        ? `/api/kite/login?redirect=true&api_key=${encodeURIComponent(apiKey)}`
+        : '/api/kite/login?redirect=true';
+      window.open(url, '_blank');
+    }
+
+    async function submitKiteSession() {
+      const msgEl = document.getElementById('kite-modal-msg');
+      msgEl.textContent = 'Activating live Zerodha Kite session...';
+      msgEl.className = 'text-xs font-mono text-sky-400';
+      const payload = {
+        api_key: document.getElementById('inp-kite-key').value.trim() || undefined,
+        api_secret: document.getElementById('inp-kite-secret').value.trim() || undefined,
+        request_token: document.getElementById('inp-kite-req-token').value.trim() || undefined,
+        access_token: document.getElementById('inp-kite-acc-token').value.trim() || undefined,
+      };
+      try {
+        const res = await fetch('/api/kite/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          msgEl.textContent = 'Error: ' + (data.detail || 'Failed to activate session');
+          msgEl.className = 'text-xs font-mono text-rose-400';
+          return;
+        }
+        msgEl.textContent = `Connected! Active contract: ${data.contracts?.CRUDEOILM?.tradingsymbol || 'CRUDEOILM'}`;
+        msgEl.className = 'text-xs font-mono text-emerald-400';
+        await refreshAll();
+        await runCouncilAudit();
+        setTimeout(() => document.getElementById('kite-modal').classList.add('hidden'), 1200);
+      } catch (err) {
+        msgEl.textContent = 'Request failed: ' + err;
+        msgEl.className = 'text-xs font-mono text-rose-400';
+      }
+    }
+
     async function runCouncilAudit() {
       const symbol = document.getElementById('symbol-select').value;
       const res = await fetch(`/api/council/deliberate?symbol=${encodeURIComponent(symbol)}`);
@@ -379,7 +480,7 @@
     }
 
     async function refreshAll() {
-      await Promise.all([refreshLedger(), refreshDashboardState()]);
+      await Promise.all([refreshLedger(), refreshDashboardState(), refreshKiteStatus()]);
     }
 
     refreshAll();
@@ -388,3 +489,4 @@
   </script>
 </body>
 </html>
+

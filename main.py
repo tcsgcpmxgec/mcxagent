@@ -24,7 +24,7 @@ import time
 from typing import Any, Final
 
 from fastapi import FastAPI, HTTPException, Request, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from agents.council_orchestrator import (
@@ -924,6 +924,119 @@ async def telegram_webhook_handler(update: dict[str, Any]) -> dict[str, Any]:
     return await runtime.telegram_bot.handle_webhook_update(update)
 
 
+@app.get("/api/kite/status", status_code=status.HTTP_200_OK)
+async def get_kite_session_status() -> dict[str, Any]:
+    """Return live Zerodha Kite Connect credential & market feed status."""
+    runner = _ensure_engine_runner()
+    feed = runner.data_feed
+    api_key = (os.environ.get("BROKER_API_KEY") or feed.api_key or "").strip()
+    access_token = (os.environ.get("BROKER_ACCESS_TOKEN") or feed.access_token or "").strip()
+    connected = bool(feed.kite is not None and api_key and access_token)
+
+    tick = await asyncio.to_thread(feed.fetch_live_tick, "CRUDEOILM")
+    crude_contract = await asyncio.to_thread(feed.resolve_active_mcx_contract, "CRUDEOIL")
+    crude_mini_contract = await asyncio.to_thread(feed.resolve_active_mcx_contract, "CRUDEOILM")
+
+    return {
+        "connected": connected,
+        "api_key_configured": bool(api_key),
+        "access_token_configured": bool(access_token),
+        "api_key_masked": f"{api_key[:4]}***{api_key[-2:]}" if len(api_key) > 6 else ("SET" if api_key else ""),
+        "login_url": feed.get_login_url(api_key) if api_key else "",
+        "tick_source": tick.source,
+        "latest_crudeoilm_ltp": tick.ltp,
+        "contracts": {
+            "CRUDEOIL": crude_contract,
+            "CRUDEOILM": crude_mini_contract,
+        },
+    }
+
+
+@app.get("/api/kite/login")
+async def kite_oauth_login_endpoint(
+    api_key: str | None = None,
+    redirect: bool = False,
+) -> Any:
+    """Return or redirect to the Zerodha Kite Connect OAuth login page (`https://kite.zerodha.com/connect/login`)."""
+    runner = _ensure_engine_runner()
+    resolved_key = (api_key or os.environ.get("BROKER_API_KEY") or runner.data_feed.api_key or "").strip()
+    if not resolved_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="BROKER_API_KEY is not set. Pass ?api_key=... or configure BROKER_API_KEY first.",
+        )
+    login_url = runner.data_feed.get_login_url(resolved_key)
+    if redirect:
+        return RedirectResponse(url=login_url, status_code=status.HTTP_302_FOUND)
+    return {"login_url": login_url, "api_key_configured": True}
+
+
+@app.get("/api/kite/callback")
+async def kite_oauth_callback_endpoint(
+    request_token: str | None = None,
+    api_key: str | None = None,
+    api_secret: str | None = None,
+    format: str = "html",
+) -> Any:
+    """Zerodha Redirect URL handler: exchanges `request_token` + `BROKER_API_SECRET` for a live `access_token`."""
+    if not request_token:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing `request_token` query parameter from Zerodha callback.",
+        )
+    runner = _ensure_engine_runner()
+    try:
+        session_info = await asyncio.to_thread(
+            runner.data_feed.activate_session,
+            api_key=api_key,
+            api_secret=api_secret,
+            request_token=request_token,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Failed to exchange Zerodha request_token: {exc}",
+        ) from exc
+
+    if runtime.broker_executor is not None:
+        runtime.broker_executor.api_key = runner.data_feed.api_key
+        runtime.broker_executor.access_token = runner.data_feed.access_token
+        runtime.broker_executor._kite_client = None
+
+    await runner.run_single_cycle(force_alert=False)
+    if format.lower() == "json":
+        return session_info
+    return RedirectResponse(url="/?kite_connected=1", status_code=status.HTTP_302_FOUND)
+
+
+@app.post("/api/kite/session", status_code=status.HTTP_200_OK)
+async def activate_kite_session_endpoint(payload: dict[str, Any]) -> dict[str, Any]:
+    """Activate live Zerodha Kite data at runtime using `api_key`, `api_secret`, and `request_token` or `access_token`."""
+    runner = _ensure_engine_runner()
+    try:
+        session_info = await asyncio.to_thread(
+            runner.data_feed.activate_session,
+            api_key=payload.get("api_key"),
+            api_secret=payload.get("api_secret"),
+            request_token=payload.get("request_token"),
+            access_token=payload.get("access_token"),
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    if runtime.broker_executor is not None:
+        runtime.broker_executor.api_key = runner.data_feed.api_key
+        runtime.broker_executor.access_token = runner.data_feed.access_token
+        runtime.broker_executor._kite_client = None
+
+    cycle = await runner.run_single_cycle(force_alert=False)
+    session_info["initial_live_cycle"] = cycle
+    return session_info
+
+
 @app.post("/pubsub/candles", status_code=status.HTTP_200_OK)
 @app.post("/api/v1/pubsub/candles", status_code=status.HTTP_200_OK)
 async def pubsub_closed_candles_subscriber(
@@ -940,3 +1053,4 @@ if __name__ == "__main__":  # pragma: no cover
 
     port = int(os.getenv("PORT", "8080"))
     uvicorn.run("main:app", host="0.0.0.0", port=port, workers=1)
+
