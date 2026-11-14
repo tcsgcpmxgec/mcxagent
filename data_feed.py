@@ -232,7 +232,7 @@ class KiteDataFeed:
             project_id
             or os.getenv("GCP_PROJECT_ID")
             or os.getenv("GOOGLE_CLOUD_PROJECT")
-            or "mcx-asia-south1"
+            or "mcx01-514711"
         )
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)

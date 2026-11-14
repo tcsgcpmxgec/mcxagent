@@ -109,7 +109,7 @@ class LiveEngineRunner:
             project_id
             or os.getenv("GCP_PROJECT_ID")
             or os.getenv("GOOGLE_CLOUD_PROJECT")
-            or "mcx-asia-south1"
+            or "mcx01-514711"
         )
         self.location = location
         self.symbols = [normalize_base_symbol(s) for s in symbols]

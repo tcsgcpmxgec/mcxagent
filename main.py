@@ -121,7 +121,7 @@ def _initialize_cold_start_services() -> None:
     project_id = (
         os.getenv("GCP_PROJECT_ID")
         or os.getenv("GOOGLE_CLOUD_PROJECT")
-        or "mcx-asia-south1"
+        or "mcx01-514711"
     )
     try:
         runtime.config = get_config(project_id=project_id, allow_env_fallback=True)
@@ -205,7 +205,7 @@ def _get_market_routines_service() -> MarketLifecycleRoutineService:
     if runtime.market_routines is None:
         redis_client = _ensure_redis_client()
         if runtime.telemetry_logger is None:
-            runtime.telemetry_logger = FirestoreBigQueryLogger(project_id="mcx-asia-south1")
+            runtime.telemetry_logger = FirestoreBigQueryLogger(project_id="mcx01-514711")
         runtime.market_routines = MarketLifecycleRoutineService(
             redis_client=redis_client,
             telemetry_logger=runtime.telemetry_logger,
@@ -663,7 +663,7 @@ def _get_council_orchestrator() -> DeterministicAuditCouncilOrchestrator:
             (runtime.config.project_id if runtime.config else None)
             or os.getenv("GCP_PROJECT_ID")
             or os.getenv("GOOGLE_CLOUD_PROJECT")
-            or "mcx-asia-south1"
+            or "mcx01-514711"
         )
         rag_kb = MCXRAGKnowledgeBase(project_id=project_id, location=GCP_REGION)
         runtime.council_orchestrator = DeterministicAuditCouncilOrchestrator(
