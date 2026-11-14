@@ -27,14 +27,17 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-from agents.council_orchestrator import MultiAgentCouncilOrchestrator
+from agents.council_orchestrator import (
+    DeterministicAuditCouncilOrchestrator,
+    MultiAgentCouncilOrchestrator,
+)
 from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
 from data_feed import CandleFrame, KiteDataFeed
 from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
 from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
 from quant_engine import QuantEngine
-from rag_knowledge import MCXRAGKnowledgeBase
+from rag_knowledge import MCXRAGKnowledgeBase, query_knowledge_base
 from services.firestore_logger import FirestoreBigQueryLogger
 from services.market_routines import MarketLifecycleRoutineService
 from services.redis_client import MemorystoreRedisClient
@@ -83,7 +86,7 @@ class RuntimeServices:
         self.redis_client: MemorystoreRedisClient | None = None
         self.telemetry_logger: FirestoreBigQueryLogger | None = None
         self.ai_council: InstitutionalAICouncil | None = None
-        self.council_orchestrator: MultiAgentCouncilOrchestrator | None = None
+        self.council_orchestrator: DeterministicAuditCouncilOrchestrator | None = None
         self.telegram_bot: TelegramSignalBot | None = None
         self.market_routines: MarketLifecycleRoutineService | None = None
         self.analyzers: dict[str, AdvancedMarketAnalyzer] = {
@@ -129,10 +132,11 @@ def _initialize_cold_start_services() -> None:
     runtime.telemetry_logger = FirestoreBigQueryLogger(project_id=project_id)
     runtime.ai_council = InstitutionalAICouncil(api_key=gemini_key)
     rag_kb = MCXRAGKnowledgeBase(project_id=project_id, location=GCP_REGION)
-    runtime.council_orchestrator = MultiAgentCouncilOrchestrator(
+    runtime.council_orchestrator = DeterministicAuditCouncilOrchestrator(
         rag_knowledge=rag_kb,
         project_id=project_id,
         location=GCP_REGION,
+        api_key=gemini_key,
     )
     runtime.telegram_bot = TelegramSignalBot(
         bot_token=tg_token,
@@ -466,8 +470,8 @@ async def run_quantitative_backtest_endpoint(
     return backtest_result
 
 
-def _get_council_orchestrator() -> MultiAgentCouncilOrchestrator:
-    """Ensure MultiAgentCouncilOrchestrator is initialized even if lifespan was bypassed in tests."""
+def _get_council_orchestrator() -> DeterministicAuditCouncilOrchestrator:
+    """Ensure DeterministicAuditCouncilOrchestrator is initialized even if lifespan was bypassed in tests."""
     if runtime.council_orchestrator is None:
         project_id = (
             (runtime.config.project_id if runtime.config else None)
@@ -476,7 +480,7 @@ def _get_council_orchestrator() -> MultiAgentCouncilOrchestrator:
             or "mcx-asia-south1"
         )
         rag_kb = MCXRAGKnowledgeBase(project_id=project_id, location=GCP_REGION)
-        runtime.council_orchestrator = MultiAgentCouncilOrchestrator(
+        runtime.council_orchestrator = DeterministicAuditCouncilOrchestrator(
             rag_knowledge=rag_kb,
             project_id=project_id,
             location=GCP_REGION,
@@ -487,6 +491,8 @@ def _get_council_orchestrator() -> MultiAgentCouncilOrchestrator:
 @app.get("/api/council/deliberate", status_code=status.HTTP_200_OK)
 @app.post("/api/council/deliberate", status_code=status.HTTP_200_OK)
 @app.post("/api/v1/council/deliberate", status_code=status.HTTP_200_OK)
+@app.get("/api/council/audit", status_code=status.HTTP_200_OK)
+@app.post("/api/council/audit", status_code=status.HTTP_200_OK)
 async def council_deliberate_endpoint(
     symbol: str = "CRUDEOIL",
     interval: str = "5minute",
@@ -494,7 +500,7 @@ async def council_deliberate_endpoint(
     capital_inr: float | None = None,
     payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Pass ingested candle data through `QuantEngine` and `MultiAgentCouncilOrchestrator`, returning structured JSON consensus decisions."""
+    """Pass ingested candle data through `QuantEngine` and `DeterministicAuditCouncilOrchestrator`, returning structured JSON compliance audits."""
     req = payload or {}
     raw_symbol = str(req.get("symbol", symbol))
     resolved_interval = str(req.get("interval", interval))
@@ -583,16 +589,14 @@ async def council_deliberate_endpoint(
     )
 
     orchestrator = _get_council_orchestrator()
-    consensus = await asyncio.to_thread(
-        orchestrator.deliberate,
+    result = await asyncio.to_thread(
+        orchestrator.audit,
         quant_metrics,
         symbol=base_symbol,
         capital_inr=resolved_capital_inr,
         inventory_event_active=resolved_inventory_event,
         macro_notes=macro_notes,
     )
-
-    result = consensus.to_dict()
     result["data_source"] = data_source
 
     # Record in live dashboard telemetry feed

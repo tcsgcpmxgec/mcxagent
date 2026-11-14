@@ -387,7 +387,12 @@ class MCXRAGKnowledgeBase:
         trend_bias = str(quant_metrics.get("trend_bias", "BULLISH"))
         cpr_width_pct = float(quant_metrics.get("cpr_width_pct", 0.20))
         cpr_atr_ratio = float(quant_metrics.get("cpr_atr_ratio", 0.50))
-        is_compressed = bool(quant_metrics.get("cpr_is_compressed", False))
+        is_compressed = bool(
+            quant_metrics.get(
+                "cpr_is_compressed",
+                quant_metrics.get("is_cpr_compressed", False),
+            )
+        )
 
         vol_chunks = self.retrieve_volatility_regime_context(
             regime=regime,
@@ -418,14 +423,98 @@ class MCXRAGKnowledgeBase:
             else 0.50
         )
 
+        regime_dict = vol_chunks[0].to_dict() if vol_chunks else {}
+        cpr_dict = cpr_chunks[0].to_dict() if cpr_chunks else {}
+        opec_dict = opec_chunks[0].to_dict() if opec_chunks else {}
+
         return {
             "vertex_region": self.location,
             "embedding_model": self.embedding_model_name,
             "gemini_model": self.gemini_model_name,
-            "historical_regime_match": vol_chunks[0].to_dict() if vol_chunks else {},
-            "cpr_compression_study": cpr_chunks[0].to_dict() if cpr_chunks else {},
-            "opec_inventory_pattern": opec_chunks[0].to_dict() if opec_chunks else {},
+            "historical_regime_match": regime_dict,
+            "cpr_compression_study": cpr_dict,
+            "opec_inventory_pattern": opec_dict,
+            "historical_analog_setups": [c.to_dict() for c in vol_chunks],
+            "cpr_compression_patterns": [c.to_dict() for c in cpr_chunks],
+            "verified_macro_inventory_data": [c.to_dict() for c in opec_chunks],
             "composite_historical_win_rate": weighted_win_rate,
             "composite_historical_expectancy_r": weighted_expectancy_r,
             "retrieved_chunks": [c.to_dict() for c in all_chunks],
         }
+
+    def query_knowledge_base(
+        self,
+        market_context: dict[str, Any] | str,
+        *,
+        macro_context: str = "Normal intraday session; WTI and USD/INR aligned",
+    ) -> dict[str, Any]:
+        """Retrieve historical analog setups, CPR compression patterns, and verified macro/inventory data from vector storage.
+
+        Accepts either a quantitative metrics dictionary (`market_context: dict`) or a natural-language
+        market context query string (`market_context: str`).
+        """
+        if isinstance(market_context, str):
+            text_lower = market_context.lower()
+            inferred_regime = (
+                "ROTATIONAL_CHOP"
+                if ("chop" in text_lower or "sideways" in text_lower or "neutral" in text_lower)
+                else ("BREAKOUT_EXPANSION" if "breakout" in text_lower else "TRENDING")
+            )
+            inferred_bias = "BEARISH" if ("bearish" in text_lower or "short" in text_lower) else "BULLISH"
+            inferred_compressed = "compress" in text_lower or "narrow" in text_lower
+            synthetic_metrics: dict[str, Any] = {
+                "regime": inferred_regime,
+                "atr_14": 15.0,
+                "trend_bias": inferred_bias,
+                "cpr_width_pct": 0.18 if inferred_compressed else 0.42,
+                "cpr_atr_ratio": 0.55 if inferred_compressed else 1.10,
+                "cpr_is_compressed": inferred_compressed,
+            }
+            return self.query_rag_grounding_bundle(
+                synthetic_metrics,
+                macro_context=market_context,
+            )
+
+        effective_macro = str(
+            market_context.get("macro_context")
+            or market_context.get("macro_notes")
+            or macro_context
+        )
+        return self.query_rag_grounding_bundle(
+            market_context,
+            macro_context=effective_macro,
+        )
+
+
+_DEFAULT_RAG_KB: MCXRAGKnowledgeBase | None = None
+
+
+def get_rag_knowledge_base(
+    *,
+    project_id: str | None = None,
+    location: str = VERTEX_REGION,
+) -> MCXRAGKnowledgeBase:
+    """Return a singleton `MCXRAGKnowledgeBase` initialized in `asia-south1` with `text-embedding-004`."""
+    global _DEFAULT_RAG_KB
+    if _DEFAULT_RAG_KB is None:
+        _DEFAULT_RAG_KB = MCXRAGKnowledgeBase(project_id=project_id, location=location)
+    return _DEFAULT_RAG_KB
+
+
+def query_knowledge_base(
+    market_context: dict[str, Any] | str,
+    *,
+    project_id: str | None = None,
+    location: str = VERTEX_REGION,
+    macro_context: str = "Normal intraday session; WTI and USD/INR aligned",
+) -> dict[str, Any]:
+    """Module-level entry point to query Vertex AI (`asia-south1`, `text-embedding-004`) vector knowledge base.
+
+    Retrieves:
+    - `historical_analog_setups` (volatility regimes & structural analogs)
+    - `cpr_compression_patterns` (CPR width & breakout win-rate studies)
+    - `verified_macro_inventory_data` (OPEC+ and EIA inventory event patterns)
+    """
+    kb = get_rag_knowledge_base(project_id=project_id, location=location)
+    return kb.query_knowledge_base(market_context, macro_context=macro_context)
+

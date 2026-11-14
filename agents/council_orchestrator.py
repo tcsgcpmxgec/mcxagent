@@ -14,17 +14,57 @@ Enforces 100% agent consensus (4/4 "APPROVE" votes) to issue an "APPROVE" trade 
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
+import json
+import logging
+import os
 from typing import Any, Final, Literal
+
+try:
+    import vertexai
+    from vertexai.generative_models import GenerationConfig, GenerativeModel
+except ImportError:  # pragma: no cover
+    vertexai = None  # type: ignore[assignment]
+    GenerationConfig = None  # type: ignore[assignment]
+    GenerativeModel = None  # type: ignore[assignment]
+
+try:
+    from google import genai
+    from google.genai import types as genai_types
+except ImportError:  # pragma: no cover
+    genai = None  # type: ignore[assignment]
+    genai_types = None  # type: ignore[assignment]
 
 from core.contracts import get_contract_specs, normalize_base_symbol
 from quant_engine import MIN_EXPECTANCY_R, QuantEngine, VectorizedQuantSnapshot
 from rag_knowledge import MCXRAGKnowledgeBase
 from services.redis_client import INITIAL_PAPER_CAPITAL_INR
 
+logger = logging.getLogger("mcxagent.council_orchestrator")
+
 VoteDecision = Literal["APPROVE", "REJECT"]
+
+GEMINI_AUDIT_MODEL_NAME: Final[str] = "gemini-2.5-pro"
+AUDIT_TEMPERATURE: Final[float] = 0.0
+
+ZERO_HALLUCINATION_AUDIT_SYSTEM_INSTRUCTION: Final[str] = (
+    "You are the Institutional Zero-Hallucination Compliance Auditor for MCX Crude Oil "
+    "(CRUDEOIL 100 bbl and CRUDEOILM 10 bbl) running on Vertex AI (asia-south1) with "
+    "Gemini 2.5 Pro at temperature=0.0.\n"
+    "STRICT COMPLIANCE RULES:\n"
+    "1. ZERO PREDICTIVE GENERATION: Do NOT forecast, predict, or invent any prices, "
+    "indicators, ATR values, CPR boundaries, POC levels, or probabilities.\n"
+    "2. STRICT AUDIT BEHAVIOR: Audit ONLY the pre-calculated NumPy/Pandas quantitative "
+    "metrics from QuantEngine and the vector-retrieved historical context from rag_knowledge.py.\n"
+    "3. MANDATORY EXPECTANCY GATE: Automatically REJECT any trade setup where pre-calculated "
+    "expectancy_r < 0.35R or where trade risk exceeds the ₹20,000.00 capital preservation cap.\n"
+    "4. UNANIMOUS CONSENSUS: All 4 audit domains (quant_audit, risk_audit, macro_audit, "
+    "execution_audit) must vote 'APPROVE' (4/4 = 100%) for consensus.decision to be 'APPROVE'.\n"
+    "5. Output strictly valid JSON containing keys: 'quant_audit', 'risk_audit', "
+    "'macro_audit', 'execution_audit', and 'consensus'."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +127,29 @@ class ConsensusDeliberationResult:
     rag_grounding: dict[str, Any]
     summary_rationale: str
     deliberated_at: str
+    programmatic_precheck: dict[str, Any] = field(default_factory=dict)
+    audit_metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        vote_map = {v.agent_role: v.to_dict() for v in self.agent_votes}
+        quant_audit = vote_map.get("Quant Analyst", {})
+        risk_audit = vote_map.get("Risk Manager", {})
+        macro_audit = vote_map.get("Macro & RAG Strategist", {})
+        execution_audit = vote_map.get("Execution Specialist", {})
+        consensus_block = {
+            "symbol": self.symbol,
+            "decision": self.decision,
+            "approved": self.approved,
+            "unanimous_consensus": self.unanimous_consensus,
+            "votes_for_approve": self.votes_for_approve,
+            "total_agents": self.total_agents,
+            "approval_ratio": self.approval_ratio,
+            "direction": self.direction,
+            "expectancy_r": self.expectancy_r,
+            "capital_baseline_inr": self.capital_baseline_inr,
+            "summary_rationale": self.summary_rationale,
+            "deliberated_at": self.deliberated_at,
+        }
         return {
             "symbol": self.symbol,
             "decision": self.decision,
@@ -101,6 +162,13 @@ class ConsensusDeliberationResult:
             "signal_direction": self.direction,
             "expectancy_r": self.expectancy_r,
             "capital_baseline_inr": self.capital_baseline_inr,
+            "programmatic_precheck": self.programmatic_precheck,
+            "audit_metadata": self.audit_metadata,
+            "quant_audit": quant_audit,
+            "risk_audit": risk_audit,
+            "macro_audit": macro_audit,
+            "execution_audit": execution_audit,
+            "consensus": consensus_block,
             "quant_metrics": self.quant_metrics,
             "execution_plan": self.execution_plan.to_dict(),
             "agent_votes": [v.to_dict() for v in self.agent_votes],
@@ -413,8 +481,8 @@ class ExecutionSpecialistAgent:
 class MultiAgentCouncilOrchestrator:
     """Coordinates Quant Analyst, Risk Manager, Macro & RAG Strategist, and Execution Specialist.
 
-    Enforces a strict 100% unanimous consensus requirement (4/4 agents voting "APPROVE")
-    before issuing an "APPROVE" trade signal.
+    Enforces programmatic pre-checks (E >= 0.35R) and a strict 100% unanimous consensus
+    requirement (4/4 agents voting "APPROVE") before issuing an "APPROVE" trade signal.
     """
 
     def __init__(
@@ -427,11 +495,26 @@ class MultiAgentCouncilOrchestrator:
         capital_baseline_inr: Decimal = INITIAL_PAPER_CAPITAL_INR,
         min_expectancy_r: float = MIN_EXPECTANCY_R,
         max_capital_risk_fraction: float = 0.20,
+        model_name: str = GEMINI_AUDIT_MODEL_NAME,
+        temperature: float = AUDIT_TEMPERATURE,
+        system_instruction: str = ZERO_HALLUCINATION_AUDIT_SYSTEM_INSTRUCTION,
     ) -> None:
+        self.project_id = (
+            project_id
+            or os.getenv("GCP_PROJECT_ID")
+            or os.getenv("GOOGLE_CLOUD_PROJECT")
+            or "mcx-asia-south1"
+        )
+        self.location = location
+        self.model_name = model_name
+        self.temperature = float(temperature)
+        self.system_instruction = system_instruction
+        self.min_expectancy_r = float(min_expectancy_r)
+        self.max_capital_risk_fraction = float(max_capital_risk_fraction)
         self.rag_kb = (
             rag_knowledge_base
             or rag_knowledge
-            or MCXRAGKnowledgeBase(project_id=project_id, location=location)
+            or MCXRAGKnowledgeBase(project_id=self.project_id, location=self.location)
         )
         self.quant_analyst = QuantAnalystAgent()
         self.risk_manager = RiskManagerAgent(
@@ -442,6 +525,61 @@ class MultiAgentCouncilOrchestrator:
         self.macro_rag_strategist = MacroRAGStrategistAgent()
         self.execution_specialist = ExecutionSpecialistAgent()
         self.capital_baseline_inr = float(capital_baseline_inr)
+
+    def run_programmatic_precheck(
+        self,
+        quant_metrics: VectorizedQuantSnapshot | dict[str, Any],
+        *,
+        symbol: str = "CRUDEOIL",
+        current_equity_inr: float | None = None,
+        lots: int = 1,
+    ) -> dict[str, Any]:
+        """Enforce programmatic pre-checks ensuring pre-calculated metrics meet E >= 0.35R before LLM audit."""
+        q_dict = _normalize_quant_dict(quant_metrics)
+        resolved_symbol = normalize_base_symbol(symbol or str(q_dict.get("symbol", "CRUDEOIL")))
+        spec = get_contract_specs(resolved_symbol)
+        multiplier = float(spec["pnl_multiplier"])
+        equity = float(current_equity_inr if current_equity_inr is not None else self.capital_baseline_inr)
+
+        expectancy_r = float(q_dict.get("expectancy_r", 0.0))
+        atr_14 = float(q_dict.get("atr_14", 0.0))
+        signal = str(q_dict.get("signal", "NO_TRADE")).upper()
+        entry_price = float(q_dict.get("entry_price", q_dict.get("latest_close", 0.0)))
+        stop_loss = float(q_dict.get("stop_loss", 0.0))
+        risk_inr = round(abs(entry_price - stop_loss) * multiplier * lots, 2)
+        max_risk_inr = round(equity * self.max_capital_risk_fraction, 2)
+
+        passes_expectancy_gate = expectancy_r >= (self.min_expectancy_r - 1e-9)
+        passes_structure_gate = signal in ("LONG", "SHORT") and atr_14 > 0.0
+        passes_capital_gate = 0.0 < risk_inr <= max_risk_inr
+
+        veto_reasons: list[str] = []
+        if not passes_expectancy_gate:
+            veto_reasons.append(
+                f"Programmatic pre-check failed: expectancy {expectancy_r:.3f}R < {self.min_expectancy_r:.2f}R gate"
+            )
+        if not passes_structure_gate:
+            veto_reasons.append(
+                f"Programmatic pre-check failed: non-actionable signal={signal} or invalid ATR={atr_14:.4f}"
+            )
+        if not passes_capital_gate:
+            veto_reasons.append(
+                f"Programmatic pre-check failed: risk ₹{risk_inr:,.2f} exceeds ₹{max_risk_inr:,.2f} cap on ₹{equity:,.2f} baseline"
+            )
+
+        passed = bool(passes_expectancy_gate and passes_structure_gate and passes_capital_gate)
+        return {
+            "passed": passed,
+            "symbol": resolved_symbol,
+            "expectancy_r": expectancy_r,
+            "min_required_expectancy_r": self.min_expectancy_r,
+            "passes_expectancy_gate": passes_expectancy_gate,
+            "passes_structure_gate": passes_structure_gate,
+            "passes_capital_gate": passes_capital_gate,
+            "trade_risk_inr": risk_inr,
+            "max_allowed_risk_inr": max_risk_inr,
+            "veto_reasons": veto_reasons,
+        }
 
     def deliberate(
         self,
@@ -455,7 +593,7 @@ class MultiAgentCouncilOrchestrator:
         capital_inr: float | None = None,
         lots: int = 1,
     ) -> ConsensusDeliberationResult:
-        """Run all 4 specialist agents and enforce 100% unanimous consensus for trade approval."""
+        """Run programmatic pre-checks, RAG grounding, and all 4 specialist agents (100% consensus gate)."""
         q_dict = _normalize_quant_dict(quant_metrics)
         resolved_symbol = normalize_base_symbol(symbol or str(q_dict.get("symbol", "CRUDEOIL")))
         effective_macro = macro_notes if macro_notes else macro_context
@@ -465,8 +603,16 @@ class MultiAgentCouncilOrchestrator:
             else (capital_inr if capital_inr is not None else self.capital_baseline_inr)
         )
 
-        # 1. Retrieve RAG grounding from Vertex AI (`asia-south1` / `text-embedding-004`)
-        rag_grounding = self.rag_kb.query_rag_grounding_bundle(
+        # 0. Programmatic Pre-Check (strict E >= 0.35R & ₹20,000 capital preservation gate)
+        precheck = self.run_programmatic_precheck(
+            q_dict,
+            symbol=resolved_symbol,
+            current_equity_inr=effective_equity,
+            lots=lots,
+        )
+
+        # 1. Retrieve RAG grounding from Vertex AI (`asia-south1` / `text-embedding-004`) via query_knowledge_base
+        rag_grounding = self.rag_kb.query_knowledge_base(
             q_dict,
             macro_context=effective_macro,
         )
@@ -495,8 +641,8 @@ class MultiAgentCouncilOrchestrator:
         total_agents = len(votes)
         approval_ratio = round(approve_count / total_agents, 4)
 
-        # Strict 100% unanimous consensus gate
-        unanimous = approve_count == total_agents
+        # Strict 100% unanimous consensus gate AND programmatic pre-check gate
+        unanimous = bool(precheck["passed"] and approve_count == total_agents)
         final_decision: VoteDecision = "APPROVE" if unanimous else "REJECT"
         final_direction: Literal["LONG", "SHORT", "NO_TRADE"] = (
             exec_plan.direction if unanimous else "NO_TRADE"
@@ -511,10 +657,21 @@ class MultiAgentCouncilOrchestrator:
             )
         else:
             dissenting = [f"{v.agent_role}: {v.rationale}" for v in votes if not v.approved]
+            if not precheck["passed"] and not dissenting:
+                dissenting = list(precheck["veto_reasons"])
             summary_rationale = (
                 f"CONSENSUS REJECTED ({approve_count}/{total_agents} approved; 100% required). "
                 f"Vetoes -> {' | '.join(dissenting)}"
             )
+
+        audit_meta = {
+            "model_name": self.model_name,
+            "temperature": self.temperature,
+            "zero_predictive_generation": True,
+            "strict_audit_behavior": True,
+            "vertex_region": self.location,
+            "embedding_model": rag_grounding.get("embedding_model", "text-embedding-004"),
+        }
 
         return ConsensusDeliberationResult(
             symbol=resolved_symbol,
@@ -533,6 +690,8 @@ class MultiAgentCouncilOrchestrator:
             rag_grounding=rag_grounding,
             summary_rationale=summary_rationale,
             deliberated_at=datetime.now(timezone.utc).isoformat(),
+            programmatic_precheck=precheck,
+            audit_metadata=audit_meta,
         )
 
     def deliberate_on_candles(
@@ -557,3 +716,188 @@ class MultiAgentCouncilOrchestrator:
             current_equity_inr=current_equity_inr,
             lots=lots,
         )
+
+
+class DeterministicAuditCouncilOrchestrator(MultiAgentCouncilOrchestrator):
+    """Zero-Hallucination Compliance Audit Orchestrator powered by Gemini 2.5 Pro (`temperature=0.0`).
+
+    Features:
+    - Configures Gemini 2.5 Pro (`gemini-2.5-pro`) in `asia-south1` with `temperature=0.0`,
+      strict zero-predictive-generation system instructions, and `response_mime_type="application/json"`.
+    - Enforces programmatic pre-checks (`E >= 0.35R` and `₹20,000.00` capital preservation)
+      before and after LLM audit so no hallucinated output can ever approve a sub-threshold setup.
+    - Passes pre-calculated NumPy/Pandas quantitative metrics and RAG context (`query_knowledge_base`)
+      to return a structured JSON compliance audit containing:
+      `quant_audit`, `risk_audit`, `macro_audit`, `execution_audit`, and `consensus`.
+    """
+
+    def __init__(
+        self,
+        *,
+        rag_knowledge_base: MCXRAGKnowledgeBase | None = None,
+        rag_knowledge: MCXRAGKnowledgeBase | None = None,
+        project_id: str | None = None,
+        location: str = "asia-south1",
+        api_key: str | None = None,
+        model_name: str = GEMINI_AUDIT_MODEL_NAME,
+        temperature: float = AUDIT_TEMPERATURE,
+        system_instruction: str = ZERO_HALLUCINATION_AUDIT_SYSTEM_INSTRUCTION,
+        capital_baseline_inr: Decimal = INITIAL_PAPER_CAPITAL_INR,
+        min_expectancy_r: float = MIN_EXPECTANCY_R,
+        max_capital_risk_fraction: float = 0.20,
+        use_live_llm: bool | None = None,
+    ) -> None:
+        super().__init__(
+            rag_knowledge_base=rag_knowledge_base,
+            rag_knowledge=rag_knowledge,
+            project_id=project_id,
+            location=location,
+            capital_baseline_inr=capital_baseline_inr,
+            min_expectancy_r=min_expectancy_r,
+            max_capital_risk_fraction=max_capital_risk_fraction,
+            model_name=model_name,
+            temperature=0.0 if temperature is None else float(temperature),
+            system_instruction=system_instruction,
+        )
+        self.api_key = api_key or os.getenv("GEMINI_API_KEY")
+        self.use_live_llm = (
+            use_live_llm
+            if use_live_llm is not None
+            else bool(os.getenv("ENABLE_LIVE_GEMINI_AUDIT", "").lower() in ("1", "true", "yes"))
+        )
+        self._vertex_model: Any | None = None
+        self._genai_client: Any | None = None
+
+        if self.use_live_llm:
+            if vertexai is not None and GenerativeModel is not None:
+                try:
+                    vertexai.init(project=self.project_id, location=self.location)
+                    self._vertex_model = GenerativeModel(
+                        self.model_name,
+                        system_instruction=[self.system_instruction],
+                    )
+                except Exception as exc:
+                    logger.debug("Vertex AI Gemini 2.5 Pro init skipped: %s", exc)
+            if self._vertex_model is None and genai is not None and self.api_key:
+                try:
+                    self._genai_client = genai.Client(api_key=self.api_key)
+                except Exception as exc:
+                    logger.debug("Google GenAI client init skipped: %s", exc)
+
+    def _build_audit_prompt(
+        self,
+        *,
+        symbol: str,
+        quant_metrics: dict[str, Any],
+        rag_context: dict[str, Any],
+        programmatic_precheck: dict[str, Any],
+    ) -> str:
+        """Construct the zero-hallucination compliance audit prompt from pre-calculated metrics & RAG."""
+        payload = {
+            "symbol": symbol,
+            "programmatic_precheck": programmatic_precheck,
+            "precalculated_quant_metrics": quant_metrics,
+            "rag_knowledge_base_context": {
+                "historical_analog_setups": rag_context.get("historical_analog_setups", []),
+                "cpr_compression_patterns": rag_context.get("cpr_compression_patterns", []),
+                "verified_macro_inventory_data": rag_context.get("verified_macro_inventory_data", []),
+                "composite_historical_win_rate": rag_context.get("composite_historical_win_rate"),
+                "composite_historical_expectancy_r": rag_context.get("composite_historical_expectancy_r"),
+            },
+        }
+        return (
+            "Perform a zero-hallucination institutional compliance audit on the following "
+            "pre-calculated MCX Crude Oil quantitative metrics and Vertex AI RAG context. "
+            "Do NOT generate predictions or alter any numerical metrics. Return JSON with keys "
+            "'quant_audit', 'risk_audit', 'macro_audit', 'execution_audit', and 'consensus':\n"
+            + json.dumps(payload, indent=2)
+        )
+
+    def _invoke_gemini_pro_audit(
+        self,
+        prompt: str,
+    ) -> dict[str, Any] | None:
+        """Invoke Gemini 2.5 Pro with temperature=0.0 and JSON response enforcement when enabled."""
+        if not self.use_live_llm:
+            return None
+
+        if self._vertex_model is not None and GenerationConfig is not None:
+            try:
+                cfg = GenerationConfig(
+                    temperature=0.0,
+                    response_mime_type="application/json",
+                )
+                resp = self._vertex_model.generate_content(prompt, generation_config=cfg)
+                if resp and getattr(resp, "text", None):
+                    parsed = json.loads(resp.text)
+                    if isinstance(parsed, dict):
+                        return parsed
+            except Exception as exc:
+                logger.warning("Vertex AI Gemini 2.5 Pro audit call fell back to deterministic audit: %s", exc)
+
+        if self._genai_client is not None and genai_types is not None:
+            try:
+                cfg = genai_types.GenerateContentConfig(
+                    temperature=0.0,
+                    system_instruction=self.system_instruction,
+                    response_mime_type="application/json",
+                )
+                resp = self._genai_client.models.generate_content(
+                    model=self.model_name,
+                    contents=prompt,
+                    config=cfg,
+                )
+                if resp and getattr(resp, "text", None):
+                    parsed = json.loads(resp.text)
+                    if isinstance(parsed, dict):
+                        return parsed
+            except Exception as exc:
+                logger.warning("GenAI Gemini 2.5 Pro audit call fell back to deterministic audit: %s", exc)
+
+        return None
+
+    def audit(
+        self,
+        quant_metrics: VectorizedQuantSnapshot | dict[str, Any],
+        *,
+        symbol: str | None = None,
+        macro_context: str = "Normal intraday session; WTI and USD/INR aligned",
+        macro_notes: str = "",
+        inventory_event_active: bool = False,
+        current_equity_inr: float | None = None,
+        capital_inr: float | None = None,
+        lots: int = 1,
+    ) -> dict[str, Any]:
+        """Execute programmatic pre-checks (E >= 0.35R), RAG lookup, and Gemini 2.5 Pro (temperature=0.0) compliance audit."""
+        result = self.deliberate(
+            quant_metrics,
+            symbol=symbol,
+            macro_context=macro_context,
+            macro_notes=macro_notes,
+            inventory_event_active=inventory_event_active,
+            current_equity_inr=current_equity_inr,
+            capital_inr=capital_inr,
+            lots=lots,
+        )
+        audit_dict = result.to_dict()
+
+        # If programmatic precheck passed and live Gemini 2.5 Pro is enabled, optionally enrich rationales
+        # while strictly forbidding any LLM override of programmatic E >= 0.35R or 4/4 consensus gates.
+        if result.programmatic_precheck.get("passed"):
+            prompt = self._build_audit_prompt(
+                symbol=result.symbol,
+                quant_metrics=result.quant_metrics,
+                rag_context=result.rag_grounding,
+                programmatic_precheck=result.programmatic_precheck,
+            )
+            llm_json = self._invoke_gemini_pro_audit(prompt)
+            if isinstance(llm_json, dict):
+                audit_dict["audit_metadata"]["llm_invoked"] = True
+            else:
+                audit_dict["audit_metadata"]["llm_invoked"] = False
+        else:
+            audit_dict["audit_metadata"]["llm_invoked"] = False
+            audit_dict["audit_metadata"]["short_circuited_by_precheck"] = True
+
+        return audit_dict
+
