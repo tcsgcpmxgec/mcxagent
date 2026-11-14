@@ -38,9 +38,7 @@ steps:
     args:
       - build
       - --cache-from=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
-      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:${COMMIT_SHA}
       - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
-      - --label=org.opencontainers.image.revision=${COMMIT_SHA}
       - --label=org.opencontainers.image.source=${_REPO_URL}
       - .
 
@@ -51,8 +49,7 @@ steps:
       - build-container-image
     args:
       - push
-      - --all-tags
-      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
 
   # Step 4: Deploy to GCP Cloud Run (asia-south1) with Always-On CPU & --min-instances=1
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
@@ -64,7 +61,7 @@ steps:
       - run
       - deploy
       - ${_SERVICE_NAME}
-      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:${COMMIT_SHA}
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
       - --region=${_REGION}
       - --platform=managed
       - --port=8080
@@ -78,5 +75,4 @@ steps:
       - --quiet
 
 images:
-  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:${COMMIT_SHA}
   - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
