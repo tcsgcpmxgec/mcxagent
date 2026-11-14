@@ -29,8 +29,10 @@ from pydantic import BaseModel, Field
 
 from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
+from data_feed import KiteDataFeed
 from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
 from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
+from quant_engine import QuantEngine
 from services.firestore_logger import FirestoreBigQueryLogger
 from services.market_routines import MarketLifecycleRoutineService
 from services.redis_client import MemorystoreRedisClient
@@ -404,6 +406,55 @@ async def get_paper_portfolio() -> dict[str, Any]:
     """Inspect the active ₹20,000 baseline paper-trading ledger from Cloud Memorystore."""
     redis_client = _ensure_redis_client()
     return redis_client.get_portfolio_summary()
+
+
+@app.get("/api/backtest/run", status_code=status.HTTP_200_OK)
+@app.post("/api/backtest/run", status_code=status.HTTP_200_OK)
+@app.post("/api/v1/backtest/run", status_code=status.HTTP_200_OK)
+async def run_quantitative_backtest_endpoint(
+    symbol: str = "CRUDEOIL",
+    interval: str = "5minute",
+    lookback_window: int = 5,
+    lots: int = 1,
+    payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Ingest historical intraday candles via `data_feed.py` and compute vectorized metrics & backtest via `quant_engine.py`."""
+    req = payload or {}
+    raw_symbol = str(req.get("symbol", symbol))
+    resolved_interval = str(req.get("interval", interval))
+    resolved_window = int(req.get("lookback_window", lookback_window))
+    resolved_lots = int(req.get("lots", lots))
+    csv_path = req.get("csv_path")
+
+    try:
+        base_symbol = normalize_base_symbol(raw_symbol)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    feed = KiteDataFeed(
+        project_id=config.project_id if (config := runtime.config) else None
+    )
+    candle_df = await asyncio.to_thread(
+        feed.fetch_intraday_candles,
+        base_symbol,
+        interval=resolved_interval,
+        csv_path=csv_path,
+    )
+
+    quant = QuantEngine(symbol=base_symbol)
+    enriched_df = quant.enrich_dataframe(candle_df)
+    backtest_result = await asyncio.to_thread(
+        quant.run_backtest_on_frame,
+        enriched_df,
+        symbol=base_symbol,
+        lookback_window=resolved_window,
+        lots=resolved_lots,
+    )
+    backtest_result["data_source"] = feed.last_data_source
+    return backtest_result
 
 
 @app.post("/routines/pre-market", status_code=status.HTTP_200_OK)

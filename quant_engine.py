@@ -1,0 +1,618 @@
+"""Vectorized NumPy/Pandas Quantitative Engine (`quant_engine.py`).
+
+Accepts the exact DataFrame structure returned by `data_feed.py`
+(`["timestamp", "open", "high", "low", "close", "volume", "oi"]`) and executes
+vectorized calculations for:
+1. Central Pivot Range (CPR) levels and compression state
+2. 14-period Wilder's Average True Range (`atr_14`)
+3. Volume Profile Point of Control (`POC`) and 70% Value Area (`VAH`, `VAL`)
+4. Institutional Risk-Reward Expectancy ($E \ge 0.35R$) and backtest simulation
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from decimal import Decimal
+import math
+import time
+from typing import Any, Final
+
+from core.contracts import get_contract_specs, normalize_base_symbol
+from data_feed import CANONICAL_COLUMNS, CandleFrame, build_candle_dataframe
+
+try:
+    import numpy as np
+    import pandas as pd
+except ImportError:  # pragma: no cover
+    np = None  # type: ignore[assignment]
+    pd = None  # type: ignore[assignment]
+
+ATR_DEFAULT_PERIOD: Final[int] = 14
+MIN_EXPECTANCY_R: Final[float] = 0.35
+
+
+@dataclass(frozen=True, slots=True)
+class VectorizedQuantSnapshot:
+    """Computed quantitative metrics for a 5-minute OHLCV+OI candle frame."""
+
+    symbol: str
+    bar_count: int
+    latest_timestamp: str
+    latest_close: float
+    atr_14: float
+    cpr_pivot: float
+    cpr_bc: float
+    cpr_tc: float
+    cpr_top: float
+    cpr_bottom: float
+    cpr_width: float
+    cpr_width_pct: float
+    cpr_atr_ratio: float
+    cpr_is_compressed: bool
+    poc_price: float
+    poc_volume: float
+    value_area_high: float
+    value_area_low: float
+    total_volume: float
+    trend_bias: str
+    regime: str
+    signal: str
+    entry_price: float
+    stop_loss: float
+    target_price: float
+    reward_to_risk_ratio: float
+    win_probability: float
+    expectancy_r: float
+    passes_expectancy_gate: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def ensure_canonical_frame(df: Any) -> Any:
+    """Validate that `df` conforms to the exact structure returned by `data_feed.py`."""
+    if df is None:
+        raise ValueError("Input candle frame cannot be None.")
+
+    if pd is not None and isinstance(df, pd.DataFrame):
+        if df.empty:
+            raise ValueError("Input DataFrame is empty.")
+        missing = [c for c in ("open", "high", "low", "close", "volume") if c not in df.columns]
+        if missing:
+            raise ValueError(f"DataFrame missing required columns: {', '.join(missing)}")
+        return df
+
+    if isinstance(df, CandleFrame):
+        if df.empty:
+            raise ValueError("Input CandleFrame is empty.")
+        return df
+
+    if isinstance(df, list):
+        if not df:
+            raise ValueError("Input candle list is empty.")
+        return build_candle_dataframe(df)
+
+    raise TypeError(f"Unsupported candle frame type: {type(df)!r}")
+
+
+def compute_vectorized_atr(df: Any, period: int = ATR_DEFAULT_PERIOD) -> list[float]:
+    """Compute vectorized 14-period Wilder's Average True Range (ATR)."""
+    if period <= 0:
+        raise ValueError(f"ATR period must be positive, got {period}.")
+
+    frame = ensure_canonical_frame(df)
+
+    if pd is not None and isinstance(frame, pd.DataFrame) and np is not None:
+        high = frame["high"].to_numpy(dtype=float)
+        low = frame["low"].to_numpy(dtype=float)
+        close = frame["close"].to_numpy(dtype=float)
+
+        prev_close = np.roll(close, 1)
+        prev_close[0] = close[0]
+
+        tr = np.maximum(
+            high - low,
+            np.maximum(np.abs(high - prev_close), np.abs(low - prev_close)),
+        )
+        tr_series = pd.Series(tr, index=frame.index)
+        atr_series = tr_series.ewm(alpha=1.0 / float(period), min_periods=1, adjust=False).mean()
+        return [round(float(x), 4) for x in atr_series.to_numpy()]
+
+    high_s = frame["high"]
+    low_s = frame["low"]
+    close_s = frame["close"]
+    prev_close_s = close_s.shift(1)
+
+    tr_1 = high_s - low_s
+    tr_2 = abs(high_s - prev_close_s)
+    tr_3 = abs(low_s - prev_close_s)
+    tr_vals = [max(a, b, c) for a, b, c in zip(tr_1, tr_2, tr_3)]
+
+    alpha = 1.0 / float(period)
+    atr_out: list[float] = []
+    running: float | None = None
+    for tr_val in tr_vals:
+        running = tr_val if running is None else (alpha * tr_val + (1.0 - alpha) * running)
+        atr_out.append(round(running, 4))
+    return atr_out
+
+
+def compute_vectorized_cpr(
+    df: Any,
+    *,
+    atr_14: float | None = None,
+    compression_threshold_pct: float = 0.25,
+    compression_atr_threshold: float = 0.65,
+) -> dict[str, Any]:
+    """Compute vectorized Central Pivot Range (CPR) levels and compression status."""
+    frame = ensure_canonical_frame(df)
+    records = frame.to_dict(orient="records")
+    ref_records = records[:-1] if len(records) > 1 else records
+
+    if np is not None:
+        highs = np.asarray([float(r["high"]) for r in ref_records], dtype=float)
+        lows = np.asarray([float(r["low"]) for r in ref_records], dtype=float)
+        ref_h = float(np.max(highs))
+        ref_l = float(np.min(lows))
+    else:
+        ref_h = max(float(r["high"]) for r in ref_records)
+        ref_l = min(float(r["low"]) for r in ref_records)
+
+    ref_c = float(ref_records[-1]["close"])
+
+    pivot = (ref_h + ref_l + ref_c) / 3.0
+    bc = (ref_h + ref_l) / 2.0
+    tc = (2.0 * pivot) - bc
+
+    cpr_top = max(tc, bc)
+    cpr_bottom = min(tc, bc)
+    width = abs(tc - bc)
+    width_pct = (width / pivot) * 100.0 if pivot > 0 else 0.0
+
+    resolved_atr = atr_14 if atr_14 is not None else compute_vectorized_atr(frame)[-1]
+    width_atr_ratio = (width / resolved_atr) if resolved_atr > 0 else float("inf")
+
+    is_compressed = bool(
+        width_pct <= compression_threshold_pct
+        or width_atr_ratio <= compression_atr_threshold
+    )
+
+    return {
+        "pivot": round(pivot, 4),
+        "bc": round(bc, 4),
+        "tc": round(tc, 4),
+        "cpr_top": round(cpr_top, 4),
+        "cpr_bottom": round(cpr_bottom, 4),
+        "width": round(width, 4),
+        "width_pct": round(width_pct, 4),
+        "width_atr_ratio": round(width_atr_ratio, 4),
+        "is_compressed": is_compressed,
+    }
+
+
+def compute_vectorized_volume_profile_poc(
+    df: Any,
+    *,
+    num_bins: int = 24,
+    value_area_pct: float = 0.70,
+) -> dict[str, float]:
+    """Compute vectorized Volume Profile Point of Control (POC) and 70% Value Area (VAH/VAL)."""
+    if num_bins < 2:
+        raise ValueError(f"num_bins must be >= 2, got {num_bins}.")
+
+    frame = ensure_canonical_frame(df)
+
+    if pd is not None and isinstance(frame, pd.DataFrame) and np is not None:
+        high = frame["high"].to_numpy(dtype=float)
+        low = frame["low"].to_numpy(dtype=float)
+        close = frame["close"].to_numpy(dtype=float)
+        volume = np.clip(frame["volume"].to_numpy(dtype=float), 0.0, None)
+
+        typical_price = (high + low + close) / 3.0
+        price_min = float(np.min(low))
+        price_max = float(np.max(high))
+        total_vol = float(np.sum(volume))
+
+        if math.isclose(price_min, price_max, rel_tol=1e-9, abs_tol=1e-9) or total_vol <= 0.0:
+            mid = round((price_min + price_max) / 2.0, 4)
+            return {
+                "poc_price": mid,
+                "poc_volume": round(total_vol, 4),
+                "value_area_high": round(price_max, 4),
+                "value_area_low": round(price_min, 4),
+                "total_volume": round(total_vol, 4),
+            }
+
+        vol_by_bin, bin_edges = np.histogram(
+            typical_price,
+            bins=num_bins,
+            range=(price_min, price_max),
+            weights=volume,
+        )
+        bin_centers = (bin_edges[:-1] + bin_edges[1:]) / 2.0
+        poc_idx = int(np.argmax(vol_by_bin))
+        vol_list = [float(v) for v in vol_by_bin.tolist()]
+        edges_list = [float(e) for e in bin_edges.tolist()]
+        poc_price = float(bin_centers[poc_idx])
+    else:
+        records = frame.to_dict(orient="records")
+        price_min = min(float(r["low"]) for r in records)
+        price_max = max(float(r["high"]) for r in records)
+        total_vol = sum(max(float(r["volume"]), 0.0) for r in records)
+
+        if math.isclose(price_min, price_max, rel_tol=1e-9, abs_tol=1e-9) or total_vol <= 0.0:
+            mid = round((price_min + price_max) / 2.0, 4)
+            return {
+                "poc_price": mid,
+                "poc_volume": round(total_vol, 4),
+                "value_area_high": round(price_max, 4),
+                "value_area_low": round(price_min, 4),
+                "total_volume": round(total_vol, 4),
+            }
+
+        step = (price_max - price_min) / float(num_bins)
+        edges_list = [price_min + i * step for i in range(num_bins + 1)]
+        centers_list = [(edges_list[i] + edges_list[i + 1]) / 2.0 for i in range(num_bins)]
+        vol_list = [0.0] * num_bins
+
+        for r in records:
+            tp = (float(r["high"]) + float(r["low"]) + float(r["close"])) / 3.0
+            vol = max(float(r["volume"]), 0.0)
+            idx = max(0, min(num_bins - 1, int((tp - price_min) / step)))
+            vol_list[idx] += vol
+
+        poc_idx = max(range(num_bins), key=lambda i: vol_list[i])
+        poc_price = centers_list[poc_idx]
+
+    poc_volume = vol_list[poc_idx]
+    target_vol = total_vol * value_area_pct
+    acc_vol = poc_volume
+    low_idx = poc_idx
+    high_idx = poc_idx
+
+    while acc_vol < target_vol and (low_idx > 0 or high_idx < num_bins - 1):
+        next_low = vol_list[low_idx - 1] if low_idx > 0 else -1.0
+        next_high = vol_list[high_idx + 1] if high_idx < num_bins - 1 else -1.0
+        if next_high >= next_low:
+            high_idx += 1
+            acc_vol += vol_list[high_idx]
+        else:
+            low_idx -= 1
+            acc_vol += vol_list[low_idx]
+
+    return {
+        "poc_price": round(poc_price, 4),
+        "poc_volume": round(poc_volume, 4),
+        "value_area_high": round(edges_list[high_idx + 1], 4),
+        "value_area_low": round(edges_list[low_idx], 4),
+        "total_volume": round(total_vol, 4),
+    }
+
+
+class QuantEngine:
+    """Vectorized Quantitative Engine operating on `data_feed.py` candle frames."""
+
+    def __init__(
+        self,
+        *,
+        symbol: str = "CRUDEOIL",
+        atr_period: int = ATR_DEFAULT_PERIOD,
+        num_profile_bins: int = 24,
+        min_expectancy_r: float = MIN_EXPECTANCY_R,
+    ) -> None:
+        self.symbol = normalize_base_symbol(symbol)
+        self.contract_spec = get_contract_specs(self.symbol)
+        self.atr_period = atr_period
+        self.num_profile_bins = num_profile_bins
+        self.min_expectancy_r = min_expectancy_r
+
+    def enrich_dataframe(self, df: Any) -> Any:
+        """Append vectorized `atr_14`, `cpr_pivot`, `cpr_tc`, `cpr_bc`, and `poc_price` columns to `df`."""
+        frame = ensure_canonical_frame(df).copy()
+        atr_vals = compute_vectorized_atr(frame, period=self.atr_period)
+        cpr = compute_vectorized_cpr(frame, atr_14=atr_vals[-1])
+        vp = compute_vectorized_volume_profile_poc(frame, num_bins=self.num_profile_bins)
+
+        frame["atr_14"] = atr_vals
+        frame["cpr_pivot"] = cpr["pivot"]
+        frame["cpr_bc"] = cpr["bc"]
+        frame["cpr_tc"] = cpr["tc"]
+        frame["cpr_width_pct"] = cpr["width_pct"]
+        frame["poc_price"] = vp["poc_price"]
+        return frame
+
+    def evaluate_frame(self, df: Any, *, symbol: str | None = None) -> VectorizedQuantSnapshot:
+        """Compute full CPR compression, 14-period ATR, Volume Profile POC, and Expectancy metrics."""
+        active_symbol = normalize_base_symbol(symbol) if symbol else self.symbol
+        frame = ensure_canonical_frame(df)
+        records = frame.to_dict(orient="records")
+        if len(records) < 3:
+            raise ValueError(f"At least 3 candles are required, got {len(records)}.")
+
+        atr_list = compute_vectorized_atr(frame, period=self.atr_period)
+        latest_atr = max(float(atr_list[-1]), 1e-4)
+        cpr = compute_vectorized_cpr(frame, atr_14=latest_atr)
+        vp = compute_vectorized_volume_profile_poc(frame, num_bins=self.num_profile_bins)
+
+        last_bar = records[-1]
+        latest_close = float(last_bar["close"])
+        latest_ts = str(last_bar.get("timestamp", ""))
+
+        half = max(len(records) // 2, 1)
+        first_half = records[:half]
+        second_half = records[half:]
+        first_mean = sum(float(r["close"]) for r in first_half) / len(first_half)
+
+        hh_hl = (
+            max(float(r["high"]) for r in second_half) >= max(float(r["high"]) for r in first_half)
+            and min(float(r["low"]) for r in second_half) >= min(float(r["low"]) for r in first_half)
+            and latest_close > first_mean
+        )
+        lh_ll = (
+            max(float(r["high"]) for r in second_half) <= max(float(r["high"]) for r in first_half)
+            and min(float(r["low"]) for r in second_half) <= min(float(r["low"]) for r in first_half)
+            and latest_close < first_mean
+        )
+
+        above_cpr = latest_close > cpr["cpr_top"]
+        below_cpr = latest_close < cpr["cpr_bottom"]
+        above_poc = latest_close >= vp["poc_price"]
+
+        if hh_hl and above_cpr:
+            trend_bias = "BULLISH"
+        elif lh_ll and below_cpr:
+            trend_bias = "BEARISH"
+        elif above_cpr and above_poc:
+            trend_bias = "BULLISH"
+        elif below_cpr and not above_poc:
+            trend_bias = "BEARISH"
+        else:
+            trend_bias = "NEUTRAL"
+
+        if cpr["is_compressed"] and (above_cpr or below_cpr):
+            regime = "BREAKOUT_EXPANSION"
+        elif trend_bias != "NEUTRAL":
+            regime = "TRENDING"
+        else:
+            regime = "ROTATIONAL_CHOP"
+
+        direction = "SHORT" if trend_bias == "BEARISH" else "LONG"
+        risk_distance = round(1.2 * latest_atr, 4)
+        rr_ratio = 2.4 if regime in ("BREAKOUT_EXPANSION", "TRENDING") else 1.5
+        reward_distance = round(risk_distance * rr_ratio, 4)
+
+        if direction == "LONG":
+            stop_loss = round(latest_close - risk_distance, 4)
+            target_price = round(latest_close + reward_distance, 4)
+        else:
+            stop_loss = round(latest_close + risk_distance, 4)
+            target_price = round(latest_close - reward_distance, 4)
+
+        win_prob = 0.45
+        if trend_bias != "NEUTRAL":
+            win_prob += 0.05
+        if cpr["is_compressed"] and (above_cpr or below_cpr):
+            win_prob += 0.05
+        if (direction == "LONG" and above_poc) or (direction == "SHORT" and not above_poc):
+            win_prob += 0.03
+        if regime == "ROTATIONAL_CHOP":
+            win_prob -= 0.08
+        win_prob = round(max(0.20, min(0.75, win_prob)), 4)
+
+        expectancy_r = round((win_prob * rr_ratio) - ((1.0 - win_prob) * 1.0), 4)
+        passes_gate = bool(expectancy_r >= self.min_expectancy_r and trend_bias != "NEUTRAL")
+        signal = direction if passes_gate else "NO_TRADE"
+
+        return VectorizedQuantSnapshot(
+            symbol=active_symbol,
+            bar_count=len(records),
+            latest_timestamp=latest_ts,
+            latest_close=round(latest_close, 4),
+            atr_14=round(latest_atr, 4),
+            cpr_pivot=cpr["pivot"],
+            cpr_bc=cpr["bc"],
+            cpr_tc=cpr["tc"],
+            cpr_top=cpr["cpr_top"],
+            cpr_bottom=cpr["cpr_bottom"],
+            cpr_width=cpr["width"],
+            cpr_width_pct=cpr["width_pct"],
+            cpr_atr_ratio=cpr["width_atr_ratio"],
+            cpr_is_compressed=cpr["is_compressed"],
+            poc_price=vp["poc_price"],
+            poc_volume=vp["poc_volume"],
+            value_area_high=vp["value_area_high"],
+            value_area_low=vp["value_area_low"],
+            total_volume=vp["total_volume"],
+            trend_bias=trend_bias,
+            regime=regime,
+            signal=signal,
+            entry_price=round(latest_close, 4),
+            stop_loss=stop_loss,
+            target_price=target_price,
+            reward_to_risk_ratio=round(rr_ratio, 4),
+            win_probability=win_prob,
+            expectancy_r=expectancy_r,
+            passes_expectancy_gate=passes_gate,
+        )
+
+    def run_backtest_on_frame(
+        self,
+        df: Any,
+        *,
+        symbol: str | None = None,
+        lookback_window: int = 5,
+        initial_capital_inr: float = 20000.0,
+        lots: int = 1,
+    ) -> dict[str, Any]:
+        """Execute a bar-by-bar quantitative backtest over the ingested candle frame."""
+        t0 = time.perf_counter()
+        active_symbol = normalize_base_symbol(symbol) if symbol else self.symbol
+        spec = get_contract_specs(active_symbol)
+        multiplier = float(spec["pnl_multiplier"])
+
+        frame = ensure_canonical_frame(df)
+        records = frame.to_dict(orient="records")
+        full_snapshot = self.evaluate_frame(frame, symbol=active_symbol)
+
+        capital = float(initial_capital_inr)
+        peak_equity = capital
+        max_drawdown_inr = 0.0
+        max_drawdown_pct = 0.0
+
+        active_trade: dict[str, Any] | None = None
+        closed_trades: list[dict[str, Any]] = []
+        quant_signals_generated = 0
+
+        for idx in range(len(records)):
+            bar = records[idx]
+            high_px = float(bar["high"])
+            low_px = float(bar["low"])
+            close_px = float(bar["close"])
+            ts = str(bar.get("timestamp", ""))
+
+            if active_trade is not None:
+                side = active_trade["side"]
+                stop_px = active_trade["stop_loss"]
+                target_px = active_trade["target_price"]
+                entry_px = active_trade["entry_price"]
+
+                exit_px: float | None = None
+                exit_reason = ""
+
+                if side == "LONG":
+                    if low_px <= stop_px:
+                        exit_px = stop_px
+                        exit_reason = "STOP_LOSS_HIT"
+                    elif high_px >= target_px:
+                        exit_px = target_px
+                        exit_reason = "TARGET_HIT"
+                else:
+                    if high_px >= stop_px:
+                        exit_px = stop_px
+                        exit_reason = "STOP_LOSS_HIT"
+                    elif low_px <= target_px:
+                        exit_px = target_px
+                        exit_reason = "TARGET_HIT"
+
+                if exit_px is not None:
+                    pts = (exit_px - entry_px) if side == "LONG" else (entry_px - exit_px)
+                    pnl_inr = round(pts * multiplier * lots, 2)
+                    risk_pts = abs(entry_px - stop_px)
+                    r_mult = round(pts / risk_pts, 4) if risk_pts > 0 else 0.0
+                    capital = round(capital + pnl_inr, 2)
+
+                    closed_trades.append(
+                        {
+                            "trade_index": len(closed_trades) + 1,
+                            "symbol": active_symbol,
+                            "side": side,
+                            "lots": lots,
+                            "entry_timestamp": active_trade["entry_timestamp"],
+                            "exit_timestamp": ts,
+                            "entry_price": entry_px,
+                            "exit_price": round(exit_px, 4),
+                            "stop_loss": stop_px,
+                            "target_price": target_px,
+                            "realized_points": round(pts, 4),
+                            "realized_pnl_inr": pnl_inr,
+                            "realized_r_multiple": r_mult,
+                            "exit_reason": exit_reason,
+                            "capital_after_inr": capital,
+                        }
+                    )
+                    active_trade = None
+                else:
+                    # Track intrabar mark-to-market equity drawdown
+                    mtm_pts = (close_px - entry_px) if side == "LONG" else (entry_px - close_px)
+                    eff_eq = capital + (mtm_pts * multiplier * lots)
+                    if eff_eq > peak_equity:
+                        peak_equity = eff_eq
+                    dd = peak_equity - eff_eq
+                    dd_pct = (dd / peak_equity) * 100.0 if peak_equity > 0 else 0.0
+                    max_drawdown_inr = max(max_drawdown_inr, dd)
+                    max_drawdown_pct = max(max_drawdown_pct, dd_pct)
+                continue
+
+            if idx + 1 < max(lookback_window, 3):
+                continue
+
+            window_rows = records[idx + 1 - lookback_window : idx + 1]
+            snap = self.evaluate_frame(window_rows, symbol=active_symbol)
+            if snap.passes_expectancy_gate and snap.signal in ("LONG", "SHORT"):
+                quant_signals_generated += 1
+                active_trade = {
+                    "side": snap.signal,
+                    "entry_timestamp": ts,
+                    "entry_price": snap.entry_price,
+                    "stop_loss": snap.stop_loss,
+                    "target_price": snap.target_price,
+                    "expectancy_r": snap.expectancy_r,
+                }
+
+        # Settle any open trade at the end of the candle series
+        if active_trade is not None:
+            final_bar = records[-1]
+            exit_px = float(final_bar["close"])
+            side = active_trade["side"]
+            entry_px = active_trade["entry_price"]
+            stop_px = active_trade["stop_loss"]
+            pts = (exit_px - entry_px) if side == "LONG" else (entry_px - exit_px)
+            pnl_inr = round(pts * multiplier * lots, 2)
+            risk_pts = abs(entry_px - stop_px)
+            r_mult = round(pts / risk_pts, 4) if risk_pts > 0 else 0.0
+            capital = round(capital + pnl_inr, 2)
+            closed_trades.append(
+                {
+                    "trade_index": len(closed_trades) + 1,
+                    "symbol": active_symbol,
+                    "side": side,
+                    "lots": lots,
+                    "entry_timestamp": active_trade["entry_timestamp"],
+                    "exit_timestamp": str(final_bar.get("timestamp", "")),
+                    "entry_price": entry_px,
+                    "exit_price": round(exit_px, 4),
+                    "stop_loss": stop_px,
+                    "target_price": active_trade["target_price"],
+                    "realized_points": round(pts, 4),
+                    "realized_pnl_inr": pnl_inr,
+                    "realized_r_multiple": r_mult,
+                    "exit_reason": "END_OF_SERIES_SETTLEMENT",
+                    "capital_after_inr": capital,
+                }
+            )
+
+        if capital > peak_equity:
+            peak_equity = capital
+
+        wins = [t for t in closed_trades if t["realized_pnl_inr"] > 0]
+        losses = [t for t in closed_trades if t["realized_pnl_inr"] <= 0]
+        total_trades = len(closed_trades)
+        win_rate_pct = round((len(wins) / total_trades) * 100.0, 2) if total_trades > 0 else 0.0
+        net_pnl_inr = round(capital - float(initial_capital_inr), 2)
+        return_pct = round((net_pnl_inr / float(initial_capital_inr)) * 100.0, 2)
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+
+        return {
+            "status": "COMPLETED",
+            "symbol": active_symbol,
+            "contract_lot_size": spec.lot_size,
+            "point_multiplier_inr": multiplier,
+            "candles_ingested": len(records),
+            "quant_metrics": full_snapshot.to_dict(),
+            "performance": {
+                "initial_capital_inr": round(float(initial_capital_inr), 2),
+                "ending_capital_inr": capital,
+                "net_realized_pnl_inr": net_pnl_inr,
+                "return_pct": return_pct,
+                "peak_equity_inr": round(peak_equity, 2),
+                "max_drawdown_inr": round(max_drawdown_inr, 2),
+                "max_drawdown_pct": round(max_drawdown_pct, 2),
+                "quant_signals_generated": quant_signals_generated,
+                "total_closed_trades": total_trades,
+                "winning_trades": len(wins),
+                "losing_trades": len(losses),
+                "win_rate_pct": win_rate_pct,
+                "execution_time_ms": elapsed_ms,
+            },
+            "closed_trades": closed_trades,
+        }
