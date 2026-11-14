@@ -429,19 +429,30 @@ async def serve_dashboard_console() -> HTMLResponse:
 
 
 def _compute_ledger_snapshot() -> dict[str, Any]:
-    """Compute the ₹20,000 capital baseline, active margin, available margin, and live P&L."""
+    """Compute dynamic compounding equity (`Initial Baseline + Realized P&L + Unrealized MTM P&L`), compounded growth %, available margin, and margin utilization."""
     redis_client = _ensure_redis_client()
     portfolio = redis_client.get_portfolio_summary()
     open_positions = [pos.to_dict() for pos in redis_client.list_open_positions()]
 
-    baseline_inr = float(portfolio.get("baseline_capital_inr", 20000.0))
+    baseline_inr = float(portfolio.get("initial_baseline_inr", portfolio.get("baseline_capital_inr", 20000.0)))
     realized_pnl_inr = float(portfolio.get("realized_pnl_inr", 0.0))
-    unrealized_pnl_inr = float(portfolio.get("unrealized_pnl_inr", 0.0))
-    effective_equity_inr = float(
-        portfolio.get("effective_equity_inr", baseline_inr + realized_pnl_inr + unrealized_pnl_inr)
+    unrealized_pnl_inr = float(
+        portfolio.get("unrealized_mtm_pnl_inr", portfolio.get("unrealized_pnl_inr", 0.0))
+    )
+    # Dynamic Compounding Equity: Current Equity = Initial Baseline (₹20,000) + Realized P&L + Unrealized MTM P&L
+    current_equity_inr = round(baseline_inr + realized_pnl_inr + unrealized_pnl_inr, 2)
+    compounded_growth_inr = round(current_equity_inr - baseline_inr, 2)
+    compounded_growth_pct = (
+        round((compounded_growth_inr / baseline_inr) * 100.0, 4)
+        if baseline_inr > 0
+        else 0.0
     )
 
-    # Calculate active margin utilized across open positions (approx. 10% SPAN/exposure margin or risk-based margin capped at equity)
+    # Dynamic 2% Max Allowable Risk anchored to live current_equity_inr
+    max_allowable_risk_pct = 2.0
+    max_allowable_risk_inr = round(current_equity_inr * (max_allowable_risk_pct / 100.0), 2)
+
+    # Calculate active margin utilized across open positions scaled against live current_equity_inr
     active_margin_inr = 0.0
     for pos in open_positions:
         entry = float(pos.get("entry_price", 0.0))
@@ -449,27 +460,36 @@ def _compute_ledger_snapshot() -> dict[str, Any]:
         mult = float(pos.get("point_multiplier", 10.0))
         lots = int(pos.get("lots", 1))
         pos_risk_margin = max(abs(entry - stop) * mult * lots * 2.0, 1500.0 * lots)
-        active_margin_inr += round(min(pos_risk_margin, baseline_inr * 0.45), 2)
+        active_margin_inr += round(min(pos_risk_margin, current_equity_inr * 0.45), 2)
 
     active_margin_inr = round(active_margin_inr, 2)
-    available_margin_inr = round(max(effective_equity_inr - active_margin_inr, 0.0), 2)
+    available_margin_inr = round(max(current_equity_inr - active_margin_inr, 0.0), 2)
     margin_utilization_pct = (
-        round((active_margin_inr / effective_equity_inr) * 100.0, 2)
-        if effective_equity_inr > 0
+        round((active_margin_inr / current_equity_inr) * 100.0, 2)
+        if current_equity_inr > 0
         else 0.0
     )
 
     return {
         "region": GCP_REGION,
         "currency": "INR",
+        "initial_baseline_inr": round(baseline_inr, 2),
         "baseline_capital_inr": round(baseline_inr, 2),
-        "current_equity_inr": round(float(portfolio.get("current_equity_inr", baseline_inr + realized_pnl_inr)), 2),
-        "effective_equity_inr": round(effective_equity_inr, 2),
         "realized_pnl_inr": round(realized_pnl_inr, 2),
         "unrealized_pnl_inr": round(unrealized_pnl_inr, 2),
-        "active_margin_inr": active_margin_inr,
+        "unrealized_mtm_pnl_inr": round(unrealized_pnl_inr, 2),
+        "current_equity": current_equity_inr,
+        "current_equity_inr": current_equity_inr,
+        "effective_equity_inr": current_equity_inr,
+        "compounded_growth_inr": compounded_growth_inr,
+        "compounded_growth_pct": compounded_growth_pct,
+        "available_margin": available_margin_inr,
         "available_margin_inr": available_margin_inr,
+        "active_margin_inr": active_margin_inr,
+        "margin_utilization": margin_utilization_pct,
         "margin_utilization_pct": margin_utilization_pct,
+        "max_allowable_risk_pct": max_allowable_risk_pct,
+        "max_allowable_risk_inr": max_allowable_risk_inr,
         "open_positions_count": len(open_positions),
         "open_positions": open_positions,
         "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -694,13 +714,16 @@ async def council_deliberate_endpoint(
             quant_metrics[override_key] = float(req[override_key])
 
     redis_client = _ensure_redis_client()
-    portfolio = redis_client.get_portfolio_summary()
+    ledger_snapshot = _compute_ledger_snapshot()
     resolved_capital_inr = float(
         req.get(
-            "capital_inr",
-            capital_inr
-            if capital_inr is not None
-            else portfolio.get("current_equity_inr", 20000.0),
+            "current_equity_inr",
+            req.get(
+                "capital_inr",
+                capital_inr
+                if capital_inr is not None
+                else ledger_snapshot.get("current_equity_inr", 20000.0),
+            ),
         )
     )
 
@@ -709,6 +732,7 @@ async def council_deliberate_endpoint(
         orchestrator.audit,
         quant_metrics,
         symbol=base_symbol,
+        current_equity_inr=resolved_capital_inr,
         capital_inr=resolved_capital_inr,
         inventory_event_active=resolved_inventory_event,
         macro_notes=macro_notes,

@@ -190,17 +190,18 @@ class LiveEngineRunner:
         )
         quant_metrics = snapshot.to_dict()
 
-        # 3. Query current ₹20,000 paper ledger equity and run DeterministicAuditCouncilOrchestrator
+        # 3. Query live compounding equity (Initial Baseline + Realized P&L + Unrealized MTM P&L) and run DeterministicAuditCouncilOrchestrator
         portfolio = self.redis_client.get_portfolio_summary()
-        effective_equity = float(
-            portfolio.get("effective_equity_inr", float(INITIAL_PAPER_CAPITAL_INR))
+        current_equity = float(
+            portfolio.get("current_equity_inr", float(INITIAL_PAPER_CAPITAL_INR))
         )
 
         audit_result = await asyncio.to_thread(
             self.council.audit,
             quant_metrics,
             symbol=base_symbol,
-            capital_inr=effective_equity,
+            current_equity_inr=current_equity,
+            capital_inr=current_equity,
         )
 
         approved = bool(audit_result.get("approved", False))

@@ -530,6 +530,14 @@ class MemorystoreRedisClient:
         )
         return updated_positions
 
+    def update_mark_to_market(
+        self,
+        symbol: str,
+        current_price: float | Decimal,
+    ) -> list[PaperPosition]:
+        """Alias for `mark_to_market` used by background monitoring loops."""
+        return self.mark_to_market(symbol, current_price)
+
     def close_paper_position(
         self,
         trade_id: str | PaperPosition,

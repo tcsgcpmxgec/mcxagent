@@ -241,8 +241,81 @@ class QuantAnalystAgent:
         )
 
 
+DEFAULT_MAX_RISK_FRACTION: Final[float] = 0.02
+
+
+def compute_dynamic_position_sizing(
+    *,
+    current_equity_inr: float,
+    risk_points: float,
+    requested_symbol: str = "CRUDEOILM",
+    max_risk_fraction: float = DEFAULT_MAX_RISK_FRACTION,
+) -> dict[str, Any]:
+    """Calculate max allowable risk (2% of live `current_equity`) and dynamic lot sizing."""
+    equity = max(float(current_equity_inr), 0.0)
+    risk_frac = float(max_risk_fraction)
+    max_allowed_risk_inr = round(equity * risk_frac, 2)
+    pts = max(float(risk_points), 0.0)
+
+    req_base = normalize_base_symbol(requested_symbol)
+    req_spec = get_contract_specs(req_base)
+    req_mult = float(req_spec["pnl_multiplier"])
+    req_unit_risk_inr = round(pts * req_mult, 2)
+
+    mini_spec = get_contract_specs("CRUDEOILM")
+    mini_mult = float(mini_spec["pnl_multiplier"])
+    mini_unit_risk_inr = round(pts * mini_mult, 2)
+
+    if pts <= 0.0 or max_allowed_risk_inr <= 0.0:
+        return {
+            "current_equity_inr": round(equity, 2),
+            "max_risk_pct": round(risk_frac * 100.0, 2),
+            "max_allowed_risk_inr": max_allowed_risk_inr,
+            "recommended_symbol": req_base,
+            "point_multiplier_inr": req_mult,
+            "unit_risk_per_lot_inr": req_unit_risk_inr,
+            "dynamic_lots": 0,
+            "total_risk_inr": 0.0,
+            "risk_utilization_pct_of_equity": 0.0,
+            "passes_risk_cap": False,
+        }
+
+    # Use requested contract if >= 1 lot fits inside 2% of current_equity; otherwise downshift to CRUDEOILM (10 BBL)
+    if req_unit_risk_inr <= max_allowed_risk_inr:
+        exec_symbol = req_base
+        exec_mult = req_mult
+        unit_risk_inr = req_unit_risk_inr
+    elif mini_unit_risk_inr <= max_allowed_risk_inr:
+        exec_symbol = "CRUDEOILM"
+        exec_mult = mini_mult
+        unit_risk_inr = mini_unit_risk_inr
+    else:
+        exec_symbol = "CRUDEOILM"
+        exec_mult = mini_mult
+        unit_risk_inr = mini_unit_risk_inr
+
+    dynamic_lots = int(max_allowed_risk_inr // unit_risk_inr) if unit_risk_inr > 0 else 0
+    passes_cap = dynamic_lots >= 1
+    effective_lots = dynamic_lots if passes_cap else 0
+    total_risk_inr = round(unit_risk_inr * effective_lots, 2) if passes_cap else unit_risk_inr
+    risk_pct_of_equity = round((total_risk_inr / equity) * 100.0, 4) if equity > 0 else 0.0
+
+    return {
+        "current_equity_inr": round(equity, 2),
+        "max_risk_pct": round(risk_frac * 100.0, 2),
+        "max_allowed_risk_inr": max_allowed_risk_inr,
+        "recommended_symbol": exec_symbol,
+        "point_multiplier_inr": exec_mult,
+        "unit_risk_per_lot_inr": unit_risk_inr,
+        "dynamic_lots": effective_lots,
+        "total_risk_inr": total_risk_inr,
+        "risk_utilization_pct_of_equity": risk_pct_of_equity,
+        "passes_risk_cap": passes_cap,
+    }
+
+
 class RiskManagerAgent:
-    """Agent 2 — Enforces capital preservation on the ₹20,000 baseline and validates E >= 0.35R."""
+    """Agent 2 — Enforces dynamic 2% risk limit on live `current_equity` and validates E >= 0.35R."""
 
     role: Final[str] = "Risk Manager"
 
@@ -251,11 +324,11 @@ class RiskManagerAgent:
         *,
         capital_baseline_inr: Decimal = INITIAL_PAPER_CAPITAL_INR,
         min_expectancy_r: float = MIN_EXPECTANCY_R,
-        max_capital_risk_fraction: float = 0.20,
+        max_capital_risk_fraction: float = DEFAULT_MAX_RISK_FRACTION,
     ) -> None:
         self.capital_baseline_inr = float(capital_baseline_inr)
         self.min_expectancy_r = min_expectancy_r
-        self.max_capital_risk_fraction = max_capital_risk_fraction
+        self.max_capital_risk_fraction = float(max_capital_risk_fraction)
 
     def evaluate(
         self,
@@ -263,25 +336,36 @@ class RiskManagerAgent:
         *,
         symbol: str,
         current_equity_inr: float | None = None,
-        lots: int = 1,
+        lots: int | None = None,
     ) -> AgentVote:
-        spec = get_contract_specs(symbol)
-        multiplier = float(spec["pnl_multiplier"])
         equity = float(current_equity_inr if current_equity_inr is not None else self.capital_baseline_inr)
+        compounded_growth_pct = (
+            round(((equity - self.capital_baseline_inr) / self.capital_baseline_inr) * 100.0, 4)
+            if self.capital_baseline_inr > 0
+            else 0.0
+        )
 
         entry_price = float(quant_metrics.get("entry_price", quant_metrics.get("latest_close", 0.0)))
         stop_loss = float(quant_metrics.get("stop_loss", 0.0))
-        target_price = float(quant_metrics.get("target_price", 0.0))
         expectancy_r = float(quant_metrics.get("expectancy_r", 0.0))
         rr_ratio = float(quant_metrics.get("reward_to_risk_ratio", 0.0))
         win_prob = float(quant_metrics.get("win_probability", 0.0))
 
         risk_points = abs(entry_price - stop_loss)
-        trade_risk_inr = round(risk_points * multiplier * lots, 2)
-        max_allowed_risk_inr = round(equity * self.max_capital_risk_fraction, 2)
+        sizing = compute_dynamic_position_sizing(
+            current_equity_inr=equity,
+            risk_points=risk_points,
+            requested_symbol=symbol,
+            max_risk_fraction=self.max_capital_risk_fraction,
+        )
+
+        max_allowed_risk_inr = sizing["max_allowed_risk_inr"]
+        dynamic_lots = sizing["dynamic_lots"]
+        trade_risk_inr = sizing["total_risk_inr"]
+        recommended_symbol = sizing["recommended_symbol"]
 
         passes_expectancy = expectancy_r >= (self.min_expectancy_r - 1e-9)
-        passes_capital_cap = 0.0 < trade_risk_inr <= max_allowed_risk_inr
+        passes_capital_cap = bool(sizing["passes_risk_cap"] and 0.0 < trade_risk_inr <= max_allowed_risk_inr)
         approved = bool(passes_expectancy and passes_capital_cap)
         vote: VoteDecision = "APPROVE" if approved else "REJECT"
 
@@ -290,15 +374,16 @@ class RiskManagerAgent:
             reasons.append(f"expectancy {expectancy_r:.3f}R < required {self.min_expectancy_r:.2f}R")
         if not passes_capital_cap:
             reasons.append(
-                f"trade risk ₹{trade_risk_inr:,.2f} exceeds {self.max_capital_risk_fraction:.0%} "
-                f"cap (₹{max_allowed_risk_inr:,.2f}) on ₹{equity:,.2f} equity"
+                f"1-lot stop risk ₹{sizing['unit_risk_per_lot_inr']:,.2f} exceeds dynamic "
+                f"{self.max_capital_risk_fraction:.0%} cap (₹{max_allowed_risk_inr:,.2f}) on live equity ₹{equity:,.2f}"
             )
 
         if approved:
             rationale = (
                 f"Risk Manager APPROVED: E={expectancy_r:.3f}R (>= {self.min_expectancy_r:.2f}R), "
-                f"R:R={rr_ratio:.2f}, trade risk ₹{trade_risk_inr:,.2f} within ₹{max_allowed_risk_inr:,.2f} limit "
-                f"on ₹{equity:,.2f} baseline."
+                f"R:R={rr_ratio:.2f}, dynamic sizing={dynamic_lots} lot(s) {recommended_symbol} "
+                f"(risk ₹{trade_risk_inr:,.2f} <= {self.max_capital_risk_fraction:.0%} cap ₹{max_allowed_risk_inr:,.2f} "
+                f"on live current_equity ₹{equity:,.2f} [{compounded_growth_pct:+.2f}%])."
             )
         else:
             rationale = f"Risk Manager VETO: {'; '.join(reasons)}."
@@ -313,9 +398,15 @@ class RiskManagerAgent:
                 "min_required_r": self.min_expectancy_r,
                 "reward_to_risk_ratio": rr_ratio,
                 "win_probability": win_prob,
-                "trade_risk_inr": trade_risk_inr,
+                "current_equity_inr": round(equity, 2),
+                "equity_baseline_inr": self.capital_baseline_inr,
+                "compounded_growth_pct": compounded_growth_pct,
+                "max_risk_pct": round(self.max_capital_risk_fraction * 100.0, 2),
                 "max_allowed_risk_inr": max_allowed_risk_inr,
-                "equity_baseline_inr": equity,
+                "recommended_symbol": recommended_symbol,
+                "dynamic_lots": dynamic_lots,
+                "trade_risk_inr": trade_risk_inr,
+                "risk_utilization_pct_of_equity": sizing["risk_utilization_pct_of_equity"],
             },
             rationale=rationale,
         )
@@ -390,7 +481,7 @@ class MacroRAGStrategistAgent:
 
 
 class ExecutionSpecialistAgent:
-    """Agent 4 — Computes precise entry, stop-loss, and multi-stage take-profit levels."""
+    """Agent 4 — Computes precise entry, stop-loss, multi-stage take-profit levels, and dynamic lot size."""
 
     role: Final[str] = "Execution Specialist"
 
@@ -400,9 +491,9 @@ class ExecutionSpecialistAgent:
         *,
         symbol: str,
         lots: int = 1,
+        current_equity_inr: float | None = None,
+        max_risk_fraction: float = DEFAULT_MAX_RISK_FRACTION,
     ) -> tuple[AgentVote, ExecutionPlan]:
-        spec = get_contract_specs(symbol)
-        multiplier = float(spec["pnl_multiplier"])
         signal = str(quant_metrics.get("signal", "NO_TRADE")).upper()
         entry_price = float(quant_metrics.get("entry_price", quant_metrics.get("latest_close", 0.0)))
         stop_loss = float(quant_metrics.get("stop_loss", 0.0))
@@ -410,6 +501,22 @@ class ExecutionSpecialistAgent:
 
         risk_points = round(abs(entry_price - stop_loss), 4)
         reward_points_t2 = round(abs(target_price - entry_price), 4)
+
+        if current_equity_inr is not None:
+            sizing = compute_dynamic_position_sizing(
+                current_equity_inr=current_equity_inr,
+                risk_points=risk_points,
+                requested_symbol=symbol,
+                max_risk_fraction=max_risk_fraction,
+            )
+            exec_symbol = sizing["recommended_symbol"]
+            resolved_lots = max(sizing["dynamic_lots"], 1) if sizing["passes_risk_cap"] else 1
+        else:
+            exec_symbol = normalize_base_symbol(symbol)
+            resolved_lots = max(int(lots), 1)
+
+        spec = get_contract_specs(exec_symbol)
+        multiplier = float(spec["pnl_multiplier"])
         band_half = max(round(risk_points * 0.10, 2), 1.0)
         entry_low = round(entry_price - band_half, 2)
         entry_high = round(entry_price + band_half, 2)
@@ -435,13 +542,13 @@ class ExecutionSpecialistAgent:
         approved = bool(valid_geometry and direction in ("LONG", "SHORT") and risk_points > 0)
         vote: VoteDecision = "APPROVE" if approved else "REJECT"
 
-        total_risk_inr = round(risk_points * multiplier * lots, 2)
-        projected_reward_inr_t2 = round(t2_pts * multiplier * lots, 2)
+        total_risk_inr = round(risk_points * multiplier * resolved_lots, 2)
+        projected_reward_inr_t2 = round(t2_pts * multiplier * resolved_lots, 2)
 
         plan = ExecutionPlan(
             symbol=spec.symbol,
             direction=direction,
-            lots=lots if approved else 0,
+            lots=resolved_lots if approved else 0,
             lot_size=spec.lot_size,
             point_multiplier_inr=multiplier,
             entry_price=round(entry_price, 2),
@@ -459,7 +566,7 @@ class ExecutionSpecialistAgent:
 
         if approved:
             rationale = (
-                f"Execution Plan READY ({direction} {lots} lot {spec.symbol}): "
+                f"Execution Plan READY ({direction} {resolved_lots} lot(s) {spec.symbol}): "
                 f"Entry ₹{plan.entry_price:.2f} (band ₹{entry_low:.2f}–₹{entry_high:.2f}), "
                 f"SL ₹{plan.stop_loss:.2f} (-₹{total_risk_inr:,.0f}), "
                 f"T1 ₹{tp_t1:.2f} / T2 ₹{tp_t2:.2f} (+₹{projected_reward_inr_t2:,.0f}) / T3 ₹{tp_t3:.2f}."
@@ -481,8 +588,8 @@ class ExecutionSpecialistAgent:
 class MultiAgentCouncilOrchestrator:
     """Coordinates Quant Analyst, Risk Manager, Macro & RAG Strategist, and Execution Specialist.
 
-    Enforces programmatic pre-checks (E >= 0.35R) and a strict 100% unanimous consensus
-    requirement (4/4 agents voting "APPROVE") before issuing an "APPROVE" trade signal.
+    Enforces programmatic pre-checks (E >= 0.35R and 2% dynamic risk cap on live `current_equity`)
+    and a strict 100% unanimous consensus requirement (4/4 agents voting "APPROVE").
     """
 
     def __init__(
@@ -494,7 +601,7 @@ class MultiAgentCouncilOrchestrator:
         location: str = "asia-south1",
         capital_baseline_inr: Decimal = INITIAL_PAPER_CAPITAL_INR,
         min_expectancy_r: float = MIN_EXPECTANCY_R,
-        max_capital_risk_fraction: float = 0.20,
+        max_capital_risk_fraction: float = DEFAULT_MAX_RISK_FRACTION,
         model_name: str = GEMINI_AUDIT_MODEL_NAME,
         temperature: float = AUDIT_TEMPERATURE,
         system_instruction: str = ZERO_HALLUCINATION_AUDIT_SYSTEM_INSTRUCTION,
@@ -534,11 +641,9 @@ class MultiAgentCouncilOrchestrator:
         current_equity_inr: float | None = None,
         lots: int = 1,
     ) -> dict[str, Any]:
-        """Enforce programmatic pre-checks ensuring pre-calculated metrics meet E >= 0.35R before LLM audit."""
+        """Enforce programmatic pre-checks ensuring E >= 0.35R and 2% dynamic risk cap on live `current_equity`."""
         q_dict = _normalize_quant_dict(quant_metrics)
         resolved_symbol = normalize_base_symbol(symbol or str(q_dict.get("symbol", "CRUDEOIL")))
-        spec = get_contract_specs(resolved_symbol)
-        multiplier = float(spec["pnl_multiplier"])
         equity = float(current_equity_inr if current_equity_inr is not None else self.capital_baseline_inr)
 
         expectancy_r = float(q_dict.get("expectancy_r", 0.0))
@@ -546,12 +651,21 @@ class MultiAgentCouncilOrchestrator:
         signal = str(q_dict.get("signal", "NO_TRADE")).upper()
         entry_price = float(q_dict.get("entry_price", q_dict.get("latest_close", 0.0)))
         stop_loss = float(q_dict.get("stop_loss", 0.0))
-        risk_inr = round(abs(entry_price - stop_loss) * multiplier * lots, 2)
-        max_risk_inr = round(equity * self.max_capital_risk_fraction, 2)
+        risk_points = abs(entry_price - stop_loss)
+
+        sizing = compute_dynamic_position_sizing(
+            current_equity_inr=equity,
+            risk_points=risk_points,
+            requested_symbol=resolved_symbol,
+            max_risk_fraction=self.max_capital_risk_fraction,
+        )
+
+        risk_inr = sizing["total_risk_inr"]
+        max_risk_inr = sizing["max_allowed_risk_inr"]
 
         passes_expectancy_gate = expectancy_r >= (self.min_expectancy_r - 1e-9)
         passes_structure_gate = signal in ("LONG", "SHORT") and atr_14 > 0.0
-        passes_capital_gate = 0.0 < risk_inr <= max_risk_inr
+        passes_capital_gate = bool(sizing["passes_risk_cap"] and 0.0 < risk_inr <= max_risk_inr)
 
         veto_reasons: list[str] = []
         if not passes_expectancy_gate:
@@ -564,18 +678,23 @@ class MultiAgentCouncilOrchestrator:
             )
         if not passes_capital_gate:
             veto_reasons.append(
-                f"Programmatic pre-check failed: risk ₹{risk_inr:,.2f} exceeds ₹{max_risk_inr:,.2f} cap on ₹{equity:,.2f} baseline"
+                f"Programmatic pre-check failed: 1-lot risk ₹{sizing['unit_risk_per_lot_inr']:,.2f} exceeds "
+                f"{self.max_capital_risk_fraction:.0%} dynamic cap (₹{max_risk_inr:,.2f}) on live equity ₹{equity:,.2f}"
             )
 
         passed = bool(passes_expectancy_gate and passes_structure_gate and passes_capital_gate)
         return {
             "passed": passed,
             "symbol": resolved_symbol,
+            "recommended_symbol": sizing["recommended_symbol"],
+            "dynamic_lots": sizing["dynamic_lots"],
+            "current_equity_inr": round(equity, 2),
             "expectancy_r": expectancy_r,
             "min_required_expectancy_r": self.min_expectancy_r,
             "passes_expectancy_gate": passes_expectancy_gate,
             "passes_structure_gate": passes_structure_gate,
             "passes_capital_gate": passes_capital_gate,
+            "max_risk_pct": sizing["max_risk_pct"],
             "trade_risk_inr": risk_inr,
             "max_allowed_risk_inr": max_risk_inr,
             "veto_reasons": veto_reasons,
@@ -603,7 +722,7 @@ class MultiAgentCouncilOrchestrator:
             else (capital_inr if capital_inr is not None else self.capital_baseline_inr)
         )
 
-        # 0. Programmatic Pre-Check (strict E >= 0.35R & ₹20,000 capital preservation gate)
+        # 0. Programmatic Pre-Check (strict E >= 0.35R & 2% dynamic risk cap on live current_equity)
         precheck = self.run_programmatic_precheck(
             q_dict,
             symbol=resolved_symbol,
@@ -617,7 +736,7 @@ class MultiAgentCouncilOrchestrator:
             macro_context=effective_macro,
         )
 
-        # 2. Run the 4 specialized council agents
+        # 2. Run the 4 specialized council agents using live current_equity
         quant_vote = self.quant_analyst.evaluate(q_dict)
         risk_vote = self.risk_manager.evaluate(
             q_dict,
@@ -634,6 +753,8 @@ class MultiAgentCouncilOrchestrator:
             q_dict,
             symbol=resolved_symbol,
             lots=lots,
+            current_equity_inr=effective_equity,
+            max_risk_fraction=self.max_capital_risk_fraction,
         )
 
         votes = [quant_vote, risk_vote, macro_vote, exec_vote]
@@ -744,7 +865,7 @@ class DeterministicAuditCouncilOrchestrator(MultiAgentCouncilOrchestrator):
         system_instruction: str = ZERO_HALLUCINATION_AUDIT_SYSTEM_INSTRUCTION,
         capital_baseline_inr: Decimal = INITIAL_PAPER_CAPITAL_INR,
         min_expectancy_r: float = MIN_EXPECTANCY_R,
-        max_capital_risk_fraction: float = 0.20,
+        max_capital_risk_fraction: float = DEFAULT_MAX_RISK_FRACTION,
         use_live_llm: bool | None = None,
     ) -> None:
         super().__init__(
