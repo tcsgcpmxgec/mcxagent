@@ -27,6 +27,7 @@ import uuid
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
 
+from broker_executor import BrokerExecutionRecord, BrokerExecutor, get_broker_executor
 from core.config import get_config
 from core.contracts import CRUDEOIL, CRUDEOILM, get_contract_specs, normalize_base_symbol
 from services.redis_client import KEY_PREFIX, MemorystoreRedisClient, PaperPosition
@@ -209,6 +210,8 @@ class TelegramControlService:
         chat_id: str | None = None,
         webhook_secret: str | None = None,
         redis_client: MemorystoreRedisClient | None = None,
+        broker_executor: BrokerExecutor | None = None,
+        telemetry_logger: Any | None = None,
         http_sender: Any | None = None,
     ) -> None:
         resolved_token, resolved_chat = _resolve_telegram_credentials(bot_token, chat_id)
@@ -220,14 +223,25 @@ class TelegramControlService:
             else os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
         )
         self.redis_client = redis_client
+        self.broker_executor = broker_executor
+        self.telemetry_logger = telemetry_logger
         self._http_sender = http_sender
         self._local_alerts: dict[str, str] = {}
+        self._audit_trail: list[dict[str, Any]] = []
 
     def _ensure_redis(self) -> MemorystoreRedisClient:
         if self.redis_client is None:
             self.redis_client = MemorystoreRedisClient()
             self.redis_client.initialize_paper_ledger(force_reset=False)
         return self.redis_client
+
+    def _ensure_broker_executor(self) -> BrokerExecutor:
+        redis_client = self._ensure_redis()
+        if self.broker_executor is None:
+            self.broker_executor = get_broker_executor(redis_client=redis_client)
+        elif self.broker_executor.redis_client is None:
+            self.broker_executor.redis_client = redis_client
+        return self.broker_executor
 
     def save_staged_alert(self, alert: StagedCouncilAlert) -> None:
         serialized = json.dumps(alert.to_dict(), separators=(",", ":"))
@@ -441,6 +455,7 @@ class TelegramControlService:
         message = callback_query.get("message") or {}
         chat_id = str(message.get("chat", {}).get("id", self.chat_id))
         message_id = message.get("message_id")
+        operator_user = (callback_query.get("from") or {}).get("username") or "telegram_operator"
 
         # Validate chat_id authorization if TELEGRAM_CHAT_ID is explicitly configured
         _, configured_chat_id = _resolve_telegram_credentials(self.bot_token, self.chat_id)
@@ -456,6 +471,18 @@ class TelegramControlService:
         action_raw, signal_id = data.split(":", 1)
         action = action_raw.strip().lower()
         staged = self.get_staged_alert(signal_id)
+
+        # Allow direct inline payload fallback if `trade_payload` was passed in callback_query
+        inline_payload = callback_query.get("trade_payload")
+        if staged is None and isinstance(inline_payload, dict):
+            staged = StagedCouncilAlert.from_dict(
+                {
+                    "signal_id": signal_id,
+                    **inline_payload,
+                }
+            )
+            self.save_staged_alert(staged)
+
         if staged is None:
             if callback_id:
                 await asyncio.to_thread(
@@ -478,28 +505,64 @@ class TelegramControlService:
                 "executed_order_id": staged.executed_order_id,
             }
 
+        executor = self._ensure_broker_executor()
+
         if action in ("execute_broker", "approve_1lot", "execute"):
-            redis_client = self._ensure_redis()
             exec_side: Literal["LONG", "SHORT"] = "SHORT" if staged.direction == "SHORT" else "LONG"
-            position: PaperPosition = redis_client.open_paper_position(
-                symbol=staged.symbol,
-                side=exec_side,
-                entry_price=staged.entry_price,
-                stop_loss=staged.stop_loss,
-                target_price=staged.target_t2,
-                lots=staged.lots,
-                expectancy_r=staged.expectancy_r,
-                strategy_tag="telegram_execute_via_broker",
+            trade_payload = {
+                "signal_id": staged.signal_id,
+                "symbol": staged.symbol,
+                "direction": exec_side,
+                "lots": staged.lots,
+                "entry_price": staged.entry_price,
+                "stop_loss": staged.stop_loss,
+                "target_price": staged.target_t2,
+                "expectancy_r": staged.expectancy_r,
+                "order_type": str(callback_query.get("order_type", "MARKET")),
+            }
+
+            execution_record: BrokerExecutionRecord = await asyncio.to_thread(
+                executor.execute_order,
+                trade_payload,
             )
 
             updated_alert = StagedCouncilAlert(
                 **{
                     **staged.to_dict(),
                     "status": "EXECUTED",
-                    "executed_order_id": position.trade_id,
+                    "executed_order_id": execution_record.order_id,
                 }
             )
             self.save_staged_alert(updated_alert)
+
+            audit_entry = executor.record_audit_event(
+                {
+                    "event_type": "TELEGRAM_CALLBACK_EXECUTED",
+                    "action": EXECUTE_BROKER_BUTTON_TEXT,
+                    "signal_id": signal_id,
+                    "order_id": execution_record.order_id,
+                    "position_id": execution_record.position_id,
+                    "symbol": execution_record.symbol,
+                    "direction": execution_record.direction,
+                    "lots": execution_record.lots,
+                    "quantity_bbl": execution_record.quantity_bbl,
+                    "requested_entry_price": execution_record.requested_entry_price,
+                    "average_fill_price": execution_record.average_fill_price,
+                    "slippage_pts": execution_record.slippage_pts,
+                    "slippage_inr": execution_record.slippage_inr,
+                    "operator": operator_user,
+                }
+            )
+            self._audit_trail.append(audit_entry)
+
+            if self.telemetry_logger is not None and hasattr(self.telemetry_logger, "log_audit_trail"):
+                try:
+                    await self.telemetry_logger.log_audit_trail(
+                        risk_verification=audit_entry,
+                        council_reports={"broker_execution": execution_record.to_dict()},
+                    )
+                except Exception as exc:
+                    logger.debug("Telemetry audit trail log skipped: %s", exc)
 
             if callback_id:
                 await asyncio.to_thread(
@@ -507,7 +570,10 @@ class TelegramControlService:
                     "answerCallbackQuery",
                     {
                         "callback_query_id": callback_id,
-                        "text": f"✅ Executed via Broker: {staged.direction} {staged.lots} lot {staged.symbol} ({position.trade_id})",
+                        "text": (
+                            f"✅ Order {execution_record.order_id} Filled @ ₹{execution_record.average_fill_price:.2f} "
+                            f"({execution_record.trading_mode})"
+                        ),
                     },
                 )
             if chat_id and message_id is not None:
@@ -517,15 +583,49 @@ class TelegramControlService:
                     {"chat_id": chat_id, "message_id": message_id, "reply_markup": {"inline_keyboard": []}},
                 )
 
+            # Send confirmation message back to Telegram with Order ID, live fill price, slippage, and updated equity
+            _, resolved_chat = _resolve_telegram_credentials(self.bot_token, chat_id or self.chat_id)
+            confirmation_markdown = (
+                f"✅ *BROKER ORDER EXECUTED ({execution_record.trading_mode} MODE)*\n"
+                f"• *Order ID:* `{execution_record.order_id}`\n"
+                f"• *Position ID:* `{execution_record.position_id}`\n"
+                f"• *Signal ID:* `{signal_id}`\n"
+                f"• *Contract:* `{execution_record.symbol}` ({execution_record.direction} `{execution_record.lots}` lot(s) / `{execution_record.quantity_bbl} BBL`)\n"
+                f"• *Live Fill Price:* `₹{execution_record.average_fill_price:.2f}` (Req: `₹{execution_record.requested_entry_price:.2f}`)\n"
+                f"• *Slippage:* `{execution_record.slippage_pts:+.2f} pts` (`₹{execution_record.slippage_inr:+.2f}`)\n"
+                f"• *Stop Loss / Target:* `₹{execution_record.stop_loss:.2f}` / `₹{execution_record.target_price:.2f}`\n"
+                f"• *Compounded Equity:* `₹{execution_record.ledger_snapshot.get('current_equity_inr', 20000.0):,.2f}` "
+                f"(`{execution_record.ledger_snapshot.get('compounded_growth_pct', 0.0):+.2f}%`)"
+            )
+            confirmation_response = await asyncio.to_thread(
+                self._call_telegram_api,
+                "sendMessage",
+                {
+                    "chat_id": resolved_chat,
+                    "text": confirmation_markdown,
+                    "parse_mode": "Markdown",
+                },
+            )
+
             return {
                 "status": "EXECUTED_VIA_BROKER",
                 "action": EXECUTE_BROKER_BUTTON_TEXT,
+                "trading_mode": execution_record.trading_mode,
                 "signal_id": signal_id,
-                "symbol": staged.symbol,
-                "direction": exec_side,
-                "lots": staged.lots,
-                "order_id": position.trade_id,
-                "position": position.to_dict(),
+                "symbol": execution_record.symbol,
+                "direction": execution_record.direction,
+                "lots": execution_record.lots,
+                "quantity_bbl": execution_record.quantity_bbl,
+                "order_id": execution_record.order_id,
+                "position_id": execution_record.position_id,
+                "requested_entry_price": execution_record.requested_entry_price,
+                "average_fill_price": execution_record.average_fill_price,
+                "slippage_pts": execution_record.slippage_pts,
+                "slippage_inr": execution_record.slippage_inr,
+                "executed_at": execution_record.executed_at,
+                "execution": execution_record.to_dict(),
+                "confirmation_message": confirmation_markdown,
+                "telegram_confirmation_response": confirmation_response,
             }
 
         if action in ("dismiss", "reject", "cancel"):
@@ -537,13 +637,38 @@ class TelegramControlService:
             )
             self.save_staged_alert(updated_alert)
 
+            dismiss_audit = executor.record_audit_event(
+                {
+                    "event_type": "TELEGRAM_CALLBACK_DISMISSED",
+                    "action": DISMISS_BUTTON_TEXT,
+                    "signal_id": signal_id,
+                    "symbol": staged.symbol,
+                    "direction": staged.direction,
+                    "lots": staged.lots,
+                    "entry_price": staged.entry_price,
+                    "expectancy_r": staged.expectancy_r,
+                    "operator": operator_user,
+                    "rationale": f"Operator {operator_user} dismissed trade signal {signal_id} via Telegram inline button.",
+                }
+            )
+            self._audit_trail.append(dismiss_audit)
+
+            if self.telemetry_logger is not None and hasattr(self.telemetry_logger, "log_audit_trail"):
+                try:
+                    await self.telemetry_logger.log_audit_trail(
+                        risk_verification=dismiss_audit,
+                        council_reports={"dismissed_signal": updated_alert.to_dict()},
+                    )
+                except Exception as exc:
+                    logger.debug("Telemetry dismissal audit log skipped: %s", exc)
+
             if callback_id:
                 await asyncio.to_thread(
                     self._call_telegram_api,
                     "answerCallbackQuery",
                     {
                         "callback_query_id": callback_id,
-                        "text": f"❌ Signal {signal_id} dismissed.",
+                        "text": f"❌ Signal {signal_id} dismissed and logged to audit trail.",
                     },
                 )
             if chat_id and message_id is not None:
@@ -553,11 +678,29 @@ class TelegramControlService:
                     {"chat_id": chat_id, "message_id": message_id, "reply_markup": {"inline_keyboard": []}},
                 )
 
+            _, resolved_chat = _resolve_telegram_credentials(self.bot_token, chat_id or self.chat_id)
+            dismiss_markdown = (
+                f"❌ *TRADE SIGNAL DISMISSED*\n"
+                f"• *Signal ID:* `{signal_id}`\n"
+                f"• *Contract:* `{staged.symbol}` ({staged.direction} `{staged.lots}` lot(s))\n"
+                f"• *Audit Status:* Logged rejection by `{operator_user}` at `{dismiss_audit['timestamp']}`"
+            )
+            await asyncio.to_thread(
+                self._call_telegram_api,
+                "sendMessage",
+                {
+                    "chat_id": resolved_chat,
+                    "text": dismiss_markdown,
+                    "parse_mode": "Markdown",
+                },
+            )
+
             return {
                 "status": "SIGNAL_DISMISSED",
                 "action": DISMISS_BUTTON_TEXT,
                 "signal_id": signal_id,
                 "symbol": staged.symbol,
+                "audit_trail_entry": dismiss_audit,
             }
 
         return {"status": "UNKNOWN_ACTION", "action": action_raw, "signal_id": signal_id}
@@ -569,13 +712,24 @@ _DEFAULT_TELEGRAM_CONTROLLER: TelegramControlService | None = None
 def get_telegram_controller(
     *,
     redis_client: MemorystoreRedisClient | None = None,
+    broker_executor: BrokerExecutor | None = None,
+    telemetry_logger: Any | None = None,
 ) -> TelegramControlService:
     """Return the singleton `TelegramControlService` instance."""
     global _DEFAULT_TELEGRAM_CONTROLLER
     if _DEFAULT_TELEGRAM_CONTROLLER is None:
-        _DEFAULT_TELEGRAM_CONTROLLER = TelegramControlService(redis_client=redis_client)
-    elif redis_client is not None and _DEFAULT_TELEGRAM_CONTROLLER.redis_client is None:
-        _DEFAULT_TELEGRAM_CONTROLLER.redis_client = redis_client
+        _DEFAULT_TELEGRAM_CONTROLLER = TelegramControlService(
+            redis_client=redis_client,
+            broker_executor=broker_executor,
+            telemetry_logger=telemetry_logger,
+        )
+    else:
+        if redis_client is not None and _DEFAULT_TELEGRAM_CONTROLLER.redis_client is None:
+            _DEFAULT_TELEGRAM_CONTROLLER.redis_client = redis_client
+        if broker_executor is not None and _DEFAULT_TELEGRAM_CONTROLLER.broker_executor is None:
+            _DEFAULT_TELEGRAM_CONTROLLER.broker_executor = broker_executor
+        if telemetry_logger is not None and _DEFAULT_TELEGRAM_CONTROLLER.telemetry_logger is None:
+            _DEFAULT_TELEGRAM_CONTROLLER.telemetry_logger = telemetry_logger
     return _DEFAULT_TELEGRAM_CONTROLLER
 
 

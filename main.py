@@ -31,6 +31,7 @@ from agents.council_orchestrator import (
     DeterministicAuditCouncilOrchestrator,
     MultiAgentCouncilOrchestrator,
 )
+from broker_executor import BrokerExecutor, get_broker_executor
 from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
 from data_feed import CandleFrame, KiteDataFeed
@@ -93,6 +94,7 @@ class RuntimeServices:
         self.telemetry_logger: FirestoreBigQueryLogger | None = None
         self.ai_council: InstitutionalAICouncil | None = None
         self.council_orchestrator: DeterministicAuditCouncilOrchestrator | None = None
+        self.broker_executor: BrokerExecutor | None = None
         self.telegram_bot: TelegramSignalBot | None = None
         self.market_routines: MarketLifecycleRoutineService | None = None
         self.engine_runner: LiveEngineRunner | None = None
@@ -114,7 +116,7 @@ runtime = RuntimeServices()
 
 
 def _initialize_cold_start_services() -> None:
-    """Initialize Secret Manager config, Memorystore client, AI Council, Telegram bot, and routines."""
+    """Initialize Secret Manager config, Memorystore client, AI Council, BrokerExecutor, Telegram bot, and routines."""
     project_id = (
         os.getenv("GCP_PROJECT_ID")
         or os.getenv("GOOGLE_CLOUD_PROJECT")
@@ -137,6 +139,7 @@ def _initialize_cold_start_services() -> None:
     runtime.redis_client = MemorystoreRedisClient()
     runtime.redis_client.initialize_paper_ledger(force_reset=False)
     runtime.telemetry_logger = FirestoreBigQueryLogger(project_id=project_id)
+    runtime.broker_executor = get_broker_executor(redis_client=runtime.redis_client)
     runtime.ai_council = InstitutionalAICouncil(api_key=gemini_key)
     rag_kb = MCXRAGKnowledgeBase(project_id=project_id, location=GCP_REGION)
     runtime.council_orchestrator = DeterministicAuditCouncilOrchestrator(
@@ -149,6 +152,11 @@ def _initialize_cold_start_services() -> None:
         bot_token=tg_token,
         default_chat_id=tg_chat_id,
         redis_client=runtime.redis_client,
+    )
+    get_telegram_controller(
+        redis_client=runtime.redis_client,
+        broker_executor=runtime.broker_executor,
+        telemetry_logger=runtime.telemetry_logger,
     )
     runtime.market_routines = MarketLifecycleRoutineService(
         redis_client=runtime.redis_client,
@@ -167,7 +175,13 @@ def _ensure_redis_client() -> MemorystoreRedisClient:
     if runtime.redis_client is None:
         runtime.redis_client = MemorystoreRedisClient()
         runtime.redis_client.initialize_paper_ledger(force_reset=False)
-    get_telegram_controller(redis_client=runtime.redis_client)
+    if runtime.broker_executor is None:
+        runtime.broker_executor = get_broker_executor(redis_client=runtime.redis_client)
+    get_telegram_controller(
+        redis_client=runtime.redis_client,
+        broker_executor=runtime.broker_executor,
+        telemetry_logger=runtime.telemetry_logger,
+    )
     return runtime.redis_client
 
 
@@ -794,11 +808,28 @@ async def post_market_routine_endpoint(
     return report.to_dict()
 
 
+@app.post("/api/broker/execute", status_code=status.HTTP_200_OK)
+async def execute_broker_order_endpoint(payload: dict[str, Any]) -> dict[str, Any]:
+    """Direct broker execution endpoint supporting CRUDEOIL (100 bbl) and CRUDEOILM (10 bbl) in PAPER or LIVE mode."""
+    redis_client = _ensure_redis_client()
+    executor = runtime.broker_executor or get_broker_executor(redis_client=redis_client)
+    record = await asyncio.to_thread(executor.execute_order, payload)
+    return record.to_dict()
+
+
 @app.post("/telegram/webhook", status_code=status.HTTP_200_OK)
 @app.post("/api/v1/telegram/webhook", status_code=status.HTTP_200_OK)
 async def telegram_webhook_handler(update: dict[str, Any]) -> dict[str, Any]:
-    """Telegram webhook endpoint handling manual operator approval ([ ✅ APPROVE 1 LOT ] / [ ❌ DISMISS ])."""
+    """Telegram webhook endpoint handling manual operator approval ([ ✅ Execute via Broker ] / [ ❌ Dismiss ])."""
     redis_client = _ensure_redis_client()
+    cb_data = str((update.get("callback_query") or {}).get("data", ""))
+    if cb_data.startswith("execute_broker:") or cb_data.startswith("dismiss:"):
+        controller = get_telegram_controller(
+            redis_client=redis_client,
+            broker_executor=runtime.broker_executor,
+            telemetry_logger=runtime.telemetry_logger,
+        )
+        return await controller.process_webhook_update(update)
     if runtime.telegram_bot is None:
         runtime.telegram_bot = TelegramSignalBot(redis_client=redis_client)
     return await runtime.telegram_bot.handle_webhook_update(update)

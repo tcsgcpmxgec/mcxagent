@@ -62,6 +62,7 @@ COPY --chown=appuser:appgroup services/ ./services/
 COPY --chown=appuser:appgroup scripts/ ./scripts/
 COPY --chown=appuser:appgroup templates/ ./templates/
 COPY --chown=appuser:appgroup data/ ./data/
+COPY --chown=appuser:appgroup broker_executor.py ./broker_executor.py
 COPY --chown=appuser:appgroup data_feed.py ./data_feed.py
 COPY --chown=appuser:appgroup engine_runner.py ./engine_runner.py
 COPY --chown=appuser:appgroup quant_engine.py ./quant_engine.py
