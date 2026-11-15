@@ -82,8 +82,10 @@ def decide(
             SCALP_BREAKEVEN_AT_R, SCALP_TRAIL_START_R, SCALP_TRAIL_ATR_MULT, SCALP_STALE_AFTER_MIN,
         )
 
-    # 2. Fresh high-impact news that was not present at entry.
-    if news_veto_reason and news_veto_reason != opened_news_reason:
+    # 2. High-impact news that was NOT active at entry. A story that was already flagged when the trade
+    #    opened is not "new" just because another outlet's headline became the top one (the reason text
+    #    embeds the headline, so comparing text would exit on every re-ordering of the same story).
+    if news_veto_reason and not opened_news_reason:
         if r_now > 0:
             lock = entry + sign * BREAKEVEN_LOCK_POINTS
             if _tighter(side, lock, stop):
@@ -103,7 +105,7 @@ def decide(
     if r_peak >= trail_start and atr > 0:
         trail = peak - sign * trail_mult * atr
         if _tighter(side, trail, best_stop):
-            best_stop, why = trail, f"trailing {TRAIL_ATR_MULT:g} ATR behind best price {peak:.2f}"
+            best_stop, why = trail, f"trailing {trail_mult:g} ATR behind best price {peak:.2f}"
     if best_stop != stop:
         return ManagerAction("MOVE_STOP", why, round(best_stop, 2))
 

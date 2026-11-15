@@ -71,6 +71,13 @@ class DecideTests(unittest.TestCase):
         a = decide(P(), ltp=5995.0, now=ist(10, 5), news_veto_reason="OPEC cut", opened_news_reason="OPEC cut")
         self.assertEqual(a.action, "HOLD")
 
+    def test_story_flagged_at_entry_is_not_new_when_top_headline_changes(self):
+        # The reason text embeds the top headline; a different outlet leading the same story must not exit.
+        a = decide(P(), ltp=5995.0, now=ist(10, 5),
+                   news_veto_reason='headline: "Supertanker sinks" (Times of India)',
+                   opened_news_reason='headline: "Tanker hits mine | Reuters" (Reuters)')
+        self.assertEqual(a.action, "HOLD")
+
 
 class ManageOpenTests(unittest.TestCase):
     def setUp(self):
