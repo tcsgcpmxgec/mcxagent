@@ -497,14 +497,15 @@ class MacroRAGStrategistAgent:
         cpr_study = rag_grounding.get("cpr_compression_study") or {}
         opec_pattern = rag_grounding.get("opec_inventory_pattern") or {}
         actionable = str(quant_metrics.get("signal", "NO_TRADE")) in ("LONG", "SHORT")
-        blocked = bool(inventory_event_active or event_reason)
+        news_reason = quant_metrics.get("news_veto_reason")
+        blocked = bool(inventory_event_active or event_reason or news_reason)
         approved = bool(actionable and not blocked)
         vote: VoteDecision = "APPROVE" if approved else "REJECT"
 
         if blocked:
             rationale = (
                 "Macro & RAG Strategist VETO: scheduled-event blackout "
-                f"({event_reason or 'inventory event flagged manually'}); no new entries into the whipsaw."
+                f"({event_reason or news_reason or 'inventory event flagged manually'}); no new entries into the whipsaw."
             )
         elif not actionable:
             rationale = "Macro & RAG Strategist VETO: no actionable signal to assess."
@@ -522,6 +523,8 @@ class MacroRAGStrategistAgent:
             metrics_evaluated={
                 "event_blackout": event_reason or ("manual" if inventory_event_active else None),
                 "statistics_used": False,
+                "news_status": quant_metrics.get("news_status"),
+                "news_veto_reason": news_reason,
                 "context_doc_ids": [
                     regime_match.get("doc_id"),
                     cpr_study.get("doc_id"),

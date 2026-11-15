@@ -99,6 +99,8 @@ def try_open(
         "lots": pos.lots, "slippage_points": PAPER_SLIPPAGE_POINTS,
         "features": {k: quant.get(k) for k in FEATURE_KEYS},
         "baseline_plan": {k: quant.get(k) for k in ("baseline_stop_loss", "baseline_target_price", "baseline_reward_risk")},
+        "news_flag": quant.get("news_veto_reason"),
+        "news_status": quant.get("news_status"),
         "council_approved": bool((council or {}).get("approved")) if council is not None else None,
     })
     return PaperDecision(True, "opened", pos.trade_id)
