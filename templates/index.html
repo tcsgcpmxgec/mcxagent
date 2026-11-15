@@ -68,6 +68,7 @@
       <span id="status-dot" class="inline-block h-2.5 w-2.5 rounded-full bg-slate-500"></span>
       <span id="status-text">Loading status...</span>
       <span id="status-asof" class="text-[11px] text-slate-500"></span>
+      <span id="status-notice" class="text-[11px] text-slate-400"></span>
     </div>
   </div>
 
@@ -135,7 +136,7 @@
         </div>
 
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400">Active / Available Margin</div>
+          <div class="text-xs text-slate-400">Est. Margin Used / Free <span class="text-slate-500">(12% of value, set MARGIN_FRACTION)</span></div>
           <div class="flex items-baseline gap-2 mt-1">
             <span id="kpi-active-margin" class="text-lg font-bold font-mono text-amber-300">₹0.00</span>
             <span class="text-xs text-slate-500">/</span>
@@ -163,15 +164,16 @@
       <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
         <div>
           <div class="text-[11px] text-slate-400 uppercase">Memorystore Redis</div>
-          <div id="health-redis" class="text-xs font-mono font-semibold text-emerald-400 mt-0.5">CONNECTED</div>
+          <div id="health-redis" class="text-xs font-mono font-semibold text-slate-300 mt-0.5">--</div>
         </div>
-        <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">₹20k Ledger</span>
+        <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Paper ledger</span>
       </div>
 
       <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
         <div>
           <div class="text-[11px] text-slate-400 uppercase">Live Engine Runner</div>
-          <div id="health-runner" class="text-xs font-mono font-semibold text-emerald-400 mt-0.5">ACTIVE</div>
+          <div id="health-runner" class="text-xs font-mono font-semibold text-slate-300 mt-0.5">--</div>
+          <div id="health-runner-detail" class="text-[10px] font-mono text-slate-500 mt-0.5"></div>
         </div>
         <span id="runner-cycles" class="px-2 py-0.5 text-[10px] font-mono rounded bg-sky-500/10 text-sky-400 border border-sky-500/30">Cycles: 0</span>
       </div>
@@ -267,6 +269,19 @@
         </div>
 
         <!-- Consensus Summary Footer -->
+        <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-3">
+          <h4 class="text-xs font-semibold text-white mb-2">What the engine sees now (last cycle)</h4>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-[11px] font-mono">
+              <thead class="text-slate-400 border-b border-slate-800"><tr>
+                <th class="pb-1.5">Contract</th><th class="pb-1.5">Trend</th><th class="pb-1.5">Support</th><th class="pb-1.5">Resistance</th>
+                <th class="pb-1.5">Volatility</th><th class="pb-1.5">Signal / plan</th><th class="pb-1.5">Why / why not</th>
+              </tr></thead>
+              <tbody id="engine-view-tbody" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-300" id="consensus-summary">
           Click "⚡ Run Council Audit" to evaluate intraday 5m candles through QuantEngine + DeterministicAuditCouncilOrchestrator.
         </div>
@@ -336,6 +351,17 @@
       return '₹' + num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     };
 
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const money = (v) => (v === null || v === undefined || v === '') ? '--' : fmtINR(v);
+    const tone = (v) => Number(v) > 0 ? 'text-emerald-400' : (Number(v) < 0 ? 'text-rose-400' : 'text-slate-200');
+    const num = (v, d = 2, suffix = '') => (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) ? '--' : Number(v).toFixed(d) + suffix;
+
+    function notice(msg, bad) {
+      const el = document.getElementById('status-notice');
+      el.textContent = msg || '';
+      el.className = 'text-[11px] ' + (bad ? 'text-rose-300' : 'text-slate-400');
+    }
+
     function badgeClass(vote) {
       return vote === 'APPROVE'
         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
@@ -355,12 +381,14 @@
         document.getElementById('kpi-max-risk').textContent = `Max Risk (${Number(data.max_allowable_risk_pct || 2).toFixed(0)}%): ${fmtINR(data.max_allowable_risk_inr)}`;
         document.getElementById('kpi-active-margin').textContent = fmtINR(data.active_margin_inr);
         document.getElementById('kpi-free-margin').textContent = fmtINR(data.available_margin ?? data.available_margin_inr);
-        document.getElementById('kpi-margin-util').textContent = `Utilization: ${Number(data.margin_utilization ?? data.margin_utilization_pct ?? 0).toFixed(1)}%`;
+        document.getElementById('kpi-margin-util').textContent = `Utilization (est.): ${Number(data.margin_utilization ?? data.margin_utilization_pct ?? 0).toFixed(1)}%`;
         document.getElementById('kpi-realized').textContent = fmtINR(data.realized_pnl_inr);
         document.getElementById('kpi-unrealized').textContent = fmtINR(data.unrealized_mtm_pnl_inr ?? data.unrealized_pnl_inr);
         document.getElementById('kpi-open-count').textContent = `${data.open_positions_count || 0} Open Position(s)`;
       } catch (err) {
         console.error('Ledger fetch error:', err);
+        document.getElementById('last-updated').textContent = 'Ledger failed to load';
+        ['kpi-baseline','kpi-equity','kpi-active-margin','kpi-free-margin','kpi-realized','kpi-unrealized'].forEach((id) => { document.getElementById(id).textContent = '--'; });
       }
     }
 
@@ -377,18 +405,19 @@
           feed.innerHTML = verdicts.map(v => `
             <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-xs">
               <div class="flex items-center justify-between font-mono">
-                <span class="font-bold text-white">${v.symbol} • ${v.direction}</span>
+                <span class="font-bold text-white">${esc(v.symbol)} • ${esc(v.direction)}</span>
                 <span class="px-2 py-0.5 rounded text-[10px] ${badgeClass(v.verdict === 'APPROVE' || v.approved ? 'APPROVE' : 'REJECT')}">
-                  ${v.verdict} (${Number(v.expectancy_r || 0).toFixed(2)}R)
+                  ${esc(v.verdict)} (${num(v.expectancy_r, 2)}R)
                 </span>
               </div>
-              <div class="text-[11px] text-slate-400 mt-1">${v.rationale || ''}</div>
+              <div class="text-[11px] text-slate-400 mt-1">${esc(v.rationale)}</div>
             </div>
           `).join('');
         }
         document.getElementById('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
       } catch (err) {
         console.error('Dashboard state error:', err);
+        document.getElementById('last-updated').textContent = 'Dashboard state failed to load';
       }
     }
 
@@ -409,10 +438,10 @@
         return;
       }
       const qm = data.quant_metrics || {};
-      document.getElementById('m-atr').textContent = `${Number(qm.atr_14 || 0).toFixed(2)} pts`;
-      document.getElementById('m-cpr').textContent = `${Number(qm.cpr_width_pct || 0).toFixed(4)}%`;
-      document.getElementById('m-poc').textContent = `₹${Number(qm.poc_price || 0).toFixed(2)}`;
-      document.getElementById('m-exp').textContent = `${Number(qm.expectancy_r || 0).toFixed(3)}R`;
+      document.getElementById('m-atr').textContent = num(qm.atr_14, 2, ' pts');
+      document.getElementById('m-cpr').textContent = num(qm.cpr_width_pct, 4, '%');
+      document.getElementById('m-poc').textContent = qm.poc_price == null ? '--' : '₹' + num(qm.poc_price, 2);
+      document.getElementById('m-exp').textContent = num(qm.expectancy_r, 3, 'R');
 
       const badge = document.getElementById('audit-badge');
       badge.textContent = `${data.decision} (${data.votes_for_approve}/${data.total_agents})`;
@@ -496,6 +525,9 @@
           body: JSON.stringify(payload),
         });
         const data = await res.json();
+        if (res.status === 401 || res.status === 403 || res.status === 503) {
+          try { sessionStorage.removeItem('adminKey'); } catch (e) {}
+        }
         if (!res.ok) {
           msgEl.textContent = 'Error: ' + (data.detail || 'Failed to activate session');
           msgEl.className = 'text-xs font-mono text-rose-400';
@@ -514,20 +546,37 @@
 
     async function runCouncilAudit() {
       const symbol = document.getElementById('symbol-select').value;
-      const res = await fetch(`/api/council/deliberate?symbol=${encodeURIComponent(symbol)}`);
-      const data = await res.json();
-      renderAuditResult(data);
+      notice('Running council audit...');
+      try {
+        const res = await fetch(`/api/council/deliberate?symbol=${encodeURIComponent(symbol)}`);
+        const data = await res.json();
+        if (!res.ok) { notice('Council audit failed: ' + (data.detail || res.status), true); return; }
+        renderAuditResult(data);
+        notice('');
+      } catch (err) {
+        notice('Council audit failed: ' + err, true);
+        return;
+      }
       await refreshAll();
     }
 
     async function runEngineCycle() {
-      await fetch('/api/engine/run-cycle', { method: 'POST', headers: adminHeaders() });
+      notice('Polling Kite...');
+      try {
+        const res = await fetch('/api/engine/run-cycle', { method: 'POST', headers: adminHeaders() });
+        if (res.status === 401 || res.status === 403 || res.status === 503) {
+          try { sessionStorage.removeItem('adminKey'); } catch (e) {}
+          notice('Admin key rejected. Click again to re-enter it.', true);
+          return;
+        }
+        if (!res.ok) { notice('Cycle failed (' + res.status + ')', true); return; }
+        notice('');
+      } catch (err) {
+        notice('Cycle failed: ' + err, true);
+        return;
+      }
       await refreshAll();
     }
-
-    const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-    const money = (v) => (v === null || v === undefined || v === '') ? '--' : fmtINR(v);
-    const tone = (v) => Number(v) > 0 ? 'text-emerald-400' : (Number(v) < 0 ? 'text-rose-400' : 'text-slate-200');
 
     // One live summary feeds the status line, event/news cards, open trade, closed-today and the change list.
     async function refreshToday() {
@@ -551,6 +600,27 @@
         nw.textContent = d.news.status !== 'OK' ? d.news.status : (flagged.length ? 'HIGH-IMPACT FLAG' : 'CLEAR');
         nw.className = 'text-xs font-mono font-semibold mt-0.5 ' + (d.news.status !== 'OK' ? 'text-rose-400' : (flagged.length ? 'text-amber-300' : 'text-emerald-400'));
         document.getElementById('health-news-detail').textContent = flagged.length ? flagged[0].title.slice(0, 70) : 'no flagged headline in 30 min';
+
+        const run = document.getElementById('health-runner');
+        const age = d.engine.last_cycle_age_s;
+        run.textContent = d.engine.stalled ? 'STALLED' : (d.engine.running ? 'RUNNING' : 'STOPPED');
+        run.className = 'text-xs font-mono font-semibold mt-0.5 ' + (d.engine.stalled || !d.engine.running ? 'text-rose-400' : 'text-emerald-400');
+        document.getElementById('health-runner-detail').textContent =
+          (age === null ? 'no cycle yet' : 'last cycle ' + age + 's ago') + (d.engine.last_error ? ' | ' + String(d.engine.last_error).slice(0, 60) : '');
+        document.getElementById('runner-cycles').textContent = 'Cycles: ' + (d.engine.cycles ?? 0);
+
+        document.getElementById('engine-view-tbody').innerHTML = d.symbols.length ? d.symbols.map((v) => `
+          <tr class="align-top">
+            <td class="py-2 font-semibold text-white">${esc(v.symbol)}<div class="text-[10px] text-slate-500">${v.ltp == null ? '--' : '₹' + num(v.ltp, 2)}</div></td>
+            <td class="py-2">${esc(v.trend || '--')}<div class="text-[10px] text-slate-500">${esc(v.regime || '')}</div></td>
+            <td class="py-2 text-slate-300">S ${num(v.support, 0)}<div class="text-[10px] text-slate-500">${esc(v.support_kind || '')}</div></td>
+            <td class="py-2 text-slate-300">R ${num(v.resistance, 0)}<div class="text-[10px] text-slate-500">${esc(v.resistance_kind || '')}</div></td>
+            <td class="py-2">${esc(v.volatility || '--')}<div class="text-[10px] text-slate-500">ATR ${num(v.atr, 1)}</div></td>
+            <td class="py-2 ${v.signal === 'LONG' ? 'text-emerald-400' : (v.signal === 'SHORT' ? 'text-rose-400' : 'text-slate-400')}">${esc(v.signal || '--')}
+              <div class="text-[10px] text-slate-500">${v.stop == null ? '' : 'SL ' + num(v.stop, 0) + ' / T ' + num(v.target, 0) + ' (' + num(v.reward_risk, 1) + 'R)'}</div></td>
+            <td class="py-2 text-slate-400">${esc(v.why)}<div class="text-[10px] text-slate-600">win prob ${num(v.win_probability_assumed, 2)} is an assumption, not measured</div></td>
+          </tr>`).join('')
+          : '<tr><td colspan="7" class="py-3 text-slate-500">No cycle has completed yet.</td></tr>';
 
         const redis = document.getElementById('health-redis');
         redis.textContent = d.feeds.redis === 'MEMORYSTORE' ? 'MEMORYSTORE' : String(d.feeds.redis);

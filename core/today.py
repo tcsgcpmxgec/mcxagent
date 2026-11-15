@@ -58,6 +58,32 @@ def position_view(pos: Any) -> dict[str, Any]:
     }
 
 
+def symbol_view(symbol: str, rep: dict[str, Any]) -> dict[str, Any]:
+    """What the engine saw on its last pass for one contract, and why it did or did not trade."""
+    v = rep.get("view") or {}
+    ok = rep.get("status", "OK") == "OK"
+    if not ok:
+        why = f"{rep.get('status')}: {rep.get('status_reason') or ''}".strip()
+    elif v.get("plan_rejection"):
+        why = f"No trade: {v['plan_rejection']}"
+    elif rep.get("direction") in ("LONG", "SHORT") or v.get("signal") in ("LONG", "SHORT"):
+        why = v.get("paper_note") or "Signal"
+    else:
+        why = "No setup: " + ("trend is neutral" if v.get("trend_bias") == "NEUTRAL" else "gate not passed")
+    return {
+        "symbol": symbol, "ok": ok, "why": why, "ltp": rep.get("ltp") if ok else None, "updated_at": rep.get("timestamp"),
+        "regime": v.get("regime"), "trend": v.get("trend_bias"), "signal": v.get("signal"),
+        "support": v.get("nearest_support"), "support_kind": v.get("nearest_support_kind"),
+        "resistance": v.get("nearest_resistance"), "resistance_kind": v.get("nearest_resistance_kind"),
+        "volatility": v.get("volatility_state"), "atr": v.get("atr_14"),
+        "stop": v.get("stop_loss") if v.get("signal") in ("LONG", "SHORT") else None,
+        "target": v.get("target_price") if v.get("signal") in ("LONG", "SHORT") else None,
+        "reward_risk": v.get("reward_to_risk_ratio") if v.get("signal") in ("LONG", "SHORT") else None,
+        "win_probability_assumed": v.get("win_probability"), "expectancy_r": v.get("expectancy_r"),
+        "council": rep.get("council_decision"),
+    }
+
+
 def build_today(
     *,
     now: datetime,
@@ -68,6 +94,7 @@ def build_today(
     closed_trades: list[dict[str, Any]],
     baseline_capital_inr: float,
     market_open: bool,
+    runner: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     ist = now.astimezone(IST_TZ)
     ev = event_state(now)
@@ -79,12 +106,22 @@ def build_today(
     limit = check_limits(now=now, closed_trades=closed_trades, open_positions=len(open_positions),
                          baseline_capital_inr=baseline_capital_inr)
 
+    runner = runner or {}
+    last_cycle = parse_timestamp(runner.get("last_cycle_at"))
+    cycle_age_s = round((now - last_cycle).total_seconds()) if last_cycle else None
+    poll = float(runner.get("poll_interval_seconds") or 60.0)
+    stalled = bool(market_open and kite.get("session_state") == "ACTIVE"
+                   and (cycle_age_s is None or cycle_age_s > max(180.0, 3 * poll)))
+
     if kill_switch_on():
         headline = {"level": "stop", "text": "Kill switch is ON. No new trades."}
     elif kite.get("session_state") != "ACTIVE":
         headline = {"level": "stop", "text": f"No live data ({kite.get('session_state')}). Log in to Kite. No signals until then."}
     elif not market_open:
         headline = {"level": "idle", "text": "Market closed. The engine is waiting for the next session."}
+    elif stalled:
+        age = "never" if cycle_age_s is None else f"{cycle_age_s // 60} min ago"
+        headline = {"level": "stop", "text": f"Engine is not cycling (last cycle {age}). Check the service logs."}
     elif ev.mode == "EVENT_DEAD_ZONE":
         headline = {"level": "wait", "text": f"{ev.reason}. No new entries; open trades are kept and protected."}
     elif ev.mode == "EVENT_SCALP":
@@ -116,5 +153,8 @@ def build_today(
              "net_inr": t.get("realized_pnl_inr"), "closed_at": t.get("closed_at")}
             for t in todays[-10:]
         ],
+        "engine": {"running": bool(runner.get("running")), "cycles": runner.get("cycle_count"), "last_cycle_age_s": cycle_age_s,
+                   "stalled": stalled, "last_error": runner.get("last_error")},
+        "symbols": [symbol_view(sym, rep) for sym, rep in sorted((runner.get("last_reports") or {}).items())],
         "whats_new": list(WHATS_NEW),
     }

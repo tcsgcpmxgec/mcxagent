@@ -97,6 +97,13 @@ class LiveData:
     last_candle_ts: Any = None
 
 
+VIEW_KEYS: Final[tuple[str, ...]] = (
+    "regime", "trend_bias", "signal", "atr_14", "poc_price", "stop_loss", "target_price", "reward_to_risk_ratio",
+    "win_probability", "expectancy_r", "passes_expectancy_gate", "nearest_support", "nearest_support_kind",
+    "nearest_resistance", "nearest_resistance_kind", "volatility_state", "volatility_ratio", "plan_source", "plan_rejection",
+)
+
+
 @dataclass(slots=True)
 class SymbolCycleReport:
     """Telemetry report for a single symbol evaluation in a monitoring cycle."""
@@ -123,6 +130,7 @@ class SymbolCycleReport:
     auto_closed_trades: list[str] = field(default_factory=list)
     status: str = "OK"
     status_reason: str = ""
+    view: dict[str, Any] = field(default_factory=dict)  # what the engine sees now (levels, plan, why no trade)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -534,6 +542,12 @@ class LiveEngineRunner:
             rationale=str(audit_result.get("summary_rationale", "")),
             auto_closed_trades=auto_closed_ids,
         )
+        report.view = {
+            **{k: quant_metrics.get(k) for k in VIEW_KEYS},
+            "paper_note": paper_note,
+            "event_mode": event_state(self._clock()).mode,
+            "news_flag": quant_metrics.get("news_veto_reason"),
+        }
         self.state.last_reports[base_symbol] = report.to_dict()
         self.journal.record(
             {
