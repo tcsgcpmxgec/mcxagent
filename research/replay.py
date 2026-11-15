@@ -7,7 +7,7 @@ trail, stale, event rules) and core.analysis for the report.
 Conservative simplifications, stated so the numbers are not over-read:
 - decisions at bar close; entry at that close plus the slippage assumption
 - inside one bar the stop is assumed hit before the target; stop exits get one more point of slippage
-- management acts on the bar close; no brokerage, taxes or exchange fees
+- management acts on the bar close; stops, managed exits and flatten fill with slippage; costs (core.costs) are deducted
 - no news (not stored historically); the clock-based EIA modes DO apply
 - only listed contracts have 5-minute history, so a few months, not years
 Nothing is tuned here: parameters are the live defaults. Do not change them after looking at results
@@ -29,9 +29,10 @@ import pandas as pd
 
 from core import analysis
 from core.contracts import get_contract_specs
+from core.costs import round_trip_cost_inr
 from core.freshness import IST_TZ
 from core.history_store import HistoryStore, history_key
-from core.paper_trader import FEATURE_KEYS, PAPER_SLIPPAGE_POINTS, EntryPlan, evaluate_entry
+from core.paper_trader import FEATURE_KEYS, PAPER_EXIT_SLIPPAGE_POINTS, PAPER_SLIPPAGE_POINTS, EntryPlan, evaluate_entry
 from core.sessions import InsufficientHistoryError
 from core.trade_manager import decide
 from quant_engine import QuantEngine
@@ -75,12 +76,15 @@ def replay(df: pd.DataFrame, symbol: str, *, start_equity: float | None = None, 
     def close(p: SimPos, price: float, when: datetime, reason: str, managed: str | None = None) -> None:
         nonlocal equity, pos
         pts = (price - p.entry_price) if p.side == "LONG" else (p.entry_price - price)
-        pnl = round(pts * multiplier * p.lots, 2)
-        risk = abs(p.entry_price - p.initial_stop)
+        gross = round(pts * multiplier * p.lots, 2)
+        costs = round_trip_cost_inr(side=p.side, entry=p.entry_price, exit=price, multiplier=multiplier, lots=p.lots)
+        pnl = round(gross - costs, 2)
+        risk_inr = abs(p.entry_price - p.initial_stop) * multiplier * p.lots
         equity += pnl
         closed.append({"closed_at": when.isoformat(), "realized_pnl_inr": pnl})
         entries.append({"event": "PAPER_CLOSED", "journal_ts": when.isoformat(), "trade_id": p.trade_id,
-                        "realized_r_multiple": round(pts / risk, 4) if risk else 0.0, "realized_pnl_inr": pnl,
+                        "realized_r_multiple": round(pnl / risk_inr, 4) if risk_inr else 0.0, "realized_pnl_inr": pnl,
+                        "gross_pnl_inr": gross, "costs_inr": costs,
                         "exit_reason": reason, "managed_reason": managed})
         pos = None
 
@@ -101,12 +105,13 @@ def replay(df: pd.DataFrame, symbol: str, *, start_equity: float | None = None, 
                 close(p, p.target, end, "TARGET_HIT")
             else:
                 p.peak_price = max(p.peak_price, hi) if p.side == "LONG" else min(p.peak_price, lo)
+                exit_px = cl - PAPER_EXIT_SLIPPAGE_POINTS if p.side == "LONG" else cl + PAPER_EXIT_SLIPPAGE_POINTS
                 if minutes >= FLATTEN_AT_MINUTES:
-                    close(p, cl, end, "END_OF_DAY_FLATTEN")
+                    close(p, exit_px, end, "END_OF_DAY_FLATTEN")
                 else:
                     act = decide(p, ltp=cl, now=end)
                     if act.action == "EXIT":
-                        close(p, cl, end, "MANAGED_EXIT", act.reason)
+                        close(p, exit_px, end, "MANAGED_EXIT", act.reason)
                     elif act.action == "MOVE_STOP" and act.new_stop is not None:
                         tighter = act.new_stop > p.stop_loss if p.side == "LONG" else act.new_stop < p.stop_loss
                         if tighter:
@@ -157,7 +162,7 @@ def replay(df: pd.DataFrame, symbol: str, *, start_equity: float | None = None, 
                         "max_drawdown_inr": _max_drawdown(closed, baseline)}
     report["period"] = {"from": str(df.iloc[0]["timestamp"]), "to": str(df.iloc[n - 1]["timestamp"]), "bars": n}
     report["caveats"] = [
-        "Decisions at bar close; stop assumed before target inside a bar; no brokerage/taxes/fees.",
+        "Decisions at bar close; stop assumed before target inside a bar; brokerage/taxes/fees and exit slippage are ASSUMPTIONS in core.costs and core.paper_trader.",
         "No news in history; EIA clock modes applied. Parameters are the live defaults (not tuned on this data).",
         "A few months of one contract: treat as a sanity check, not proof of edge.",
     ]
