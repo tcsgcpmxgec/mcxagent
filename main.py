@@ -36,7 +36,9 @@ from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
 from core.telemetry import get_recent_telemetry_events, log_structured_event
 from core.admin_auth import require_admin_key
+from core.history_loader import backfill, stored_report
 from core.history_probe import run_history_probe
+from core.history_store import HistoryStore
 from data_feed import CandleFrame, KiteDataFeed, NoLiveDataError
 from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
 from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
@@ -986,6 +988,53 @@ async def history_probe_endpoint() -> dict[str, Any]:
     except NoLiveDataError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     return await asyncio.to_thread(run_history_probe, kite_client, contracts)
+
+
+def _history_store() -> HistoryStore:
+    bucket = (os.getenv("GCS_HISTORICAL_BUCKET") or "").strip()
+    if not bucket:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="GCS_HISTORICAL_BUCKET is not set; create the bucket and redeploy.",
+        )
+    return HistoryStore(bucket=bucket, project_id=os.getenv("GCP_PROJECT_ID") or None)
+
+
+@app.post("/api/admin/history-backfill", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def history_backfill_endpoint(lookback_days: int = 1095, continuous: bool = True) -> dict[str, Any]:
+    """Pull 5-minute Kite history into the bucket (idempotent, resumable). Returns coverage and quality stats only."""
+    if not 1 <= lookback_days <= 1095:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="lookback_days must be 1..1095.")
+    store = _history_store()
+    runner = _ensure_engine_runner()
+    feed = runner.data_feed
+    kite_client = feed.kite
+    if kite_client is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"No active Kite session (state={feed.session.state.value}). Log in first.",
+        )
+    results: list[dict[str, Any]] = []
+    for sym in ("CRUDEOIL", "CRUDEOILM"):
+        try:
+            contract = await asyncio.to_thread(feed.resolve_active_mcx_contract, sym)
+        except NoLiveDataError as exc:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+        for use_continuous in ([False, True] if continuous else [False]):
+            res = await asyncio.to_thread(
+                backfill, kite_client, store, symbol=sym, contract=contract,
+                continuous=use_continuous, lookback_days=lookback_days,
+            )
+            results.append(res)
+            if res.get("aborted"):
+                return {"store": store.location, "results": results, "aborted": res["aborted"]}
+    return {"store": store.location, "results": results, "aborted": None}
+
+
+@app.get("/api/admin/history-report", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def history_report_endpoint() -> dict[str, Any]:
+    """Quality statistics for the stored history (no candles)."""
+    return await asyncio.to_thread(stored_report, _history_store())
 
 
 @app.get("/api/connection/status", status_code=status.HTTP_200_OK)
