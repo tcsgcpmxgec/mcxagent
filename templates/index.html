@@ -459,6 +459,16 @@
       window.open(url, '_blank');
     }
 
+    function adminHeaders(extra) {
+      let key = '';
+      try { key = sessionStorage.getItem('adminKey') || ''; } catch (e) {}
+      if (!key) {
+        key = window.prompt('Admin key required for this action') || '';
+        try { if (key) sessionStorage.setItem('adminKey', key); } catch (e) {}
+      }
+      return Object.assign({ 'X-Admin-Key': key }, extra || {});
+    }
+
     async function submitKiteSession() {
       const msgEl = document.getElementById('kite-modal-msg');
       msgEl.textContent = 'Activating live Zerodha Kite session...';
@@ -472,7 +482,7 @@
       try {
         const res = await fetch('/api/kite/session', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(payload),
         });
         const data = await res.json();
@@ -501,7 +511,7 @@
     }
 
     async function runEngineCycle() {
-      await fetch('/api/engine/run-cycle', { method: 'POST' });
+      await fetch('/api/engine/run-cycle', { method: 'POST', headers: adminHeaders() });
       await refreshAll();
     }
 

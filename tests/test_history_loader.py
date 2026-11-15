@@ -32,7 +32,7 @@ class FakeKite:
         if self.token_error_on and len(self.calls) == self.token_error_on:
             raise Exception("Invalid api_key or access_token")
         if self.fail_on and len(self.calls) == self.fail_on:
-            raise Exception("NetworkException: timeout")
+            raise ValueError("unexpected chunk failure")
         # one 09:00-10:00 session (13 bars) per weekday inside the window
         out, d = [], from_date.replace(hour=0, minute=0, second=0, microsecond=0)
         while d <= to_date:
@@ -133,3 +133,21 @@ class QualityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TransientRetryTests(unittest.TestCase):
+    def test_transient_timeout_is_retried_and_no_chunk_lost(self):
+        from unittest import mock
+
+        class Flaky(FakeKite):
+            def historical_data(self, *a, **kw):
+                if len(self.calls) == 1 and not getattr(self, "_failed", False):
+                    self._failed = True
+                    self.calls.append(("x", "x", False))
+                    raise Exception("NetworkException: timeout")
+                return super().historical_data(*a, **kw)
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("core.kite_retry.time.sleep"):
+            store = HistoryStore(local_dir=tmp)
+            res = run(Flaky(NOW - timedelta(days=500)), store, lookback_days=400)
+            self.assertFalse(any("error" in c for c in res["chunks"]))

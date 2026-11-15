@@ -606,7 +606,7 @@ async def get_engine_runner_status() -> dict[str, Any]:
     return runner.state.to_dict()
 
 
-@app.post("/api/engine/run-cycle", status_code=status.HTTP_200_OK)
+@app.post("/api/engine/run-cycle", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
 async def trigger_engine_runner_cycle(force_alert: bool = False) -> dict[str, Any]:
     """Trigger an immediate monitoring cycle across CRUDEOIL and CRUDEOILM."""
     runner = _ensure_engine_runner()
@@ -625,31 +625,61 @@ async def get_dashboard_state() -> dict[str, Any]:
         "open_positions": ledger["open_positions"],
         "recent_verdicts": list(runtime.recent_verdicts),
         "engine_runner": runner.state.to_dict(),
-        "system_health": {
-            "redis": {
-                "status": "CONNECTED",
-                "baseline_capital_inr": ledger["baseline_capital_inr"],
-            },
-            "pubsub_webhook": {
-                "status": "ACTIVE",
-                "endpoint": "/pubsub/candles",
-            },
-            "kite_ws_daemon": {
-                "status": "HEARTBEAT_OK",
-                "contracts": ["CRUDEOIL", "CRUDEOILM"],
-            },
+        "system_health": await _measured_system_health(runner, ledger),
+    }
+
+
+async def _measured_system_health(runner: LiveEngineRunner, ledger: dict[str, Any]) -> dict[str, Any]:
+    """Statuses are measured, or say plainly that the component is not used/monitored."""
+    try:
+        rc = _ensure_redis_client()
+        rc.client.set("health:probe", "1", ex=30)
+        redis_ok = rc.client.get("health:probe") == "1"
+    except Exception:
+        redis_ok = False
+    snap = runner.data_feed.session.snapshot()
+    return {
+        "redis": {"status": "CONNECTED" if redis_ok else "DOWN", "baseline_capital_inr": ledger["baseline_capital_inr"]},
+        "pubsub_webhook": {"status": "NOT_MONITORED", "endpoint": "/pubsub/candles"},
+        "kite_ws_daemon": {
+            "status": "REST_POLLING" if snap["session_state"] == "ACTIVE" else snap["session_state"],
+            "contracts": ["CRUDEOIL", "CRUDEOILM"],
         },
     }
 
 
 @app.get("/healthz")
 async def health_check() -> dict[str, Any]:
-    """Cloud Run liveness and readiness probe endpoint."""
-    return {
-        "status": "ok",
-        "service": "mcx-quant-council",
-        "region": GCP_REGION,
-    }
+    """Liveness probe. Always cheap and always 200 while the process is up."""
+    return {"status": "ok", "service": "mcx-quant-council", "region": GCP_REGION}
+
+
+@app.get("/api/health/deep", status_code=status.HTTP_200_OK)
+async def deep_health() -> dict[str, Any]:
+    """Measured component health (not hard-coded): Redis round trip, Kite session, journal, last cycle."""
+    checks: dict[str, Any] = {}
+    try:
+        rc = _ensure_redis_client()
+        t0 = time.perf_counter()
+        rc.client.set("health:probe", "1", ex=30)
+        ok = rc.client.get("health:probe") == "1"
+        checks["redis"] = {"ok": bool(ok), "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+    except Exception as exc:
+        checks["redis"] = {"ok": False, "error": type(exc).__name__}
+    runner = runtime.engine_runner
+    if runner is not None:
+        snap = runner.data_feed.session.snapshot()
+        checks["kite_session"] = {"ok": snap["session_state"] == "ACTIVE", **snap}
+        last = runner.state.last_reports or {}
+        checks["engine_loop"] = {
+            "ok": runner.state.running,
+            "last_cycle_symbols": list(last.keys()),
+            "news": runner.news_feed.context().status,
+        }
+        checks["journal"] = {"enabled": bool(getattr(runner.journal, "enabled", True))}
+    else:
+        checks["engine_loop"] = {"ok": False, "error": "runner not started"}
+    return {"status": "ok" if all(c.get("ok", True) for c in checks.values()) else "degraded", "checks": checks}
 
 
 @app.get("/api/backtest/run", status_code=status.HTTP_200_OK)
@@ -962,8 +992,8 @@ async def council_deliberate_endpoint(
     return result
 
 
-@app.post("/routines/pre-market", status_code=status.HTTP_200_OK)
-@app.post("/api/v1/routines/pre-market", status_code=status.HTTP_200_OK)
+@app.post("/routines/pre-market", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+@app.post("/api/v1/routines/pre-market", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
 async def pre_market_routine_endpoint(
     payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -973,8 +1003,8 @@ async def pre_market_routine_endpoint(
     return report.to_dict()
 
 
-@app.post("/routines/post-market", status_code=status.HTTP_200_OK)
-@app.post("/api/v1/routines/post-market", status_code=status.HTTP_200_OK)
+@app.post("/routines/post-market", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+@app.post("/api/v1/routines/post-market", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
 async def post_market_routine_endpoint(
     payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -984,7 +1014,7 @@ async def post_market_routine_endpoint(
     return report.to_dict()
 
 
-@app.post("/api/broker/execute", status_code=status.HTTP_200_OK)
+@app.post("/api/broker/execute", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
 async def execute_broker_order_endpoint(payload: dict[str, Any]) -> dict[str, Any]:
     """Direct broker execution endpoint supporting CRUDEOIL (100 bbl) and CRUDEOILM (10 bbl) in PAPER or LIVE mode."""
     redis_client = _ensure_redis_client()
@@ -1182,7 +1212,7 @@ async def kite_oauth_callback_endpoint(
     return RedirectResponse(url="/?kite_connected=1", status_code=status.HTTP_302_FOUND)
 
 
-@app.post("/api/kite/session", status_code=status.HTTP_200_OK)
+@app.post("/api/kite/session", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
 async def activate_kite_session_endpoint(payload: dict[str, Any]) -> dict[str, Any]:
     """Activate live Zerodha Kite data at runtime using `api_key`, `api_secret`, and `request_token` or `access_token`."""
     runner = _ensure_engine_runner()

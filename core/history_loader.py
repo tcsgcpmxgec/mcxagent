@@ -7,6 +7,8 @@ what it already fetched. Every row carries provenance (source, fetched_at, contr
 
 from __future__ import annotations
 
+from core import kite_retry
+
 from datetime import datetime, timedelta
 import logging
 import time
@@ -109,7 +111,8 @@ def backfill(
     for w_start, w_end in reversed(windows):  # oldest first, so a partial run leaves a contiguous block
         entry: dict[str, Any] = {"from": w_start.date().isoformat(), "to": w_end.date().isoformat()}
         try:
-            records = kite.historical_data(
+            records = kite_retry.call(
+                kite.historical_data,
                 instrument_token=int(contract["instrument_token"]),
                 from_date=w_start,
                 to_date=w_end,

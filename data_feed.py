@@ -16,6 +16,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 import io
 import logging
+from core import kite_retry
 import math
 import os
 from pathlib import Path
@@ -644,7 +645,8 @@ class KiteDataFeed:
                     )
             else:
                 try:
-                    records = kite_client.historical_data(
+                    records = kite_retry.call(
+                        kite_client.historical_data,
                         instrument_token=token,
                         from_date=resolved_from,
                         to_date=resolved_to,
@@ -711,7 +713,7 @@ class KiteDataFeed:
             )
         if kite_client is not None:
             try:
-                quote_map = kite_client.quote([instrument_key])
+                quote_map = kite_retry.call(kite_client.quote, [instrument_key])
                 q = quote_map.get(instrument_key) or next(iter(quote_map.values()), None)
                 if q:
                     ohlc = q.get("ohlc") or {}
