@@ -25,15 +25,16 @@ class RouteSecurityTests(unittest.TestCase):
     def test_report_read_needs_key(self):
         self.assertEqual(self.c.get("/api/admin/report").status_code, 403)
 
-    def test_admin_status_needs_key_and_returns_rows_with_it(self):
-        self.assertEqual(self.c.get("/api/admin/status").status_code, 403)
-        self.assertEqual(self.c.get("/api/admin/status", headers={"X-Admin-Key": "wrong"}).status_code, 403)
-        r = self.c.get("/api/admin/status", headers={"X-Admin-Key": "test-key"})
+    def test_admin_status_is_read_only_and_needs_no_key(self):
+        r = self.c.get("/api/admin/status")
         self.assertEqual(r.status_code, 200, r.text[:300])
         body = r.json()
         ids = {row["id"] for row in body["rows"]}
         self.assertTrue({"kite", "redis", "engine", "contracts", "costs", "winprob", "secrets"} <= ids)
         self.assertIn(body["overall"], ("OK", "WARN", "FAIL"))
+        self.assertNotIn("test-key", r.text)
+        # actions stay protected
+        self.assertEqual(self.c.post("/api/admin/pre-market-report").status_code, 403)
 
     def test_pages_and_feed_are_served(self):
         self.assertIn("Engine admin", self.c.get("/admin").text)

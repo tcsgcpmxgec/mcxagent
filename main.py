@@ -723,7 +723,7 @@ def _gather_admin_status(runner: LiveEngineRunner, rc: MemorystoreRedisClient, n
     )
 
 
-@app.get("/api/admin/status", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+@app.get("/api/admin/status", status_code=status.HTTP_200_OK)
 async def admin_status_endpoint() -> dict[str, Any]:
     """Technical status with the action required for each item. Admin key required."""
     runner = _ensure_engine_runner()
@@ -734,7 +734,7 @@ async def admin_status_endpoint() -> dict[str, Any]:
 
 @app.get("/admin", response_class=HTMLResponse)
 async def serve_admin_page() -> HTMLResponse:
-    """Static shell of the admin page. The data comes from /api/admin/status and needs the admin key."""
+    """Static shell of the admin page. The data comes from /api/admin/status (read-only, no key). Only the action buttons need the admin key."""
     path = TEMPLATES_DIR / "admin.html"
     if not path.exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Admin template not found.")

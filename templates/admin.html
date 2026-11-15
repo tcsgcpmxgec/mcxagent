@@ -69,13 +69,7 @@
     async function load(keepMessage) {
       if (!keepMessage) say('');
       try {
-        const res = await fetch('/api/admin/status', { headers: { 'X-Admin-Key': adminKey(false) } });
-        if (res.status === 401 || res.status === 403) {
-          try { sessionStorage.removeItem('adminKey'); } catch (e) {}
-          document.getElementById('overall').textContent = 'LOCKED';
-          document.getElementById('overall-text').textContent = 'Admin key missing or wrong. Press Refresh to enter it again.';
-          return;
-        }
+        const res = await fetch('/api/admin/status');
         if (!res.ok) { say('Status failed: HTTP ' + res.status, true); return; }
         render(await res.json());
       } catch (err) {
@@ -130,7 +124,7 @@
         try { body = JSON.stringify(await res.json()); } catch (e) {}
         if (res.status === 401 || res.status === 403) {
           try { sessionStorage.removeItem('adminKey'); } catch (e) {}
-          say(label + ': admin key rejected. Press Refresh to enter it again.', true);
+          say(label + ': admin key rejected. Press the button again to enter it.', true);
         } else if (!res.ok) {
           say(label + ' failed (HTTP ' + res.status + '): ' + body.slice(0, 220), true);
         } else {
@@ -144,8 +138,8 @@
     }
 
     load();
-    // Auto-refresh only while unlocked; never re-prompt for the key on a timer.
-    setInterval(() => { let k = ''; try { k = sessionStorage.getItem('adminKey') || ''; } catch (e) {} if (k) load(true); }, 30000);
+    // Status is read-only and needs no key. The key is asked only when an action button is pressed.
+    setInterval(() => load(true), 30000);
   </script>
 </body>
 </html>
