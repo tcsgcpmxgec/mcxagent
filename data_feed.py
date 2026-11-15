@@ -5,9 +5,8 @@ Features:
    securely from Google Cloud Secret Manager via `core.config`.
 2. Queries live Zerodha Kite Connect REST APIs (`historical_data`, `quote`, `ltp`) for
    intraday 5-minute OHLCV+OI candles and real-time ticks on CRUDEOIL and CRUDEOILM.
-3. Automatically caches fetched candles and falls back cleanly to local CSV cache
-   (`data/historical/`) or Google Cloud Storage (`gs://`) CSV objects when an active
-   broker session is unavailable.
+3. Live-only: outside APP_ENV=test there are no cached, seeded or CSV fallbacks. When Kite is
+   unavailable the feed raises `NoLiveDataError` and callers must produce no signal.
 """
 
 from __future__ import annotations
@@ -48,6 +47,19 @@ logger = logging.getLogger("mcxagent.data_feed")
 IST_TZ: Final[timezone] = timezone(timedelta(hours=5, minutes=30))
 ROOT_DIR: Final[Path] = Path(__file__).resolve().parent
 DEFAULT_CACHE_DIR: Final[Path] = ROOT_DIR / "data" / "historical"
+
+# ASSUMPTION: roll to the next monthly contract this many days before expiry (liquidity moves early).
+ROLL_DAYS_BEFORE_EXPIRY: Final[int] = int(os.getenv("ROLL_DAYS_BEFORE_EXPIRY", "3"))
+
+
+class NoLiveDataError(RuntimeError):
+    """Raised when live Kite data is unavailable. Callers must not substitute cached or seeded data."""
+
+
+def live_only_mode() -> bool:
+    """True everywhere except APP_ENV=test. In live-only mode there are no seeded/CSV/GCS fallbacks."""
+    return os.getenv("APP_ENV", "production").strip().lower() != "test"
+
 
 CANONICAL_COLUMNS: Final[tuple[str, ...]] = (
     "timestamp",
@@ -392,8 +404,11 @@ class KiteDataFeed:
         self._cached_mcx_contracts.clear()
         self.session.mark_active(resolved_token)
 
-        crude_contract = self.resolve_active_mcx_contract("CRUDEOIL")
-        crude_mini_contract = self.resolve_active_mcx_contract("CRUDEOILM")
+        try:
+            crude_contract = self.resolve_active_mcx_contract("CRUDEOIL")
+            crude_mini_contract = self.resolve_active_mcx_contract("CRUDEOILM")
+        except NoLiveDataError as exc:
+            crude_contract = crude_mini_contract = {"error": str(exc)}
         masked_key = f"{resolved_key[:4]}***{resolved_key[-2:]}" if len(resolved_key) > 6 else "***"
         masked_token = f"{resolved_token[:4]}***{resolved_token[-4:]}" if len(resolved_token) > 8 else "***"
 
@@ -442,12 +457,16 @@ class KiteDataFeed:
                             fut_candidates.append((exp_str, inst))
                 if fut_candidates:
                     fut_candidates.sort(key=lambda item: item[0])
-                    chosen_exp, chosen_inst = fut_candidates[0]
+                    # Roll rule: skip contracts expiring within ROLL_DAYS_BEFORE_EXPIRY days if a later one exists.
+                    roll_cutoff = (datetime.now(IST_TZ).date() + timedelta(days=ROLL_DAYS_BEFORE_EXPIRY)).isoformat()
+                    rolled = [c for c in fut_candidates if not c[0] or c[0] >= roll_cutoff]
+                    chosen_exp, chosen_inst = (rolled or fut_candidates)[0]
                     resolved = {
                         "symbol": base,
                         "tradingsymbol": str(chosen_inst.get("tradingsymbol", base)).strip().upper(),
                         "instrument_token": int(chosen_inst.get("instrument_token", DEFAULT_INSTRUMENT_TOKENS[base])),
                         "expiry": chosen_exp,
+                        "days_to_expiry": self._days_to_expiry(chosen_exp),
                         "source": "KITE_INSTRUMENTS_MCX",
                     }
                     self._cached_mcx_contracts[base] = resolved
@@ -456,6 +475,10 @@ class KiteDataFeed:
             except Exception as exc:
                 logger.debug("Kite instruments('MCX') lookup skipped for %s: %s", base, exc)
 
+        if live_only_mode():
+            raise NoLiveDataError(
+                f"Could not resolve the active MCX contract for {base} from Kite instruments."
+            )
         fallback = {
             "symbol": base,
             "tradingsymbol": env_tsym or base,
@@ -464,6 +487,13 @@ class KiteDataFeed:
             "source": "DEFAULT_FALLBACK",
         }
         return fallback
+
+    @staticmethod
+    def _days_to_expiry(expiry: str) -> int | None:
+        try:
+            return (datetime.fromisoformat(expiry).date() - datetime.now(IST_TZ).date()).days
+        except (ValueError, TypeError):
+            return None
 
     def resolve_instrument_token(self, symbol: str, custom_token: int | None = None) -> int:
         if custom_token is not None:
@@ -538,7 +568,9 @@ class KiteDataFeed:
             candidates = [c for c in self._local_csv_candidates(symbol, interval) if c.exists()]
 
         if not candidates:
-            # Generate a realistic 25-bar 5-minute intraday session dataset in cache_dir
+            if live_only_mode():
+                raise NoLiveDataError(f"No cached candles for {symbol}; seeded sample data is disabled outside APP_ENV=test.")
+            # Test-only: generate a small synthetic 5-minute session dataset in cache_dir
             seeded_path = self._seed_intraday_csv(symbol)
             candidates = [seeded_path]
 
@@ -550,7 +582,6 @@ class KiteDataFeed:
 
     def _seed_intraday_csv(self, symbol: str) -> Path:
         base = normalize_base_symbol(symbol)
-        target = self.cache_dir / f"{base}_5m_sample.csv"
         sample_rows = [
             {"timestamp": "2026-03-30T09:00:00", "open": 6118.0, "high": 6124.0, "low": 6114.0, "close": 6120.0, "volume": 8400, "oi": 14200},
             {"timestamp": "2026-03-30T09:05:00", "open": 6120.0, "high": 6125.0, "low": 6116.0, "close": 6122.0, "volume": 9100, "oi": 14350},
@@ -570,8 +601,8 @@ class KiteDataFeed:
             {"timestamp": "2026-03-30T10:15:00", "open": 6208.0, "high": 6228.0, "low": 6204.0, "close": 6225.0, "volume": 27600, "oi": 19950},
             {"timestamp": "2026-03-30T10:20:00", "open": 6225.0, "high": 6236.0, "low": 6218.0, "close": 6232.0, "volume": 21400, "oi": 20300},
         ]
-        self._save_to_local_csv(base, "5m", sample_rows)
-        return target
+        # Return the path actually written (previously returned a different, non-existent filename).
+        return self._save_to_local_csv(base, "5m", sample_rows)
 
     def fetch_intraday_candles(
         self,
@@ -589,44 +620,70 @@ class KiteDataFeed:
             `["timestamp", "open", "high", "low", "close", "volume", "oi"]`
         """
         base_symbol = normalize_base_symbol(symbol)
-        token = self.resolve_instrument_token(base_symbol, instrument_token)
+        try:
+            token = self.resolve_instrument_token(base_symbol, instrument_token)
+        except NoLiveDataError:
+            self.last_data_source = "NO_LIVE_DATA"
+            raise
 
         now_ist = datetime.now(IST_TZ)
         resolved_to = to_date or now_ist
         resolved_from = from_date or (now_ist - timedelta(days=5))
 
-        # Tier 1: Live Zerodha Kite Connect Historical API (when session is active and no explicit CSV override)
-        if csv_path is None and self.kite is not None:
-            try:
-                records = self.kite.historical_data(
-                    instrument_token=token,
-                    from_date=resolved_from,
-                    to_date=resolved_to,
-                    interval=interval,
-                    continuous=False,
-                    oi=True,
-                )
-                if records:
-                    df = build_candle_dataframe(records)
-                    self._save_to_local_csv(base_symbol, interval, df.to_dict(orient="records"))
-                    self.last_data_source = "KITE_CONNECT_API"
-                    return df
-            except Exception as exc:
-                self.session.record_error(exc)
-                logger.warning(
-                    "Kite Connect historical_data call failed for %s (%s); falling back to cached CSV.",
-                    base_symbol,
-                    exc,
-                )
+        explicit_csv = csv_path is not None
+        use_cache_fallback = explicit_csv or not live_only_mode()
 
-        # Tier 2: Google Cloud Storage CSV Cache (if configured)
-        if csv_path is None:
+        # Tier 1: Live Zerodha Kite Connect Historical API (skipped only for an explicit CSV research file)
+        if not explicit_csv:
+            kite_client = self.kite
+            if kite_client is None:
+                self.last_data_source = "NO_LIVE_DATA"
+                if not use_cache_fallback:
+                    raise NoLiveDataError(
+                        f"No active Kite session (state={self.session.state.value}); refusing to use cached data."
+                    )
+            else:
+                try:
+                    records = kite_client.historical_data(
+                        instrument_token=token,
+                        from_date=resolved_from,
+                        to_date=resolved_to,
+                        interval=interval,
+                        continuous=False,
+                        oi=True,
+                    )
+                    if records:
+                        df = build_candle_dataframe(records)
+                        if not live_only_mode():
+                            self._save_to_local_csv(base_symbol, interval, df.to_dict(orient="records"))
+                        self.last_data_source = "KITE_CONNECT_API"
+                        return df
+                    self.last_data_source = "NO_LIVE_DATA"
+                    if not use_cache_fallback:
+                        raise NoLiveDataError(f"Kite returned no candles for {base_symbol} {interval}.")
+                except NoLiveDataError:
+                    raise
+                except Exception as exc:
+                    self.session.record_error(exc)
+                    logger.warning(
+                        "Kite Connect historical_data call failed for %s (%s: %s).",
+                        base_symbol,
+                        type(exc).__name__,
+                        exc,
+                    )
+                    self.last_data_source = "NO_LIVE_DATA"
+                    if not use_cache_fallback:
+                        raise NoLiveDataError(
+                            f"Kite historical_data failed for {base_symbol}: {type(exc).__name__}"
+                        ) from exc
+
+        # Cache tiers: only for explicit research CSVs or APP_ENV=test. Never in live mode.
+        if not explicit_csv:
             gcs_rows = self._load_from_gcs_csv(base_symbol, interval)
             if gcs_rows:
                 self.last_data_source = f"GCS_CSV_CACHE:gs://{self.gcs_bucket_name}"
                 return build_candle_dataframe(gcs_rows)
 
-        # Tier 3: Local CSV Cache (`data/historical/`)
         local_rows, resolved_file = self._load_from_local_csv(
             base_symbol,
             interval,
@@ -647,13 +704,18 @@ class KiteDataFeed:
         token = int(instrument_token) if instrument_token is not None else int(contract["instrument_token"])
         instrument_key = f"MCX:{contract['tradingsymbol']}"
 
-        if self.kite is not None:
+        kite_client = self.kite
+        if kite_client is None and live_only_mode():
+            raise NoLiveDataError(
+                f"No active Kite session (state={self.session.state.value}); cannot fetch a live tick."
+            )
+        if kite_client is not None:
             try:
-                quote_map = self.kite.quote([instrument_key])
+                quote_map = kite_client.quote([instrument_key])
                 q = quote_map.get(instrument_key) or next(iter(quote_map.values()), None)
                 if q:
                     ohlc = q.get("ohlc") or {}
-                    ts = q.get("timestamp") or datetime.now(IST_TZ).isoformat()
+                    ts = q.get("timestamp") or q.get("last_trade_time") or ""
                     if isinstance(ts, datetime):
                         ts = ts.isoformat()
                     return LiveTickQuote(
@@ -669,13 +731,20 @@ class KiteDataFeed:
                         timestamp=str(ts),
                         source="KITE_CONNECT_QUOTE",
                     )
+                if live_only_mode():
+                    raise NoLiveDataError(f"Kite returned an empty quote for {instrument_key}.")
+            except NoLiveDataError:
+                raise
             except Exception as exc:
                 self.session.record_error(exc)
                 logger.warning(
-                    "Kite Connect quote call failed for %s (%s); using latest cached candle tick.",
+                    "Kite Connect quote call failed for %s (%s: %s).",
                     base_symbol,
+                    type(exc).__name__,
                     exc,
                 )
+                if live_only_mode():
+                    raise NoLiveDataError(f"Kite quote failed for {base_symbol}: {type(exc).__name__}") from exc
 
         df = self.fetch_intraday_candles(base_symbol)
         last_row = df.to_dict(orient="records")[-1]
