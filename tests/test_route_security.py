@@ -59,3 +59,21 @@ class NoInventedStatsTests(unittest.TestCase):
             c = TestClient(main.app)
             self.assertEqual(c.post("/pubsub/candles", json={}).status_code, 403)
             self.assertEqual(c.post("/api/v1/pubsub/candles", json={}).status_code, 403)
+
+
+class RedisHonestyTests(unittest.TestCase):
+    def test_in_memory_fallback_is_reported(self):
+        from services.redis_client import MemorystoreRedisClient
+
+        rc = MemorystoreRedisClient(host="127.0.0.1", port=1)  # nothing listens here
+        self.assertEqual(rc.backend, "IN_MEMORY_FALLBACK")
+
+    def test_brief_warns_on_fallback(self):
+        from datetime import datetime, timedelta, timezone
+
+        from core import daily_jobs
+
+        rep = daily_jobs.pre_market_brief(now=datetime(2026, 11, 16, 8, 45, tzinfo=timezone(timedelta(hours=5, minutes=30))),
+                                          session={"session_state": "ACTIVE"}, contracts={}, levels={}, news={"status": "OK"},
+                                          redis_backend="IN_MEMORY_FALLBACK")
+        self.assertTrue(any("in-memory fallback" in w for w in rep["warnings"]))

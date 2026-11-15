@@ -633,15 +633,18 @@ async def get_dashboard_state() -> dict[str, Any]:
 
 async def _measured_system_health(runner: LiveEngineRunner, ledger: dict[str, Any]) -> dict[str, Any]:
     """Statuses are measured, or say plainly that the component is not used/monitored."""
+    backend = "UNKNOWN"
     try:
         rc = _ensure_redis_client()
         rc.client.set("health:probe", "1", ex=30)
         redis_ok = rc.client.get("health:probe") == "1"
+        backend = rc.backend
     except Exception:
         redis_ok = False
     snap = runner.data_feed.session.snapshot()
     return {
-        "redis": {"status": "CONNECTED" if redis_ok else "DOWN", "baseline_capital_inr": ledger["baseline_capital_inr"]},
+        "redis": {"status": ("CONNECTED" if backend == "MEMORYSTORE" else "IN_MEMORY_FALLBACK") if redis_ok else "DOWN",
+                  "backend": backend, "baseline_capital_inr": ledger["baseline_capital_inr"]},
         "pubsub_webhook": {"status": "NOT_MONITORED", "endpoint": "/pubsub/candles"},
         "kite_ws_daemon": {
             "status": "REST_POLLING" if snap["session_state"] == "ACTIVE" else snap["session_state"],
@@ -665,7 +668,13 @@ async def deep_health() -> dict[str, Any]:
         t0 = time.perf_counter()
         rc.client.set("health:probe", "1", ex=30)
         ok = rc.client.get("health:probe") == "1"
-        checks["redis"] = {"ok": bool(ok), "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+        backend = rc.backend
+        checks["redis"] = {
+            "ok": bool(ok) and backend == "MEMORYSTORE", "backend": backend,
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+            **({"warning": "Not connected to Memorystore: paper ledger, open positions and risk-limit history are lost on restart"}
+               if backend != "MEMORYSTORE" else {}),
+        }
     except Exception as exc:
         checks["redis"] = {"ok": False, "error": type(exc).__name__}
     runner = runtime.engine_runner
@@ -1147,7 +1156,7 @@ async def pre_market_report_endpoint() -> dict[str, Any]:
     global_view = await asyncio.to_thread(global_markets.build_view, now.astimezone(timezone.utc), ref_close)
     report = daily_jobs.pre_market_brief(
         now=now, session=runner.data_feed.session.snapshot(), contracts=contracts, levels=levels, news=news,
-        global_view=global_view,
+        global_view=global_view, redis_backend=_ensure_redis_client().backend,
     )
     report["stored_at"] = await asyncio.to_thread(daily_jobs.write_report, bucket, "pre", now.date(), report)
     return report
