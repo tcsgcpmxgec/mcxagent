@@ -235,13 +235,27 @@ class MarketLifecycleRoutineService:
     ) -> GlobalParitySnapshot:
         """Sync overnight NYMEX WTI, ICE Brent, and USD/INR parity and cache in Redis."""
         overrides = parity_overrides or {}
-        wti_usd = float(overrides.get("wti_usd") or os.getenv("OVERNIGHT_WTI_USD", "72.40"))
-        brent_usd = float(overrides.get("brent_usd") or os.getenv("OVERNIGHT_BRENT_USD", "76.10"))
-        usdinr = float(overrides.get("usdinr") or os.getenv("OVERNIGHT_USDINR", "84.85"))
+        # No built-in default prices: use explicit overrides, else live quotes, else zeros (flagged), never invented values.
+        live: dict[str, float] = {}
+        if not all(overrides.get(k) for k in ("wti_usd", "brent_usd", "usdinr")):
+            try:
+                from core import global_markets
+
+                view = global_markets.build_view(datetime.now(timezone.utc), None)
+                inst = view["instruments"]
+                live = {"wti_usd": inst["WTI"].get("last"), "brent_usd": inst["BRENT"].get("last"),
+                        "usdinr": inst["USDINR"].get("last")}
+            except Exception as exc:  # pragma: no cover - network dependent
+                logger.warning("Live global parity unavailable: %s", exc)
+        wti_usd = float(overrides.get("wti_usd") or live.get("wti_usd") or 0.0)
+        brent_usd = float(overrides.get("brent_usd") or live.get("brent_usd") or 0.0)
+        usdinr = float(overrides.get("usdinr") or live.get("usdinr") or 0.0)
 
         spread = round(brent_usd - wti_usd, 4)
         implied_mcx_inr = round(wti_usd * usdinr, 2)
         now_ist = datetime.now(IST_TIMEZONE).isoformat()
+        if min(wti_usd, brent_usd, usdinr) <= 0:
+            now_ist = f"UNAVAILABLE ({now_ist})"
 
         snapshot = GlobalParitySnapshot(
             wti_usd=round(wti_usd, 2),
@@ -308,16 +322,11 @@ class MarketLifecycleRoutineService:
 
         # 4. Compute initial Central Pivot Range (CPR) boundaries for CRUDEOIL and CRUDEOILM
         prior_ohlc_map = req.get("prior_session_ohlc") or {}
-        cpr_crudeoil = self._compute_initial_session_cpr(
-            CRUDEOIL.symbol,
-            prior_ohlc_map.get(CRUDEOIL.symbol),
-            implied_parity_inr=parity.implied_mcx_inr_per_bbl,
-        )
-        cpr_crudeoilm = self._compute_initial_session_cpr(
-            CRUDEOILM.symbol,
-            prior_ohlc_map.get(CRUDEOILM.symbol),
-            implied_parity_inr=parity.implied_mcx_inr_per_bbl,
-        )
+        def _cpr(symbol: str) -> dict[str, Any]:
+            ohlc = prior_ohlc_map.get(symbol)
+            if not ohlc:  # never fabricate a pivot range from parity; the real one is in /api/admin/pre-market-report
+                return {"status": "UNAVAILABLE", "reason": "no prior_session_ohlc supplied"}
+            return asdict(self._compute_initial_session_cpr(symbol, ohlc, implied_parity_inr=parity.implied_mcx_inr_per_bbl))
 
         report = PreMarketRoutineReport(
             routine="PRE_MARKET_0845_IST",
@@ -328,10 +337,7 @@ class MarketLifecycleRoutineService:
             capital_baseline_inr=baseline_inr,
             effective_equity_inr=effective_equity,
             global_parity=parity.to_dict(),
-            initial_cpr={
-                CRUDEOIL.symbol: asdict(cpr_crudeoil),
-                CRUDEOILM.symbol: asdict(cpr_crudeoilm),
-            },
+            initial_cpr={CRUDEOIL.symbol: _cpr(CRUDEOIL.symbol), CRUDEOILM.symbol: _cpr(CRUDEOILM.symbol)},
             status="READY_FOR_MARKET_OPEN" if (broker_valid and redis_healthy) else "DEGRADED",
         )
         logger.info("Pre-Market routine completed: status=%s", report.status)
