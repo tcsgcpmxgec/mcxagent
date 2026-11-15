@@ -17,6 +17,7 @@ from core.contracts import get_contract_specs
 from core.costs import max_lots_by_margin
 from core.risk_limits import check_limits
 from core.trade_manager import decide
+from core import engine_config
 from core.trade_plan import MIN_REWARD_RISK
 
 # ASSUMPTION: one rupee per side against us on market-style fills (the CRUDEOIL tick is Rs 1).
@@ -30,6 +31,7 @@ FEATURE_KEYS: Final[tuple[str, ...]] = (
     "regime", "trend_bias", "signal", "atr_14", "cpr_is_compressed", "cpr_width_pct",
     "nearest_support", "nearest_support_kind", "nearest_resistance", "nearest_resistance_kind",
     "volatility_state", "volatility_ratio", "plan_source", "win_probability", "expectancy_r",
+    "trend_detail", "candle_close_pos", "candle_upper_wick_pct", "candle_lower_wick_pct", "probability_basis",
 )
 
 
@@ -91,12 +93,13 @@ def evaluate_entry(
     geometry_ok = (stop < entry < target) if signal == "LONG" else (target < entry < stop)
     if not geometry_ok or risk <= 0:
         return PaperDecision(False, "live price is outside the planned stop/target")
-    if reward / risk < MIN_REWARD_RISK:
-        return PaperDecision(False, f"reward:risk {reward / risk:.2f} at live price below {MIN_REWARD_RISK}")
+    cfg = engine_config.get()
+    if reward / risk < cfg.min_rr:
+        return PaperDecision(False, f"reward:risk {reward / risk:.2f} at live price below {cfg.min_rr}")
 
     sizing = compute_dynamic_position_sizing(
         current_equity_inr=equity, risk_points=risk, requested_symbol=symbol,
-        max_risk_fraction=0.02 * (EVENT_RISK_SCALE if scalp else 1.0),
+        max_risk_fraction=cfg.max_risk_fraction * (EVENT_RISK_SCALE if scalp else 1.0),
     )
     if not sizing["passes_risk_cap"] or sizing.get("symbol_mismatch") or sizing["dynamic_lots"] < 1:
         return PaperDecision(False, "1 lot does not fit the risk cap")
@@ -136,7 +139,7 @@ def try_open(
     pos = redis_client.open_paper_position(
         symbol=symbol, entry_price=entry, stop_loss=stop, target_price=target, side=signal,
         lots=int(sizing["dynamic_lots"]), expectancy_r=float(quant.get("expectancy_r", 0.0)),
-        strategy_tag=STRATEGY_TAG, atr=float(quant.get("atr_14") or 0.0) or None,
+        strategy_tag=f"{STRATEGY_TAG}|{quant.get('regime')}|{signal}", atr=float(quant.get("atr_14") or 0.0) or None,
     )
     pos = redis_client.update_position(pos, management_log=f"NEWS_AT_OPEN:{quant.get('news_veto_reason') or ''}")
     journal.record({

@@ -44,6 +44,8 @@ from core.events import MODE_NORMAL, event_state
 from core.news import NewsFeed
 from core.sessions import InsufficientHistoryError
 from data_feed import KiteDataFeed, NoLiveDataError
+from core import engine_config
+from core.measured_prob import MeasuredRates
 from quant_engine import QuantEngine
 from rag_knowledge import MCXRAGKnowledgeBase
 from services.redis_client import INITIAL_PAPER_CAPITAL_INR, MemorystoreRedisClient
@@ -441,6 +443,13 @@ class LiveEngineRunner:
             logger.warning("Redis tick/MTM update failed for %s: %s", base_symbol, exc)
 
         quant = QuantEngine(symbol=base_symbol)
+        try:
+            quant.rates = MeasuredRates.from_closed_trades(
+                [t if isinstance(t, dict) else t.to_dict() for t in self.redis_client.list_closed_trades(limit=500)],
+                min_trades=engine_config.get().min_trades_for_prob,
+            )
+        except Exception as exc:  # measured rates are optional; without them the gate uses pass/fail rules
+            logger.warning("Could not load measured win rates: %s", exc)
         try:
             snapshot = await asyncio.to_thread(
                 quant.evaluate_frame,

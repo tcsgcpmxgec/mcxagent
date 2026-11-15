@@ -18,10 +18,13 @@ import time
 from typing import Any, Final
 
 from core.contracts import get_contract_specs, normalize_base_symbol
-from core import features
-from core.levels import build_levels, nearest_levels
+from core import engine_config, features
+from core.candles import candle_features, check_entry
+from core.levels import build_levels, nearest_levels, session_vwap
+from core.measured_prob import MeasuredRates, setup_key
+from core.trend import fast_trend
 from core.sessions import InsufficientHistoryError, prepare_session_window, session_date
-from core.trade_plan import PlanRejection, plan_trade
+from core.trade_plan import PlanRejection, plan_fixed, plan_trade
 from core.volatility import volatility_state
 from data_feed import CANONICAL_COLUMNS, CandleFrame, build_candle_dataframe
 
@@ -81,6 +84,11 @@ class VectorizedQuantSnapshot:
     baseline_stop_loss: float = 0.0
     baseline_target_price: float = 0.0
     baseline_reward_risk: float = 0.0
+    trend_detail: str = ""
+    candle_close_pos: float | None = None
+    candle_upper_wick_pct: float | None = None
+    candle_lower_wick_pct: float | None = None
+    probability_basis: str = "assumed"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -321,6 +329,26 @@ def _row_session(rec: dict[str, Any]) -> Any:
     return session_date(ts) if ts is not None else None
 
 
+def _build_plan(cfg: Any, direction: str, price: float, atr: float, levels: list[Any]) -> Any:
+    """Stop and target by the configured mode: levels (beyond the nearest level), points, or ATR."""
+    if cfg.plan_mode == "points":
+        return plan_fixed(direction, price, cfg.stop_points, cfg.target_points, min_rr=cfg.min_rr, label="FIXED_POINTS")
+    if cfg.plan_mode == "atr":
+        risk = cfg.atr_stop_mult * atr
+        if cfg.min_stop_points > 0:
+            risk = max(risk, cfg.min_stop_points)
+        if cfg.max_stop_points > 0:
+            risk = min(risk, cfg.max_stop_points)
+        return plan_fixed(direction, price, risk, risk * cfg.atr_target_rr, min_rr=cfg.min_rr, label="VOLATILITY")
+    return plan_trade(
+        direction, price, atr, levels, min_stop_atr=cfg.min_stop_atr, max_stop_atr=cfg.max_stop_atr, min_rr=cfg.min_rr,
+        min_stop_points=cfg.min_stop_points, max_stop_points=cfg.max_stop_points,
+    )
+
+
+_PLAN_SOURCE: Final[dict[str, str]] = {"levels": "STRUCTURE", "points": "FIXED_POINTS", "atr": "VOLATILITY"}
+
+
 class QuantEngine:
     """Vectorized Quantitative Engine operating on `data_feed.py` candle frames."""
 
@@ -337,6 +365,7 @@ class QuantEngine:
         self.atr_period = atr_period
         self.num_profile_bins = num_profile_bins
         self.min_expectancy_r = min_expectancy_r
+        self.rates: MeasuredRates | None = None  # set by the caller (live runner / replay) for measured probability
 
     def enrich_dataframe(self, df: Any) -> Any:
         """Append vectorized `atr_14`, `cpr_pivot`, `cpr_tc`, `cpr_bc`, and `poc_price` columns to `df`."""
@@ -428,6 +457,14 @@ class QuantEngine:
         else:
             trend_bias = "NEUTRAL"
 
+        cfg = engine_config.get()
+        trend_detail = ""
+        current_rows: list[dict[str, Any]] = []
+        if window is not None:
+            current_rows = [r for r in records if _row_session(r) == window.current_date]
+        if cfg.trend_mode == "fast" and window is not None and not zero_volume_fail_safe:
+            trend_bias, trend_detail = fast_trend(records, current_rows, latest_close)
+
         if zero_volume_fail_safe:
             regime = "ZERO_VOLUME_ILLIQUID"
         elif extreme_volatility_fail_safe:
@@ -456,7 +493,6 @@ class QuantEngine:
         plan_rejection = ""
         plan_source = "FIXED_ATR"
         if window is not None:
-            current_rows = [r for r in records if _row_session(r) == window.current_date]
             prior_rows = [r for r in records if _row_session(r) == window.prior_date]
             levels = build_levels(
                 prior_hlc=window.prior_hlc,
@@ -477,13 +513,24 @@ class QuantEngine:
                 "volatility_ratio": vol.expansion_ratio,
             }
             if features.structure_plan() and trend_bias != "NEUTRAL":
-                plan = plan_trade(direction, latest_close, latest_atr, levels)
+                plan = _build_plan(cfg, direction, latest_close, latest_atr, levels)
                 if isinstance(plan, PlanRejection):
                     plan_rejection = plan.reason
-                    plan_source = "STRUCTURE_REJECTED"
+                    plan_source = f"{_PLAN_SOURCE.get(cfg.plan_mode, 'STRUCTURE')}_REJECTED"
                 else:
                     stop_loss, target_price, rr_ratio = plan.stop, plan.target, plan.reward_risk
-                    plan_source = "STRUCTURE"
+                    plan_source = _PLAN_SOURCE.get(cfg.plan_mode, "STRUCTURE")
+            cf = candle_features(last_bar)
+            extras.update({"candle_close_pos": cf["close_pos"], "candle_upper_wick_pct": cf["upper_wick_pct"],
+                           "candle_lower_wick_pct": cf["lower_wick_pct"]})
+            if cfg.candle_filter and trend_bias != "NEUTRAL" and not plan_rejection:
+                ok, why, _ = check_entry(
+                    direction, last_bar, atr=latest_atr, support=support.price if support else None,
+                    resistance=resistance.price if resistance else None, vwap=session_vwap(current_rows),
+                    max_extension_atr=cfg.max_extension_atr,
+                )
+                if not ok:
+                    plan_rejection = f"candle filter: {why}"
 
         win_prob = 0.45
         if trend_bias != "NEUTRAL":
@@ -495,8 +542,20 @@ class QuantEngine:
         if regime in ("ROTATIONAL_CHOP", "ZERO_VOLUME_ILLIQUID", "EXTREME_VOLATILITY_SHOCK"):
             win_prob -= 0.12
         win_prob = round(max(0.20, min(0.75, win_prob)), 4)
+        prob_basis = "assumed"
+        rule_only = False
+        if cfg.prob_mode == "measured":
+            rate = self.rates.get(setup_key(regime, direction)) if self.rates is not None else None
+            if rate is not None:
+                win_prob = round(max(0.05, min(0.95, rate[0])), 4)
+                prob_basis = f"measured on {rate[1]} trades"
+            else:
+                seen = self.rates.count(setup_key(regime, direction)) if self.rates is not None else 0
+                prob_basis = f"unmeasured ({seen}/{cfg.min_trades_for_prob} trades): pass/fail rules only"
+                win_prob = 0.0
+                rule_only = True
 
-        if zero_volume_fail_safe:
+        if zero_volume_fail_safe or rule_only:
             expectancy_r = 0.0
         else:
             expectancy_r = round((win_prob * rr_ratio) - ((1.0 - win_prob) * 1.0), 4)
@@ -504,7 +563,7 @@ class QuantEngine:
         passes_gate = bool(
             not zero_volume_fail_safe
             and not extreme_volatility_fail_safe
-            and expectancy_r >= self.min_expectancy_r
+            and (rule_only or expectancy_r >= self.min_expectancy_r)
             and trend_bias != "NEUTRAL"
             and not plan_rejection
         )
@@ -545,6 +604,8 @@ class QuantEngine:
             baseline_stop_loss=baseline_stop,
             baseline_target_price=baseline_target,
             baseline_reward_risk=round(baseline_rr, 4),
+            trend_detail=trend_detail,
+            probability_basis=prob_basis,
             **extras,
         )
 

@@ -32,7 +32,7 @@ class AdminStatusTests(unittest.TestCase):
     def test_healthy_system_only_flags_assumptions(self):
         r = args()
         self.assertEqual(r["overall"], "WARN")
-        self.assertEqual(set(r["needs_action"]), {"costs", "winprob"})
+        self.assertEqual(set(r["needs_action"]), {"costs"})  # win probability is measured per setup by default
         self.assertEqual(r["counts"]["FAIL"], 0)
 
     def test_expired_kite_is_a_failure_with_a_connect_action(self):
@@ -71,9 +71,18 @@ class AdminStatusTests(unittest.TestCase):
         early = datetime(2026, 11, 16, 7, 0, tzinfo=IST_TZ)
         self.assertEqual(row(args(now=early, reports={"pre_today": False, "post_prev": True}), "pre")["status"], "INFO")
 
-    def test_win_probability_ok_only_after_enough_trades(self):
-        self.assertEqual(row(args(closed_trades=30), "winprob")["status"], "OK")
-        self.assertEqual(row(args(closed_trades=29), "winprob")["status"], "WARN")
+    def test_assumed_win_probability_ok_only_after_enough_trades(self):
+        from dataclasses import replace
+
+        from core import engine_config
+
+        with engine_config.use(replace(engine_config.get(), prob_mode="assumed")):
+            self.assertEqual(row(args(closed_trades=30), "winprob")["status"], "OK")
+            self.assertEqual(row(args(closed_trades=29), "winprob")["status"], "WARN")
+
+    def test_measured_mode_is_info_and_settings_row_present(self):
+        self.assertEqual(row(args(closed_trades=3), "winprob")["status"], "INFO")
+        self.assertIn("trend fast", row(args(), "settings")["detail"])
 
 
 if __name__ == "__main__":

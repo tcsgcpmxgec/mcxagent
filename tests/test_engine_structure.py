@@ -54,10 +54,12 @@ class StructurePlanTests(unittest.TestCase):
 
     def test_flag_off_restores_fixed_atr_plan(self):
         os.environ["FEATURE_STRUCTURE_PLAN"] = "false"
+        os.environ["ENGINE_CANDLE_FILTER"] = "off"  # the candle filter is a separate switch
         try:
             s = self.snap()
         finally:
             del os.environ["FEATURE_STRUCTURE_PLAN"]
+            del os.environ["ENGINE_CANDLE_FILTER"]
         self.assertEqual(s.plan_source, "FIXED_ATR")
         self.assertEqual(s.plan_rejection, "")
         self.assertEqual(s.stop_loss, s.baseline_stop_loss)
