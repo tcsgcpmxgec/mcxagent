@@ -16,7 +16,9 @@ from core.risk_limits import MAX_DAILY_LOSS_FRACTION, MAX_TRADES_PER_DAY, check_
 
 # Plain-English list of what the engine now does. Shown in the dashboard so changes are visible.
 WHATS_NEW: tuple[str, ...] = (
-    "Stops and targets sit at real support/resistance levels, sized by current volatility. Trades with no room are skipped.",
+    "Trend is read faster: swing structure, VWAP side and slope, and the opening-range break. Entries are refused when the signal candle closes against the trade, was rejected at the next level, or is stretched far from VWAP.",
+    "Stops and targets sit at real support/resistance levels (min 1 ATR) or in fixed crude points or ATR, by setting. Trades with no room are skipped.",
+    "Win rates are measured from paper trades per setup. Until a setup has 30 trades the gate uses pass/fail rules, and a setup that keeps losing is blocked.",
     "Open trades are managed live: stop to breakeven at +1R, trail behind the best price, exit stale trades. A stop is only ever tightened.",
     "EIA day: no new trades only from 3 min before to 2 min after the print. Open trades are kept, with profit locked at breakeven. Trading resumes with half risk and faster management.",
     "News agent reads live headlines. A fresh high-impact headline blocks new council entries and tightens or exits open trades.",

@@ -36,8 +36,25 @@ class PlanRejection:
     reason: str
 
 
+def plan_fixed(direction: str, price: float, risk: float, reward: float, *, min_rr: float = MIN_REWARD_RISK,
+               label: str = "FIXED_POINTS") -> TradePlan | PlanRejection:
+    """Stop and target a fixed distance from the price (crude points, or ATR multiples already converted)."""
+    if direction not in ("LONG", "SHORT"):
+        return PlanRejection(f"unknown direction {direction!r}")
+    if risk <= 0 or reward <= 0:
+        return PlanRejection("stop and target distances must be positive")
+    rr = reward / risk
+    if rr < min_rr:
+        return PlanRejection(f"fixed plan gives {rr:.2f}R (min {min_rr})")
+    sign = 1.0 if direction == "LONG" else -1.0
+    return TradePlan(direction, round(price, 4), round(price - sign * risk, 4), round(price + sign * reward, 4),
+                     round(risk, 4), round(reward, 4), round(rr, 4), label, label)
+
+
 def plan_trade(
-    direction: str, price: float, atr: float, levels: list[Level]
+    direction: str, price: float, atr: float, levels: list[Level], *,
+    min_stop_atr: float = MIN_STOP_ATR, max_stop_atr: float = MAX_STOP_ATR, min_rr: float = MIN_REWARD_RISK,
+    min_stop_points: float = 0.0, max_stop_points: float = 0.0,
 ) -> TradePlan | PlanRejection:
     if atr <= 0:
         return PlanRejection("ATR is not positive")
@@ -56,17 +73,20 @@ def plan_trade(
     buffer = STOP_BUFFER_ATR * atr
     stop = stop_lv.price - buffer if direction == "LONG" else stop_lv.price + buffer
     risk = abs(price - stop)
-    if risk < MIN_STOP_ATR * atr:
-        risk = MIN_STOP_ATR * atr
+    floor = max(min_stop_atr * atr, min_stop_points)
+    if risk < floor:
+        risk = floor
         stop = price - risk if direction == "LONG" else price + risk
-    if risk > MAX_STOP_ATR * atr:
-        return PlanRejection(f"structural stop is {risk / atr:.2f} ATR away (max {MAX_STOP_ATR})")
+    if risk > max_stop_atr * atr:
+        return PlanRejection(f"structural stop is {risk / atr:.2f} ATR away (max {max_stop_atr})")
+    if max_stop_points > 0 and risk > max_stop_points:
+        return PlanRejection(f"structural stop is {risk:.0f} points away (max {max_stop_points:.0f})")
 
     reward = abs(target_lv.price - price)
     rr = reward / risk
-    if rr < MIN_REWARD_RISK:
+    if rr < min_rr:
         return PlanRejection(
-            f"no room: nearest {target_lv.kind} gives {rr:.2f}R (min {MIN_REWARD_RISK})"
+            f"no room: nearest {target_lv.kind} gives {rr:.2f}R (min {min_rr})"
         )
     return TradePlan(
         direction, round(price, 4), round(stop, 4), round(target_lv.price, 4),

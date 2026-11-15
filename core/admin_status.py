@@ -130,10 +130,22 @@ def build_status(
                      f"brokerage Rs {costs['brokerage']}/order, CTT {costs['ctt'] * 100:.3f}%, margin {costs['margin'] * 100:.0f}% of value, "
                      f"exit slippage {costs['exit_slip']} pt",
                      "These are assumptions. Check them once against Kite's brokerage and margin calculators; override with env vars."))
-    measured = closed_trades >= MIN_TRADES_TO_TUNE
-    rows.append(_row("winprob", "Win probability", "OK" if measured else "WARN",
-                     f"{closed_trades} paper trades measured so far (need {MIN_TRADES_TO_TUNE})",
-                     "The entry gate still uses an assumed win probability. Replace it with measured rates after enough paper trades."))
+    from core import engine_config
+
+    cfg = engine_config.get()
+    if cfg.prob_mode == "measured":
+        rows.append(_row("winprob", "Win probability", "INFO",
+                         f"measured per setup (regime + side) from paper trades; a setup with fewer than {cfg.min_trades_for_prob} trades "
+                         f"uses pass/fail rules only ({closed_trades} paper trades so far)"))
+    else:
+        measured = closed_trades >= MIN_TRADES_TO_TUNE
+        rows.append(_row("winprob", "Win probability", "OK" if measured else "WARN",
+                         f"{closed_trades} paper trades measured so far (need {MIN_TRADES_TO_TUNE})",
+                         "The entry gate uses an assumed win probability (ENGINE_PROB_MODE=assumed). Switch to measured."))
+    rows.append(_row("settings", "Engine settings", "INFO",
+                     f"plan {cfg.plan_mode}" + (f" ({cfg.stop_points:g}/{cfg.target_points:g} pts)" if cfg.plan_mode == "points" else "")
+                     + f", trend {cfg.trend_mode}, candle filter {'on' if cfg.candle_filter else 'off'}, "
+                     f"min stop {cfg.min_stop_atr:g} ATR, min R:R {cfg.min_rr:g}, risk per trade {cfg.max_risk_fraction * 100:g}%"))
     rows.append(_row("adminkey", "Admin key", "OK" if admin_key_configured else "FAIL",
                      "configured" if admin_key_configured else "not configured: admin routes are closed",
                      "Create the ADMIN_API_KEY secret."))

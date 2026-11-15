@@ -215,6 +215,7 @@ class ClosedPaperTrade:
     expectancy_r: float
     gross_pnl_inr: Decimal = Decimal("0.00")
     costs_inr: Decimal = Decimal("0.00")
+    setup: str = ""  # strategy tag of the position, e.g. auto_rule|TRENDING|LONG (used for measured win rates)
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -726,6 +727,7 @@ class MemorystoreRedisClient:
             expectancy_r=pos.expectancy_r,
             gross_pnl_inr=gross_pnl_inr,
             costs_inr=costs_inr,
+            setup=str(pos.strategy_tag or ""),
         )
 
         self.client.hdel(self._positions_hash_key(), resolved_id)

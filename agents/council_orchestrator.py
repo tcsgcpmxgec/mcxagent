@@ -38,6 +38,7 @@ except ImportError:  # pragma: no cover
     genai = None  # type: ignore[assignment]
     genai_types = None  # type: ignore[assignment]
 
+from core import engine_config
 from core.contracts import get_contract_specs, normalize_base_symbol
 from core.telemetry import log_structured_event
 from quant_engine import MIN_EXPECTANCY_R, QuantEngine, VectorizedQuantSnapshot
@@ -265,6 +266,8 @@ class QuantAnalystAgent:
             rationale = (
                 f"Quant structure confirmed: {trend_bias} ({regime}) with 14-period ATR={atr_14:.2f}, "
                 f"CPR width={cpr_width_pct:.4f}% (compressed={cpr_compressed}), close ₹{latest_close:.2f} vs POC ₹{poc_price:.2f}."
+                + (f" Trend read: {quant_metrics.get('trend_detail')}." if quant_metrics.get("trend_detail") else "")
+                + (f" Win rate: {quant_metrics.get('probability_basis')}." if quant_metrics.get("probability_basis") else "")
             )
         elif zero_volume:
             rationale = "Quant Analyst FAIL-SAFE VETO: zero-volume / illiquid bar detected (total_volume <= 0)."
@@ -298,12 +301,15 @@ class QuantAnalystAgent:
                 "volatility_state": quant_metrics.get("volatility_state", ""),
                 "plan_source": quant_metrics.get("plan_source", ""),
                 "plan_rejection": plan_rejection,
+                "trend_detail": quant_metrics.get("trend_detail", ""),
+                "candle_close_pos": quant_metrics.get("candle_close_pos"),
+                "probability_basis": quant_metrics.get("probability_basis", ""),
             },
             rationale=rationale,
         )
 
 
-DEFAULT_MAX_RISK_FRACTION: Final[float] = 0.02
+DEFAULT_MAX_RISK_FRACTION: Final[float] = engine_config.from_env().max_risk_fraction  # env MAX_RISK_FRACTION, default 0.02
 
 
 def compute_dynamic_position_sizing(
@@ -422,7 +428,7 @@ class RiskManagerAgent:
         trade_risk_inr = sizing["total_risk_inr"]
         recommended_symbol = sizing["recommended_symbol"]
 
-        passes_expectancy = expectancy_r >= (self.min_expectancy_r - 1e-9)
+        passes_expectancy = expectancy_r >= (self.min_expectancy_r - 1e-9) or str(quant_metrics.get("probability_basis", "")).startswith("unmeasured")
         passes_capital_cap = bool(sizing["passes_risk_cap"] and 0.0 < trade_risk_inr <= max_allowed_risk_inr)
         approved = bool(passes_expectancy and passes_capital_cap)
         vote: VoteDecision = "APPROVE" if approved else "REJECT"
@@ -731,7 +737,7 @@ class MultiAgentCouncilOrchestrator:
         risk_inr = sizing["total_risk_inr"]
         max_risk_inr = sizing["max_allowed_risk_inr"]
 
-        passes_expectancy_gate = expectancy_r >= (self.min_expectancy_r - 1e-9)
+        passes_expectancy_gate = expectancy_r >= (self.min_expectancy_r - 1e-9) or str(q_dict.get("probability_basis", "")).startswith("unmeasured")
         passes_structure_gate = (
             not missing_feed
             and not zero_volume

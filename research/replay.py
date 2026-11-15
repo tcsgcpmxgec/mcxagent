@@ -19,7 +19,7 @@ Run:  python3 -m research.replay --symbol CRUDEOILM --bucket mcx01-514711-mcx-hi
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 import json
 import random
@@ -33,6 +33,8 @@ from core.contracts import get_contract_specs
 from core.costs import round_trip_cost_inr
 from core.freshness import IST_TZ
 from core.history_store import HistoryStore, history_key
+from core import engine_config
+from core.measured_prob import MeasuredRates, apply_measured, setup_key
 from core.paper_trader import FEATURE_KEYS, PAPER_EXIT_SLIPPAGE_POINTS, PAPER_SLIPPAGE_POINTS, EntryPlan, evaluate_entry
 from core.sessions import InsufficientHistoryError
 from core.trade_manager import decide
@@ -56,6 +58,7 @@ class SimPos:
     atr_at_entry: float
     opened_at: str
     lots: int
+    setup: str = ""
 
 
 def _bar_end(ts: pd.Timestamp) -> datetime:
@@ -84,12 +87,22 @@ def variant_plan(plan: EntryPlan, close_px: float, *, direction: str, friction: 
     return EntryPlan(side, entry, stop, target, plan.lots, slip, plan.event_mode)
 
 
-def replay(
+def replay(df: pd.DataFrame, symbol: str, *, cfg: engine_config.EngineConfig | None = None, **kw: Any) -> dict[str, Any]:
+    """Replay under the live engine settings, or under `cfg` (used by the sweep). See _replay for the options."""
+    if cfg is None:
+        return _replay(df, symbol, **kw)
+    with engine_config.use(cfg):
+        return _replay(df, symbol, **kw)
+
+
+def _replay(
     df: pd.DataFrame, symbol: str, *, start_equity: float | None = None, max_bars: int | None = None,
     collect: list[dict[str, Any]] | None = None, tid_prefix: str = "replay",
     friction: bool = True, direction: str = "signal", seed: int = 7,
     snap_cache: dict[int, dict[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
+    cfg = engine_config.get()
+    rates = MeasuredRates(cfg.min_trades_for_prob)
     df = df.sort_values("timestamp").reset_index(drop=True)
     multiplier = float(get_contract_specs(symbol)["pnl_multiplier"])
     baseline = float(start_equity if start_equity is not None else INITIAL_PAPER_CAPITAL_INR)
@@ -113,6 +126,8 @@ def replay(
         risk_inr = abs(p.entry_price - p.initial_stop) * multiplier * p.lots
         equity += pnl
         closed.append({"closed_at": when.isoformat(), "realized_pnl_inr": pnl})
+        if p.setup:
+            rates.add(p.setup, pnl / risk_inr if risk_inr else 0.0)
         entries.append({"event": "PAPER_CLOSED", "journal_ts": when.isoformat(), "trade_id": p.trade_id,
                         "realized_r_multiple": round(pnl / risk_inr, 4) if risk_inr else 0.0, "realized_pnl_inr": pnl,
                         "gross_pnl_inr": gross, "costs_inr": costs,
@@ -167,6 +182,8 @@ def replay(
             continue
         if q.get("signal") not in ("LONG", "SHORT"):
             continue
+        if cfg.prob_mode == "measured":
+            q = apply_measured(q, rates, quant_engine.min_expectancy_r)
         plan = evaluate_entry(quant=q, ltp=cl, now=end, symbol=symbol, equity=equity, baseline=baseline,
                               closed_trades=closed, open_positions=0)
         if isinstance(plan, EntryPlan):
@@ -178,7 +195,7 @@ def replay(
         seq += 1
         tid = f"{tid_prefix}_{seq:05d}"
         pos = SimPos(tid, plan.side, plan.entry, plan.stop, plan.stop, plan.target, plan.entry,
-                     float(q.get("atr_14") or 0.0), end.isoformat(), plan.lots)
+                     float(q.get("atr_14") or 0.0), end.isoformat(), plan.lots, setup_key(q.get("regime"), plan.side))
         entries.append({
             "event": "PAPER_OPENED", "journal_ts": end.isoformat(), "trade_id": tid, "symbol": symbol,
             "bar_ts": end.isoformat(), "side": plan.side, "entry": plan.entry, "stop": plan.stop, "target": plan.target,
@@ -316,6 +333,82 @@ def summarize_random(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
+RULE_ONLY = 10**9  # min_trades_for_prob so large that the measured gate never switches on (isolates the signal and plan)
+
+
+def sweep_configs() -> list[tuple[str, engine_config.EngineConfig]]:
+    """Fixed in advance, before looking at any result. Rule-only gate so plan and trend are compared like for like."""
+    base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY)
+    legacy = replace(engine_config.legacy(), prob_mode="measured", min_trades_for_prob=RULE_ONLY)
+    return [
+        ("A legacy engine (before upgrade)", legacy),
+        ("B upgraded: levels, fast trend, candle filter", base),
+        ("C = B with the old half-window trend", replace(base, trend_mode="half")),
+        ("D = B without the candle filter", replace(base, candle_filter=False, max_extension_atr=0.0)),
+        ("E volatility stop 1.5 ATR, target 1.5R", replace(base, plan_mode="atr", atr_stop_mult=1.5, atr_target_rr=1.5)),
+        ("F volatility stop 2.0 ATR, target 1.5R", replace(base, plan_mode="atr", atr_stop_mult=2.0, atr_target_rr=1.5)),
+        ("G fixed points 50 stop / 75 target", replace(base, plan_mode="points", stop_points=50, target_points=75)),
+        ("H fixed points 50 / 50", replace(base, plan_mode="points", stop_points=50, target_points=50, min_rr=1.0)),
+        ("I fixed points 75 / 100", replace(base, plan_mode="points", stop_points=75, target_points=100, min_rr=1.3)),
+    ]
+
+
+def _avg(rs: list[float]) -> float:
+    return round(sum(rs) / len(rs), 4) if rs else 0.0
+
+
+def sweep_one(frames: list[tuple[str, Any]], symbol: str, cfg: engine_config.EngineConfig, max_bars: int | None = None,
+              seeds: tuple[int, ...] = (1, 2, 3)) -> dict[str, Any]:
+    caches = [dict() for _ in frames]
+
+    def run(**kw: Any) -> list[dict[str, Any]]:
+        sets: list[list[dict[str, Any]]] = []
+        for idx, (_k, df) in enumerate(frames):
+            coll: list[dict[str, Any]] = []
+            replay(df, symbol, cfg=cfg, max_bars=max_bars, collect=coll, tid_prefix=f"s{idx}", snap_cache=caches[idx], **kw)
+            sets.append(coll)
+        return analysis.join_trades([e for es in sets for e in es])
+
+    sig = sorted(run(), key=lambda t: str(t["opened_ts"]))
+    rand = [_avg([t["r"] for t in run(direction="random", seed=sd)]) for sd in seeds]
+    cut = int(len(sig) * 0.6)
+    fit, check = [t["r"] for t in sig[:cut]], [t["r"] for t in sig[cut:]]
+    wins = [t["r"] for t in sig if t["r"] > 0]
+    base_r = _avg(rand)
+    return {"n": len(sig), "win_rate": round(len(wins) / len(sig), 4) if sig else 0.0, "avg_r": _avg([t["r"] for t in sig]),
+            "fit_avg_r": _avg(fit), "check_avg_r": _avg(check), "n_check": len(check),
+            "random_side_avg_r": base_r, "edge_vs_random": round(_avg([t["r"] for t in sig]) - base_r, 4),
+            "holds": bool(len(check) >= 15 and _avg(fit) > 0 and _avg(check) > 0 and _avg(check) > base_r)}
+
+
+def run_sweep(frames: list[tuple[str, Any]], symbol: str, max_bars: int | None = None) -> list[dict[str, Any]]:
+    rows = []
+    for label, cfg in sweep_configs():
+        row = {"config": label, **sweep_one(frames, symbol, cfg, max_bars)}
+        rows.append(row)
+        print(f"{label:48s} n={row['n']:4d} win={row['win_rate']:.2f} avgR={row['avg_r']:+.3f} "
+              f"fit={row['fit_avg_r']:+.3f} check={row['check_avg_r']:+.3f} random={row['random_side_avg_r']:+.3f} "
+              f"edge={row['edge_vs_random']:+.3f} {'HOLDS' if row['holds'] else 'no'}", flush=True)
+    return rows
+
+
+def _sweep(store: Any, keys: list[str], a: Any) -> int:  # pragma: no cover - needs real history
+    frames = []
+    for key in keys:
+        df = store.read(key)
+        if df is not None and not df.empty:
+            frames.append((key, df))
+    if not frames:
+        print("No usable stored history.")
+        return 2
+    print("Sweep: fixed list; trades fit on the first 60%, checked on the last 40%; baseline = random side (3 seeds). Costs included.\n")
+    rows = run_sweep(frames, a.symbol, a.max_bars)
+    with open(a.out, "w") as f:
+        json.dump({"rows": rows, "keys": [k for k, _ in frames]}, f, indent=2, default=str)
+    print(f"\nWritten: {a.out}")
+    return 0
+
+
 def _diagnose(store: Any, keys: list[str], a: Any) -> int:  # pragma: no cover - needs real history
     frames = []
     for key in keys:
@@ -347,12 +440,15 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real
     ap.add_argument("--max-bars", type=int)
     ap.add_argument("--all", action="store_true", help="replay every stored contract and combine the trades")
     ap.add_argument("--diagnose", action="store_true", help="same signals with friction off, flipped side and random side")
+    ap.add_argument("--sweep", action="store_true", help="compare the legacy engine and the upgraded settings (fixed list)")
     ap.add_argument("--continuous", action="store_true", help="use the stored continuous series instead of per-contract files")
     ap.add_argument("--out", default="replay_report.json")
     a = ap.parse_args(argv)
     store = HistoryStore(bucket=a.bucket, project_id=a.project, local_dir=a.local_dir)
     kind = "continuous" if a.continuous else "contract"
     keys = [k for k in store.list_keys() if f"/{a.symbol}/{kind}/" in k]
+    if a.sweep and keys:
+        return _sweep(store, sorted(keys), a)
     if a.diagnose and keys:
         return _diagnose(store, sorted(keys), a)
     if not keys:
