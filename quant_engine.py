@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from decimal import Decimal
+import logging
 import math
 import time
 from typing import Any, Final
@@ -28,6 +29,8 @@ from core.sessions import InsufficientHistoryError, prepare_session_window, sess
 from core.trade_plan import PlanRejection, plan_fixed, plan_trade
 from core.volatility import volatility_state
 from data_feed import CANONICAL_COLUMNS, CandleFrame, build_candle_dataframe
+
+logger = logging.getLogger(__name__)
 
 try:
     import numpy as np
