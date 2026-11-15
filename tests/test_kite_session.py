@@ -160,7 +160,8 @@ class FeedIntegrationTests(unittest.TestCase):
                 raise TokenException("Invalid api_key or access_token")
 
             def instruments(self, exchange):
-                return []
+                return [{"name": "CRUDEOIL", "instrument_type": "FUT", "tradingsymbol": "CRUDEOIL26DECFUT",
+                         "instrument_token": 1, "expiry": "2099-12-18"}]
 
         alerts = []
         sess = KiteSession(alert_fn=alerts.append)
@@ -170,10 +171,9 @@ class FeedIntegrationTests(unittest.TestCase):
                 cache_dir=tmp, kite_client=DeadKite(), session=sess,
             )
             self.assertEqual(sess.state, SessionState.ACTIVE)
-            try:
+            with self.assertRaises(Exception) as ctx:
                 feed.fetch_live_tick("CRUDEOIL")
-            except Exception:
-                pass
+            self.assertEqual(type(ctx.exception).__name__, "NoLiveDataError")
             self.assertEqual(sess.state, SessionState.EXPIRED)
             self.assertEqual(len(alerts), 1)
             self.assertIsNone(feed.kite)

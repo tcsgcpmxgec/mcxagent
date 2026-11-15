@@ -3,7 +3,8 @@
 Implements an asynchronous background monitoring loop for Cloud Run (`asia-south1`)
 anchored to the ₹20,000.00 capital baseline:
 1. Periodically polls live ticks (`fetch_live_tick`) and 5-minute intraday candles
-   (`fetch_intraday_candles`) from Zerodha Kite (`KiteDataFeed`) with seamless CSV/GCS fallback.
+   (`fetch_intraday_candles`) from Zerodha Kite (`KiteDataFeed`). Live-only: no cached or seeded data.
+   A freshness gate blocks every signal unless data is live Kite data and recent.
 2. Updates Redis Memorystore tick buffers and marks open paper positions to market.
 3. Computes vectorized quantitative metrics (`QuantEngine`: CPR compression, 14-period ATR,
    Volume Profile POC, and E >= 0.35R expectancy gate).
@@ -26,7 +27,15 @@ from typing import Any, Final, Sequence
 
 from agents.council_orchestrator import DeterministicAuditCouncilOrchestrator
 from core.contracts import normalize_base_symbol
-from data_feed import KiteDataFeed
+from core.freshness import (
+    STATUS_MARKET_CLOSED,
+    STATUS_NO_LIVE_DATA,
+    STATUS_OK,
+    STATUS_SESSION_EXPIRED,
+    check_freshness,
+    parse_timestamp,
+)
+from data_feed import KiteDataFeed, NoLiveDataError
 from quant_engine import QuantEngine
 from rag_knowledge import MCXRAGKnowledgeBase
 from services.redis_client import INITIAL_PAPER_CAPITAL_INR, MemorystoreRedisClient
@@ -75,9 +84,46 @@ class SymbolCycleReport:
     telegram_signal_id: str | None = None
     rationale: str = ""
     auto_closed_trades: list[str] = field(default_factory=list)
+    status: str = "OK"
+    status_reason: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+    @classmethod
+    def blocked(
+        cls,
+        symbol: str,
+        status: str,
+        reason: str,
+        *,
+        ltp: float = 0.0,
+        tick_source: str = "NONE",
+        candle_source: str = "NONE",
+    ) -> "SymbolCycleReport":
+        """A cycle that produced no signal because data was missing, stale or the market was closed."""
+        return cls(
+            symbol=symbol,
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            ltp=ltp,
+            tick_source=tick_source,
+            candle_source=candle_source,
+            atr_14=0.0,
+            cpr_width_pct=0.0,
+            cpr_is_compressed=False,
+            poc_price=0.0,
+            expectancy_r=0.0,
+            passes_quant_gate=False,
+            council_decision="NO_DECISION",
+            unanimous_consensus=False,
+            votes_for_approve=0,
+            total_agents=0,
+            direction="NO_TRADE",
+            telegram_dispatched=False,
+            rationale=reason,
+            status=status,
+            status_reason=reason,
+        )
 
 
 @dataclass(slots=True)
@@ -117,7 +163,9 @@ class LiveEngineRunner:
         council_orchestrator: DeterministicAuditCouncilOrchestrator | None = None,
         dispatch_alerts: bool = True,
         respect_market_hours: bool | None = None,
+        clock: Any | None = None,
     ) -> None:
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
         self.project_id = (
             project_id
             or os.getenv("GCP_PROJECT_ID")
@@ -132,7 +180,7 @@ class LiveEngineRunner:
         self.respect_market_hours = (
             respect_market_hours
             if respect_market_hours is not None
-            else os.getenv("RESPECT_MCX_MARKET_HOURS", "false").lower() in ("1", "true", "yes")
+            else os.getenv("RESPECT_MCX_MARKET_HOURS", "true").lower() in ("1", "true", "yes")
         )
 
         self.data_feed = data_feed or KiteDataFeed(project_id=self.project_id)
@@ -161,6 +209,64 @@ class LiveEngineRunner:
         self._stop_event = asyncio.Event()
         # Deduplication key: symbol -> last alerted (latest_timestamp, direction)
         self._last_alerted_bar: dict[str, tuple[str, str]] = {}
+        # Last observed connection facts per symbol (read by /api/connection/status; no network calls).
+        self._connection: dict[str, dict[str, Any]] = {}
+
+    def _record_blocked(
+        self,
+        symbol: str,
+        status: str,
+        reason: str,
+        *,
+        ltp: float = 0.0,
+        tick_source: str = "NONE",
+        candle_source: str = "NONE",
+        tick_ts: Any = None,
+        last_candle_ts: Any = None,
+    ) -> SymbolCycleReport:
+        """Record a no-signal cycle. WARNING for data problems; closed market is routine (INFO)."""
+        level = logging.INFO if status == STATUS_MARKET_CLOSED else logging.WARNING
+        logger.log(level, "No signal for %s: %s (%s)", symbol, status, reason)
+        conn = self._connection.setdefault(symbol, {})
+        conn.update(
+            {
+                "status": status,
+                "status_reason": reason,
+                "tick_source": tick_source,
+                "candle_source": candle_source,
+            }
+        )
+        if tick_ts is not None:
+            conn["tick_ts"] = str(tick_ts)
+        if last_candle_ts is not None:
+            conn["last_candle_ts"] = str(last_candle_ts)
+        report = SymbolCycleReport.blocked(
+            symbol, status, reason, ltp=round(ltp, 2), tick_source=tick_source, candle_source=candle_source
+        )
+        self.state.last_reports[symbol] = report.to_dict()
+        return report
+
+    def connection_status(self) -> dict[str, Any]:
+        """Connection health from the last cycle. Makes no network calls and exposes no secrets."""
+        now = self._clock()
+        symbols: dict[str, Any] = {}
+        for sym in self.symbols:
+            info = dict(self._connection.get(sym, {}))
+            tick_dt = parse_timestamp(info.get("tick_ts"))
+            info["tick_age_s"] = round((now - tick_dt).total_seconds(), 1) if tick_dt else None
+            contract = (getattr(self.data_feed, "_cached_mcx_contracts", {}) or {}).get(sym)
+            if contract:
+                info["active_contract"] = contract.get("tradingsymbol")
+                info["expiry"] = contract.get("expiry")
+                info["days_to_expiry"] = contract.get("days_to_expiry")
+            symbols[sym] = info
+        return {
+            **self.data_feed.session.snapshot(),
+            "market_open": is_mcx_market_open(now),
+            "respect_market_hours": self.respect_market_hours,
+            "cycle_count": self.state.cycle_count,
+            "symbols": symbols,
+        }
 
     async def evaluate_symbol(
         self,
@@ -171,8 +277,24 @@ class LiveEngineRunner:
         """Poll live tick & intraday candles for `symbol`, run Quant + Council Audit, and alert on 4/4 approval."""
         base_symbol = normalize_base_symbol(symbol)
 
-        # 1. Poll live tick, update Redis tick buffer + MTM, and auto-close any triggered SL/Target positions
-        raw_tick = await asyncio.to_thread(self.data_feed.fetch_live_tick, base_symbol)
+        now = self._clock()
+
+        # 0. Gates that need no network: market hours and Kite session state.
+        if self.respect_market_hours and not is_mcx_market_open(now):
+            return self._record_blocked(base_symbol, STATUS_MARKET_CLOSED, "outside MCX trading hours")
+        session = self.data_feed.session
+        if not session.is_active:
+            return self._record_blocked(
+                base_symbol,
+                STATUS_SESSION_EXPIRED,
+                f"Kite session is {session.state.value}; log in again to resume signals",
+            )
+
+        # 1. Poll the live tick and verify it is live and fresh BEFORE using it for MTM or exits.
+        try:
+            raw_tick = await asyncio.to_thread(self.data_feed.fetch_live_tick, base_symbol)
+        except NoLiveDataError as exc:
+            return self._record_blocked(base_symbol, STATUS_NO_LIVE_DATA, str(exc))
         tick: dict[str, Any] = (
             raw_tick.to_dict()
             if hasattr(raw_tick, "to_dict") and callable(raw_tick.to_dict)
@@ -180,8 +302,53 @@ class LiveEngineRunner:
         )
         ltp = float(tick.get("ltp", tick.get("last_price", 0.0)))
         tick_source = str(tick.get("source", "UNKNOWN"))
-        auto_closed_ids: list[str] = []
+        tick_ts = tick.get("timestamp")
 
+        # 2. Fetch 5-minute candles and run the freshness gate on both feeds.
+        try:
+            candle_df = await asyncio.to_thread(
+                self.data_feed.fetch_intraday_candles,
+                base_symbol,
+                interval=self.interval,
+            )
+        except NoLiveDataError as exc:
+            return self._record_blocked(
+                base_symbol, STATUS_NO_LIVE_DATA, str(exc), ltp=ltp, tick_source=tick_source, tick_ts=tick_ts
+            )
+        candle_source = self.data_feed.last_data_source
+        last_candle_ts = None
+        if not candle_df.empty:
+            last_candle_ts = candle_df.to_dict(orient="records")[-1].get("timestamp")
+
+        fresh = check_freshness(
+            tick_ts=tick_ts,
+            tick_source=tick_source,
+            last_candle_ts=last_candle_ts,
+            candle_source=candle_source,
+            interval=self.interval,
+            now=now,
+        )
+        self._connection[base_symbol] = {
+            "tick_source": tick_source,
+            "candle_source": candle_source,
+            "tick_ts": str(tick_ts) if tick_ts else None,
+            "last_candle_ts": str(last_candle_ts) if last_candle_ts is not None else None,
+            "status": fresh.status,
+            "status_reason": fresh.reason,
+        }
+        if not fresh.ok:
+            return self._record_blocked(
+                base_symbol,
+                fresh.status,
+                fresh.reason,
+                ltp=ltp,
+                tick_source=tick_source,
+                candle_source=candle_source,
+                tick_ts=tick_ts,
+                last_candle_ts=last_candle_ts,
+            )
+
+        auto_closed_ids: list[str] = []
         try:
             self.redis_client.buffer_tick(
                 symbol=base_symbol,
@@ -196,15 +363,7 @@ class LiveEngineRunner:
             )
             auto_closed_ids = [c.trade_id for c in closed_list]
         except Exception as exc:
-            logger.debug("Redis tick/MTM update skipped for %s: %s", base_symbol, exc)
-
-        # 2. Fetch 5-minute intraday candles and run vectorized QuantEngine
-        candle_df = await asyncio.to_thread(
-            self.data_feed.fetch_intraday_candles,
-            base_symbol,
-            interval=self.interval,
-        )
-        candle_source = self.data_feed.last_data_source
+            logger.warning("Redis tick/MTM update failed for %s: %s", base_symbol, exc)
 
         quant = QuantEngine(symbol=base_symbol)
         snapshot = await asyncio.to_thread(

@@ -35,7 +35,7 @@ from broker_executor import BrokerExecutor, get_broker_executor
 from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
 from core.telemetry import get_recent_telemetry_events, log_structured_event
-from data_feed import CandleFrame, KiteDataFeed
+from data_feed import CandleFrame, KiteDataFeed, NoLiveDataError
 from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
 from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
 from engine_runner import LiveEngineRunner
@@ -675,12 +675,15 @@ async def run_quantitative_backtest_endpoint(
     feed = KiteDataFeed(
         project_id=config.project_id if (config := runtime.config) else None
     )
-    candle_df = await asyncio.to_thread(
-        feed.fetch_intraday_candles,
-        base_symbol,
-        interval=resolved_interval,
-        csv_path=csv_path,
-    )
+    try:
+        candle_df = await asyncio.to_thread(
+            feed.fetch_intraday_candles,
+            base_symbol,
+            interval=resolved_interval,
+            csv_path=csv_path,
+        )
+    except NoLiveDataError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
 
     quant = QuantEngine(symbol=base_symbol)
     enriched_df = quant.enrich_dataframe(candle_df)
@@ -963,6 +966,13 @@ async def telegram_webhook_handler(update: dict[str, Any]) -> dict[str, Any]:
     return await runtime.telegram_bot.handle_webhook_update(update)
 
 
+@app.get("/api/connection/status", status_code=status.HTTP_200_OK)
+async def get_connection_status() -> dict[str, Any]:
+    """Live-data health: session state, tick age, sources, active contract. No secrets, no network calls."""
+    runner = _ensure_engine_runner()
+    return runner.connection_status()
+
+
 @app.get("/api/kite/status", status_code=status.HTTP_200_OK)
 async def get_kite_session_status() -> dict[str, Any]:
     """Return live Zerodha Kite Connect credential & market feed status."""
@@ -972,9 +982,21 @@ async def get_kite_session_status() -> dict[str, Any]:
     access_token = (os.environ.get("BROKER_ACCESS_TOKEN") or feed.access_token or "").strip()
     connected = bool(feed.kite is not None and api_key and access_token)
 
-    tick = await asyncio.to_thread(feed.fetch_live_tick, "CRUDEOILM")
-    crude_contract = await asyncio.to_thread(feed.resolve_active_mcx_contract, "CRUDEOIL")
-    crude_mini_contract = await asyncio.to_thread(feed.resolve_active_mcx_contract, "CRUDEOILM")
+    tick_source, tick_ltp = "NO_LIVE_DATA", None
+    try:
+        tick = await asyncio.to_thread(feed.fetch_live_tick, "CRUDEOILM")
+        tick_source, tick_ltp = tick.source, tick.ltp
+    except NoLiveDataError as exc:
+        logger.warning("Kite status: no live tick (%s)", exc)
+
+    async def _contract(sym: str) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(feed.resolve_active_mcx_contract, sym)
+        except NoLiveDataError as exc:
+            return {"error": str(exc)}
+
+    crude_contract = await _contract("CRUDEOIL")
+    crude_mini_contract = await _contract("CRUDEOILM")
 
     return {
         "connected": connected,
@@ -982,8 +1004,8 @@ async def get_kite_session_status() -> dict[str, Any]:
         "access_token_configured": bool(access_token),
         "api_key_masked": f"{api_key[:4]}***{api_key[-2:]}" if len(api_key) > 6 else ("SET" if api_key else ""),
         "login_url": feed.get_login_url(api_key) if api_key else "",
-        "tick_source": tick.source,
-        "latest_crudeoilm_ltp": tick.ltp,
+        "tick_source": tick_source,
+        "latest_crudeoilm_ltp": tick_ltp,
         "contracts": {
             "CRUDEOIL": crude_contract,
             "CRUDEOILM": crude_mini_contract,
