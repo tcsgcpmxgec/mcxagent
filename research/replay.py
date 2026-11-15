@@ -349,10 +349,26 @@ def scalp_configs() -> list[tuple[str, engine_config.EngineConfig]]:
     ]
 
 
+def pa_configs() -> list[tuple[str, engine_config.EngineConfig]]:
+    """Third fixed list: does requiring price-action confirmation help? Fixed before looking at any result."""
+    base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY)
+    pts = replace(base, plan_mode="points", min_rr=0.5, stop_points=15, target_points=20)
+    return [
+        ("P1 reference: upgraded engine, no pattern rule", base),
+        ("P2 + needs 1 confirming pattern", replace(base, price_action="confirm", pa_min_confirmations=1)),
+        ("P3 + needs 2 confirming patterns", replace(base, price_action="confirm", pa_min_confirmations=2)),
+        ("P4 reference: 15 stop / 20 target points", pts),
+        ("P5 = P4 + needs 1 confirming pattern", replace(pts, price_action="confirm", pa_min_confirmations=1)),
+        ("P6 volatility 1.5 ATR / 1.5R + needs 1 pattern", replace(base, plan_mode="atr", atr_stop_mult=1.5, atr_target_rr=1.5, price_action="confirm")),
+    ]
+
+
 def sweep_configs(which: str = "main") -> list[tuple[str, engine_config.EngineConfig]]:
     """Fixed in advance, before looking at any result. Rule-only gate so plan and trend are compared like for like."""
     if which == "scalp":
         return scalp_configs()
+    if which == "pa":
+        return pa_configs()
     base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY)
     legacy = replace(engine_config.legacy(), prob_mode="measured", min_trades_for_prob=RULE_ONLY)
     return [
@@ -456,7 +472,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real
     ap.add_argument("--all", action="store_true", help="replay every stored contract and combine the trades")
     ap.add_argument("--diagnose", action="store_true", help="same signals with friction off, flipped side and random side")
     ap.add_argument("--sweep", action="store_true", help="compare the legacy engine and the upgraded settings (fixed list)")
-    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp"), help="which fixed list --sweep runs")
+    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp", "pa"), help="which fixed list --sweep runs")
     ap.add_argument("--continuous", action="store_true", help="use the stored continuous series instead of per-contract files")
     ap.add_argument("--out", default="replay_report.json")
     a = ap.parse_args(argv)
