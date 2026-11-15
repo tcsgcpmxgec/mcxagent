@@ -32,8 +32,7 @@
           </h1>
           <p class="text-xs text-slate-400">
             GCP Cloud Run (<span id="region-badge" class="text-sky-400 font-mono">asia-south1</span>) •
-            Vertex AI <span class="font-mono text-emerald-400">text-embedding-004</span> &amp;
-            <span class="font-mono text-purple-400">gemini-2.5-pro (temp=0.0)</span> •
+            <span class="font-mono text-sky-300">PAPER trading on live Kite data</span> •
             Expectancy Gate <span class="font-mono text-amber-300">E &ge; 0.35R</span>
           </p>
         </div>
@@ -62,6 +61,15 @@
       </div>
     </div>
   </header>
+
+  <!-- Status line: is the engine trading, and if not, why (live from /api/v1/today) -->
+  <div id="status-line" class="border-b border-slate-800 bg-slate-900/60">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2 text-sm font-mono text-slate-300 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <span id="status-dot" class="inline-block h-2.5 w-2.5 rounded-full bg-slate-500"></span>
+      <span id="status-text">Loading status...</span>
+      <span id="status-asof" class="text-[11px] text-slate-500"></span>
+    </div>
+  </div>
 
   <!-- Zerodha Kite Live Session Modal -->
   <div id="kite-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -137,9 +145,9 @@
         </div>
 
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400">Realized P&amp;L</div>
+          <div class="text-xs text-slate-400">Realized P&amp;L (after costs)</div>
           <div id="kpi-realized" class="text-xl font-bold font-mono text-slate-200 mt-1">₹0.00</div>
-          <div class="text-[11px] text-slate-500 mt-1">Closed Intraday Trades</div>
+          <div id="kpi-today-detail" class="text-[11px] text-slate-500 mt-1">Today: no closed trades</div>
         </div>
 
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
@@ -170,18 +178,18 @@
 
       <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
         <div>
-          <div class="text-[11px] text-slate-400 uppercase">Vertex AI RAG (asia-south1)</div>
-          <div class="text-xs font-mono font-semibold text-purple-400 mt-0.5">text-embedding-004</div>
+          <div class="text-[11px] text-slate-400 uppercase">Event mode (EIA)</div>
+          <div id="health-event" class="text-xs font-mono font-semibold text-slate-300 mt-0.5">--</div>
+          <div id="health-event-reason" class="text-[10px] font-mono text-slate-500 mt-0.5"></div>
         </div>
-        <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-purple-500/10 text-purple-300 border border-purple-500/30">Indexed</span>
       </div>
 
       <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
         <div>
-          <div class="text-[11px] text-slate-400 uppercase">Telegram Webhook Control</div>
-          <div class="text-xs font-mono font-semibold text-emerald-400 mt-0.5">/api/telegram/webhook</div>
+          <div class="text-[11px] text-slate-400 uppercase">News feed</div>
+          <div id="health-news" class="text-xs font-mono font-semibold text-slate-300 mt-0.5">--</div>
+          <div id="health-news-detail" class="text-[10px] font-mono text-slate-500 mt-0.5"></div>
         </div>
-        <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Armed</span>
       </div>
     </section>
 
@@ -291,6 +299,21 @@
         </div>
 
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-3">Closed Today (after costs)</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs font-mono">
+              <thead class="text-slate-400 border-b border-slate-800"><tr>
+                <th class="pb-2">Side</th><th class="pb-2">Why</th><th class="pb-2 text-right">R</th>
+                <th class="pb-2 text-right">Costs</th><th class="pb-2 text-right">Net</th>
+              </tr></thead>
+              <tbody id="closed-today-tbody" class="divide-y divide-slate-800/60">
+                <tr><td colspan="5" class="py-3 text-slate-500">No closed trades today</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-5">
           <h3 class="text-sm font-semibold text-white mb-3">
             Live AI Council &amp; Risk Judge Audit Feed
           </h3>
@@ -298,6 +321,11 @@
             <div class="text-xs text-slate-500 font-mono">No recent verdicts recorded yet.</div>
           </div>
         </div>
+
+        <details class="bg-slate-900/90 border border-slate-800 rounded-xl p-5">
+          <summary class="text-sm font-semibold text-white cursor-pointer">What the engine does now</summary>
+          <ul id="whatsnew-list" class="mt-3 space-y-1.5 text-xs text-slate-300 list-disc pl-5"></ul>
+        </details>
       </div>
     </div>
   </main>
@@ -331,24 +359,6 @@
         document.getElementById('kpi-realized').textContent = fmtINR(data.realized_pnl_inr);
         document.getElementById('kpi-unrealized').textContent = fmtINR(data.unrealized_mtm_pnl_inr ?? data.unrealized_pnl_inr);
         document.getElementById('kpi-open-count').textContent = `${data.open_positions_count || 0} Open Position(s)`;
-
-        const tbody = document.getElementById('open-positions-tbody');
-        const positions = data.open_positions || [];
-        if (!positions.length) {
-          tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-slate-500">No open positions</td></tr>';
-        } else {
-          tbody.innerHTML = positions.map(p => `
-            <tr>
-              <td class="py-2 font-semibold text-white">${p.symbol} (${p.lots}L)</td>
-              <td class="py-2 ${p.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}">${p.side}</td>
-              <td class="py-2">₹${Number(p.entry_price).toFixed(2)}</td>
-              <td class="py-2 text-slate-400">₹${Number(p.stop_loss).toFixed(0)} / ₹${Number(p.target_price).toFixed(0)}</td>
-              <td class="py-2 text-right font-semibold ${Number(p.unrealized_pnl_inr) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
-                ${fmtINR(p.unrealized_pnl_inr)}
-              </td>
-            </tr>
-          `).join('');
-        }
       } catch (err) {
         console.error('Ledger fetch error:', err);
       }
@@ -515,8 +525,65 @@
       await refreshAll();
     }
 
+    const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const money = (v) => (v === null || v === undefined || v === '') ? '--' : fmtINR(v);
+    const tone = (v) => Number(v) > 0 ? 'text-emerald-400' : (Number(v) < 0 ? 'text-rose-400' : 'text-slate-200');
+
+    // One live summary feeds the status line, event/news cards, open trade, closed-today and the change list.
+    async function refreshToday() {
+      try {
+        const d = await (await fetch('/api/v1/today')).json();
+        const dot = { go: 'bg-emerald-400', wait: 'bg-amber-400', stop: 'bg-rose-500', idle: 'bg-slate-500' }[d.headline.level] || 'bg-slate-500';
+        document.getElementById('status-dot').className = 'inline-block h-2.5 w-2.5 rounded-full ' + dot;
+        document.getElementById('status-text').textContent = d.headline.text;
+        document.getElementById('status-asof').textContent = 'as of ' + d.as_of.replace('T', ' ').slice(11, 19) + ' IST';
+
+        document.getElementById('kpi-today-detail').textContent =
+          'Today: ' + d.today.trades + ' trade(s), net ' + fmtINR(d.today.net_inr) + ' (costs ' + fmtINR(d.today.costs_inr) + ')';
+
+        const ev = document.getElementById('health-event');
+        ev.textContent = d.event.mode.replace('EVENT_', '').replace('_', ' ');
+        ev.className = 'text-xs font-mono font-semibold mt-0.5 ' + (d.event.mode === 'NORMAL' ? 'text-emerald-400' : 'text-amber-300');
+        document.getElementById('health-event-reason').textContent = d.event.reason || '';
+
+        const nw = document.getElementById('health-news');
+        const flagged = d.news.flagged || [];
+        nw.textContent = d.news.status !== 'OK' ? d.news.status : (flagged.length ? 'HIGH-IMPACT FLAG' : 'CLEAR');
+        nw.className = 'text-xs font-mono font-semibold mt-0.5 ' + (d.news.status !== 'OK' ? 'text-rose-400' : (flagged.length ? 'text-amber-300' : 'text-emerald-400'));
+        document.getElementById('health-news-detail').textContent = flagged.length ? flagged[0].title.slice(0, 70) : 'no flagged headline in 30 min';
+
+        const redis = document.getElementById('health-redis');
+        redis.textContent = d.feeds.redis === 'MEMORYSTORE' ? 'MEMORYSTORE' : String(d.feeds.redis);
+        redis.className = 'text-xs font-mono font-semibold mt-0.5 ' + (d.feeds.redis === 'MEMORYSTORE' ? 'text-emerald-400' : 'text-rose-400');
+
+        const tbody = document.getElementById('open-positions-tbody');
+        tbody.innerHTML = d.open_positions.length ? d.open_positions.map((p) => `
+          <tr>
+            <td class="py-2 font-semibold text-white">${esc(p.symbol)} (${p.lots}L)</td>
+            <td class="py-2 ${p.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}">${esc(p.side)}</td>
+            <td class="py-2">₹${Number(p.entry).toFixed(2)}</td>
+            <td class="py-2 text-slate-400">₹${Number(p.stop).toFixed(0)}${p.stop_moved ? ' (was ' + Number(p.initial_stop).toFixed(0) + ')' : ''} / ₹${Number(p.target).toFixed(0)}
+              ${p.last_management ? '<div class="text-[10px] text-slate-500">' + esc(p.last_management) + '</div>' : ''}</td>
+            <td class="py-2 text-right font-semibold ${tone(p.pnl_inr)}">${fmtINR(p.pnl_inr)}${p.r_now === null ? '' : '<div class="text-[10px]">' + p.r_now + 'R</div>'}</td>
+          </tr>`).join('')
+          : '<tr><td colspan="5" class="py-4 text-center text-slate-500">No open positions</td></tr>';
+
+        document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => `
+          <tr><td class="py-1.5 ${t.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}">${esc(t.side)}</td>
+          <td>${esc(t.reason)}</td><td class="text-right">${esc(t.r)}</td>
+          <td class="text-right text-slate-400">${money(t.costs_inr)}</td>
+          <td class="text-right font-semibold ${tone(t.net_inr)}">${money(t.net_inr)}</td></tr>`).join('')
+          : '<tr><td colspan="5" class="py-3 text-slate-500">No closed trades today</td></tr>';
+
+        document.getElementById('whatsnew-list').innerHTML = d.whats_new.map((t) => '<li>' + esc(t) + '</li>').join('');
+      } catch (err) {
+        document.getElementById('status-text').textContent = 'Could not load live status';
+        console.error('Today summary error:', err);
+      }
+    }
+
     async function refreshAll() {
-      await Promise.all([refreshLedger(), refreshDashboardState(), refreshKiteStatus()]);
+      await Promise.all([refreshToday(), refreshLedger(), refreshDashboardState(), refreshKiteStatus()]);
     }
 
     if (window.location.search.includes('request_token=')) {

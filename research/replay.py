@@ -61,7 +61,10 @@ def _bar_end(ts: pd.Timestamp) -> datetime:
     return ts.to_pydatetime() + timedelta(minutes=INTERVAL_MIN)
 
 
-def replay(df: pd.DataFrame, symbol: str, *, start_equity: float | None = None, max_bars: int | None = None) -> dict[str, Any]:
+def replay(
+    df: pd.DataFrame, symbol: str, *, start_equity: float | None = None, max_bars: int | None = None,
+    collect: list[dict[str, Any]] | None = None, tid_prefix: str = "replay",
+) -> dict[str, Any]:
     df = df.sort_values("timestamp").reset_index(drop=True)
     multiplier = float(get_contract_specs(symbol)["pnl_multiplier"])
     baseline = float(start_equity if start_equity is not None else INITIAL_PAPER_CAPITAL_INR)
@@ -137,7 +140,7 @@ def replay(df: pd.DataFrame, symbol: str, *, start_equity: float | None = None, 
                             "quant": {"signal": q["signal"]}, "paper_note": plan.reason, "council": {}})
             continue
         seq += 1
-        tid = f"replay_{seq:05d}"
+        tid = f"{tid_prefix}_{seq:05d}"
         pos = SimPos(tid, plan.side, plan.entry, plan.stop, plan.stop, plan.target, plan.entry,
                      float(q.get("atr_14") or 0.0), end.isoformat(), plan.lots)
         entries.append({
@@ -153,6 +156,8 @@ def replay(df: pd.DataFrame, symbol: str, *, start_equity: float | None = None, 
         last = df.iloc[n - 1]
         close(pos, float(last["close"]), _bar_end(last["timestamp"]), "END_OF_DATA")
 
+    if collect is not None:
+        collect.extend(entries)
     records = df.iloc[:n].to_dict("records")
     bars_for = lambda _sym: records  # noqa: E731
     report = analysis.analyze(entries, bars_for=bars_for)
@@ -194,6 +199,43 @@ def _chronological_splits(entries: list[dict[str, Any]], trades: list[dict[str, 
     return out
 
 
+def combine(entry_sets: list[list[dict[str, Any]]]) -> dict[str, Any]:
+    """Trade statistics over several contracts' replays (no counterfactual: bars differ per contract)."""
+    merged = [e for es in entry_sets for e in es]
+    rep = analysis.analyze(merged, bars_for=None)
+    trades = analysis.join_trades(merged)
+    rep["splits"] = _chronological_splits(merged, trades, lambda _s: [])
+    return rep
+
+
+def _run_all(store: Any, keys: list[str], a: Any) -> int:  # pragma: no cover - needs real history
+    sets: list[list[dict[str, Any]]] = []
+    per: list[dict[str, Any]] = []
+    for i, key in enumerate(keys):
+        df = store.read(key)
+        if df is None or df.empty:
+            continue
+        coll: list[dict[str, Any]] = []
+        rep = replay(df, a.symbol, max_bars=a.max_bars, collect=coll, tid_prefix=f"c{i}")
+        sets.append(coll)
+        p = rep["paper"]
+        per.append({"key": key, "bars": len(df), "trades": p["n"], "win_rate": p["win_rate"], "avg_r": p["avg_r"], "pnl_inr": p["pnl_inr"]})
+        print(f"{key}: bars={len(df)} trades={p['n']} win={p['win_rate']} avgR={p['avg_r']} pnl=Rs {p['pnl_inr']}")
+    if not sets:
+        print("No usable stored history.")
+        return 2
+    rep = combine(sets)
+    rep["per_contract"] = per
+    with open(a.out, "w") as f:
+        json.dump(rep, f, indent=2, default=str)
+    p = rep["paper"]
+    print(f"\nCOMBINED  trades: {p['n']}  win rate: {p['win_rate']}  CI95: {p['win_rate_95ci']}  avg R: {p['avg_r']}  P&L: Rs {p['pnl_inr']}")
+    print("Splits (oldest -> newest):", rep.get("splits"))
+    print("Tuning:", *rep["tuning"]["notes"], sep="\n  - ")
+    print(f"\nFull report: {a.out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real history
     ap = argparse.ArgumentParser()
     ap.add_argument("--symbol", default="CRUDEOILM")
@@ -202,6 +244,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real
     ap.add_argument("--project")
     ap.add_argument("--contract", help="tradingsymbol; default: newest stored contract for the symbol")
     ap.add_argument("--max-bars", type=int)
+    ap.add_argument("--all", action="store_true", help="replay every stored contract and combine the trades")
     ap.add_argument("--out", default="replay_report.json")
     a = ap.parse_args(argv)
     store = HistoryStore(bucket=a.bucket, project_id=a.project, local_dir=a.local_dir)
@@ -209,6 +252,8 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real
     if not keys:
         print("No stored contract history for", a.symbol, "- run the history backfill first.")
         return 2
+    if a.all:
+        return _run_all(store, sorted(keys), a)
     key = history_key(a.symbol, "contract", a.contract) if a.contract else sorted(keys)[-1]
     df = store.read(key)
     if df is None or df.empty:
