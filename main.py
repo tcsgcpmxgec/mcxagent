@@ -514,15 +514,16 @@ def _compute_ledger_snapshot() -> dict[str, Any]:
     max_allowable_risk_pct = 2.0
     max_allowable_risk_inr = round(current_equity_inr * (max_allowable_risk_pct / 100.0), 2)
 
-    # Calculate active margin utilized across open positions scaled against live current_equity_inr
+    # Estimated margin blocked: contract value x MARGIN_FRACTION (core.costs; set it from the Kite margin
+    # calculator). It is an estimate, not the exchange figure, and the dashboard labels it as such.
+    from core.costs import MARGIN_FRACTION
+
     active_margin_inr = 0.0
     for pos in open_positions:
-        entry = float(pos.get("entry_price", 0.0))
-        stop = float(pos.get("stop_loss", 0.0))
+        price = float(pos.get("current_price") or pos.get("entry_price") or 0.0)
         mult = float(pos.get("point_multiplier", 10.0))
         lots = int(pos.get("lots", 1))
-        pos_risk_margin = max(abs(entry - stop) * mult * lots * 2.0, 1500.0 * lots)
-        active_margin_inr += round(min(pos_risk_margin, current_equity_inr * 0.45), 2)
+        active_margin_inr += price * mult * lots * MARGIN_FRACTION
 
     active_margin_inr = round(active_margin_inr, 2)
     available_margin_inr = round(max(current_equity_inr - active_margin_inr, 0.0), 2)
@@ -548,6 +549,8 @@ def _compute_ledger_snapshot() -> dict[str, Any]:
         "available_margin": available_margin_inr,
         "available_margin_inr": available_margin_inr,
         "active_margin_inr": active_margin_inr,
+        "margin_is_estimate": True,
+        "margin_fraction": MARGIN_FRACTION,
         "margin_utilization": margin_utilization_pct,
         "margin_utilization_pct": margin_utilization_pct,
         "max_allowable_risk_pct": max_allowable_risk_pct,
@@ -672,6 +675,7 @@ async def get_today_summary() -> dict[str, Any]:
         closed_trades=rc.list_closed_trades(limit=200),
         baseline_capital_inr=float(summary.get("baseline_capital_inr", 20000.0)),
         market_open=is_mcx_market_open(),
+        runner=runner.state.to_dict(),
     )
 
 

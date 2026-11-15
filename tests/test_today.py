@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace as NS
 
@@ -16,10 +16,17 @@ def pos(**kw):
     return NS(**d)
 
 
+def fresh_runner(now, age_s=10, **extra):
+    return {"running": True, "cycle_count": 7, "poll_interval_seconds": 60.0,
+            "last_cycle_at": (now - timedelta(seconds=age_s)).isoformat(), "last_error": None, "last_reports": {}, **extra}
+
+
 def call(**kw):
-    args = dict(now=datetime(2026, 11, 16, 5, 0, tzinfo=timezone.utc), kite={"session_state": "ACTIVE", "token_expires_at": "x"},
+    now = kw.get("now", datetime(2026, 11, 16, 5, 0, tzinfo=timezone.utc))
+    args = dict(now=now, kite={"session_state": "ACTIVE", "token_expires_at": "x"},
                 redis_backend="MEMORYSTORE", news={"status": "OK", "recent_high_impact": [], "latest": []},
-                open_positions=[], closed_trades=[], baseline_capital_inr=20000.0, market_open=True)
+                open_positions=[], closed_trades=[], baseline_capital_inr=20000.0, market_open=True,
+                runner=fresh_runner(now))
     args.update(kw)
     return build_today(**args)
 
@@ -51,6 +58,31 @@ class TodayTests(unittest.TestCase):
         r = call(closed_trades=closed, now=datetime(2026, 11, 16, 5, 0, tzinfo=IST_TZ).astimezone(timezone.utc))
         self.assertEqual((r["today"]["gross_inr"], r["today"]["costs_inr"], r["today"]["net_inr"]), (-110.0, 62.6, -172.6))
         self.assertEqual(r["closed_today"][0]["net_inr"], -172.6)
+
+    def test_engine_that_stopped_cycling_is_flagged_during_market_hours(self):
+        now = datetime(2026, 11, 16, 5, 0, tzinfo=timezone.utc)
+        r = call(runner=fresh_runner(now, age_s=900))
+        self.assertEqual(r["headline"]["level"], "stop")
+        self.assertTrue(r["engine"]["stalled"])
+        self.assertIn("not cycling", r["headline"]["text"])
+        self.assertTrue(call(runner=None)["engine"]["stalled"])  # never cycled
+        self.assertFalse(call(market_open=False, runner=fresh_runner(now, age_s=900))["engine"]["stalled"])
+
+    def test_symbol_view_explains_why_there_is_no_trade(self):
+        now = datetime(2026, 11, 16, 5, 0, tzinfo=timezone.utc)
+        reports = {
+            "CRUDEOIL": {"status": "OK", "ltp": 8400.0, "timestamp": "t", "council_decision": "REJECT", "direction": "NO_TRADE",
+                         "view": {"plan_rejection": "no room: nearest R1 gives 0.80R (min 1.5)", "nearest_support": 8380.0,
+                                  "nearest_resistance": 8410.0, "trend_bias": "LONG", "signal": "NO_TRADE", "win_probability": 0.58}},
+            "CRUDEOILM": {"status": "STALE_DATA", "status_reason": "last bar 12 min old", "ltp": 0.0, "timestamp": "t"},
+        }
+        syms = {s["symbol"]: s for s in call(runner=fresh_runner(now, last_reports=reports))["symbols"]}
+        self.assertIn("no room", syms["CRUDEOIL"]["why"])
+        self.assertIsNone(syms["CRUDEOIL"]["stop"])  # no plan shown when there is no signal
+        self.assertEqual(syms["CRUDEOIL"]["win_probability_assumed"], 0.58)
+        self.assertFalse(syms["CRUDEOILM"]["ok"])
+        self.assertIn("STALE_DATA", syms["CRUDEOILM"]["why"])
+        self.assertIsNone(syms["CRUDEOILM"]["ltp"])
 
     def test_open_trade_headline_is_not_reported_as_a_pause(self):
         r = call(open_positions=[pos()])
