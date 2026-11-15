@@ -18,7 +18,11 @@ import time
 from typing import Any, Final
 
 from core.contracts import get_contract_specs, normalize_base_symbol
-from core.sessions import InsufficientHistoryError, prepare_session_window
+from core import features
+from core.levels import build_levels, nearest_levels
+from core.sessions import InsufficientHistoryError, prepare_session_window, session_date
+from core.trade_plan import PlanRejection, plan_trade
+from core.volatility import volatility_state
 from data_feed import CANONICAL_COLUMNS, CandleFrame, build_candle_dataframe
 
 try:
@@ -65,6 +69,18 @@ class VectorizedQuantSnapshot:
     win_probability: float
     expectancy_r: float
     passes_expectancy_gate: bool
+    # Session-aware extras (empty/zero in the legacy path)
+    nearest_support: float | None = None
+    nearest_support_kind: str = ""
+    nearest_resistance: float | None = None
+    nearest_resistance_kind: str = ""
+    volatility_state: str = ""
+    volatility_ratio: float = 0.0
+    plan_source: str = "FIXED_ATR"
+    plan_rejection: str = ""
+    baseline_stop_loss: float = 0.0
+    baseline_target_price: float = 0.0
+    baseline_reward_risk: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -298,6 +314,13 @@ def compute_vectorized_volume_profile_poc(
     }
 
 
+def _row_session(rec: dict[str, Any]) -> Any:
+    from core.freshness import parse_timestamp
+
+    ts = parse_timestamp(rec.get("timestamp", rec.get("date")))
+    return session_date(ts) if ts is not None else None
+
+
 class QuantEngine:
     """Vectorized Quantitative Engine operating on `data_feed.py` candle frames."""
 
@@ -349,6 +372,7 @@ class QuantEngine:
         frame = ensure_canonical_frame(df)
         records = frame.to_dict(orient="records")
         cpr_ref: tuple[float, float, float] | None = None
+        window = None
         if now is not None:
             window = prepare_session_window(records, now=now, interval_minutes=interval_minutes)
             records = window.records
@@ -427,6 +451,40 @@ class QuantEngine:
             stop_loss = round(latest_close + risk_distance, 4)
             target_price = round(latest_close - reward_distance, 4)
 
+        baseline_stop, baseline_target, baseline_rr = stop_loss, target_price, rr_ratio
+        extras: dict[str, Any] = {}
+        plan_rejection = ""
+        plan_source = "FIXED_ATR"
+        if window is not None:
+            current_rows = [r for r in records if _row_session(r) == window.current_date]
+            prior_rows = [r for r in records if _row_session(r) == window.prior_date]
+            levels = build_levels(
+                prior_hlc=window.prior_hlc,
+                window=records,
+                current_session=current_rows,
+                poc=vp["poc_price"],
+                vah=vp["value_area_high"],
+                val=vp["value_area_low"],
+            )
+            support, resistance = nearest_levels(latest_close, levels)
+            vol = volatility_state(atr=latest_atr, prior_session_records=prior_rows, window_records=records)
+            extras = {
+                "nearest_support": round(support.price, 4) if support else None,
+                "nearest_support_kind": support.kind if support else "",
+                "nearest_resistance": round(resistance.price, 4) if resistance else None,
+                "nearest_resistance_kind": resistance.kind if resistance else "",
+                "volatility_state": vol.state,
+                "volatility_ratio": vol.expansion_ratio,
+            }
+            if features.structure_plan() and trend_bias != "NEUTRAL":
+                plan = plan_trade(direction, latest_close, latest_atr, levels)
+                if isinstance(plan, PlanRejection):
+                    plan_rejection = plan.reason
+                    plan_source = "STRUCTURE_REJECTED"
+                else:
+                    stop_loss, target_price, rr_ratio = plan.stop, plan.target, plan.reward_risk
+                    plan_source = "STRUCTURE"
+
         win_prob = 0.45
         if trend_bias != "NEUTRAL":
             win_prob += 0.05
@@ -448,6 +506,7 @@ class QuantEngine:
             and not extreme_volatility_fail_safe
             and expectancy_r >= self.min_expectancy_r
             and trend_bias != "NEUTRAL"
+            and not plan_rejection
         )
         signal = direction if passes_gate else "NO_TRADE"
 
@@ -481,6 +540,12 @@ class QuantEngine:
             win_probability=win_prob,
             expectancy_r=expectancy_r,
             passes_expectancy_gate=passes_gate,
+            plan_source=plan_source,
+            plan_rejection=plan_rejection,
+            baseline_stop_loss=baseline_stop,
+            baseline_target_price=baseline_target,
+            baseline_reward_risk=round(baseline_rr, 4),
+            **extras,
         )
 
     def run_backtest_on_frame(

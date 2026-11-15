@@ -516,6 +516,10 @@ class LiveEngineRunner:
                         "regime", "trend_bias", "signal", "atr_14", "cpr_width_pct", "cpr_is_compressed",
                         "poc_price", "entry_price", "stop_loss", "target_price", "reward_to_risk_ratio",
                         "win_probability", "expectancy_r", "passes_expectancy_gate",
+                        "nearest_support", "nearest_support_kind", "nearest_resistance",
+                        "nearest_resistance_kind", "volatility_state", "volatility_ratio",
+                        "plan_source", "plan_rejection", "baseline_stop_loss",
+                        "baseline_target_price", "baseline_reward_risk",
                     )
                 },
                 "council": {
