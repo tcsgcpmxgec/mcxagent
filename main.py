@@ -23,7 +23,7 @@ from pathlib import Path
 import time
 from typing import Any, Final
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -731,9 +731,20 @@ async def council_deliberate_endpoint(
     inventory_event_active: bool = False,
     capital_inr: float | None = None,
     payload: dict[str, Any] | None = None,
+    x_admin_key: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    """Pass ingested candle data through `QuantEngine` and `DeterministicAuditCouncilOrchestrator`, returning structured JSON compliance audits."""
+    """Run the council audit. Live mode obeys the same live-data gates as the engine loop.
+
+    Supplying your own candles, a CSV path or numeric overrides is a SIMULATION: it needs the admin key,
+    is labelled as such, and never sends a Telegram alert.
+    """
     req = payload or {}
+    override_keys = ("entry_price", "stop_loss", "target_price", "win_probability", "expectancy_r")
+    simulation = bool(
+        "candles" in req or req.get("csv_path") or any(req.get(k) is not None for k in override_keys)
+    )
+    if simulation:
+        require_admin_key(x_admin_key)
     raw_symbol = str(req.get("symbol", symbol))
     resolved_interval = str(req.get("interval", interval))
     resolved_inventory_event = bool(
@@ -750,9 +761,8 @@ async def council_deliberate_endpoint(
             detail=str(exc),
         ) from exc
 
-    feed = KiteDataFeed(
-        project_id=config.project_id if (config := runtime.config) else None
-    )
+    runner = _ensure_engine_runner()
+    feed = runner.data_feed
 
     has_explicit_candles = "candles" in req
     raw_candles = req.get("candles")
@@ -794,18 +804,31 @@ async def council_deliberate_endpoint(
             except Exception as exc:
                 feed_error = f"Malformed candle row in payload: {exc}"
                 data_source = "malformed_request_payload_candles"
-    else:
+    elif csv_path:
         try:
             candle_df = await asyncio.to_thread(
-                feed.fetch_intraday_candles,
-                base_symbol,
-                interval=resolved_interval,
-                csv_path=csv_path,
+                feed.fetch_intraday_candles, base_symbol, interval=resolved_interval, csv_path=csv_path
             )
             data_source = feed.last_data_source
         except Exception as exc:
             feed_error = f"Data feed ingestion error: {exc}"
             data_source = "failed_data_feed"
+    else:
+        live = await runner.acquire_live_data(base_symbol)
+        if not live.ok:
+            return {
+                "symbol": base_symbol,
+                "status": live.status,
+                "decision": live.status,
+                "approved": False,
+                "mode": "LIVE",
+                "reason": live.reason,
+                "data_source": live.candle_source,
+                "votes_for_approve": 0,
+                "total_agents": 0,
+            }
+        candle_df = live.candle_df
+        data_source = live.candle_source
 
     quant = QuantEngine(symbol=base_symbol)
     if feed_error is None and candle_df is not None:
@@ -888,13 +911,19 @@ async def council_deliberate_endpoint(
     )
     result["data_source"] = data_source
 
-    if result.get("approved") and req.get("dispatch_telegram", True):
-        telegram_alert = await dispatch_council_alert(
-            result,
-            quant_metrics,
-            redis_client=redis_client,
-        )
-        result["telegram_alert"] = telegram_alert
+    result["mode"] = "SIMULATION" if simulation else "LIVE"
+    result["status"] = "OK"
+    if not simulation and result.get("approved") and req.get("dispatch_telegram", True):
+        bar_ts = str(quant_metrics.get("latest_timestamp", ""))
+        direction = str(result.get("direction", ""))
+        if redis_client.acquire_alert_dedup_lock(base_symbol, bar_ts, direction):
+            result["telegram_alert"] = await dispatch_council_alert(
+                result,
+                quant_metrics,
+                redis_client=redis_client,
+            )
+        else:
+            result["telegram_alert"] = {"sent": False, "reason": "already alerted for this bar"}
 
     # Record in live dashboard telemetry feed
     exec_plan = result.get("execution_plan", {})
