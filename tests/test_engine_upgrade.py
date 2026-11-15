@@ -177,6 +177,24 @@ class EngineUpgradeTests(unittest.TestCase):
         self.assertIn("swing", s.trend_detail)
         self.assertIsNotNone(s.candle_close_pos)
 
+    def test_candidate_plans_shown_for_both_sides_even_without_a_trade(self):
+        s = self.snap()
+        c = s.candidate_plans
+        self.assertEqual(set(c), {"LONG", "SHORT"})
+        for side in ("LONG", "SHORT"):
+            if "stop" in c[side]:
+                self.assertEqual((c[side]["stop"] < c[side]["entry"] < c[side]["target"]), side == "LONG")
+                self.assertGreater(c[side]["reward_risk"], 0)
+            else:
+                self.assertTrue(c[side]["blocked"])
+
+    def test_candidate_plans_flow_to_the_dashboard_view(self):
+        from core.today import symbol_view
+        s = self.snap()
+        v = symbol_view("CRUDEOILM", {"status": "OK", "ltp": s.latest_close, "view": s.to_dict(), "direction": "NO_TRADE"})
+        self.assertEqual(set(v["candidates"]), {"LONG", "SHORT"})
+        self.assertIn("probability_basis", v)
+
     def test_measured_losing_setup_blocks_engine_gate(self):
         base = self.snap(replace(engine_config.get(), trend_mode="half", candle_filter=False))
         if base.signal not in ("LONG", "SHORT"):

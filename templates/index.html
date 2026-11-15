@@ -144,7 +144,7 @@
         <table class="w-full text-left text-[11px] font-mono">
           <thead class="text-slate-400 border-b border-slate-800"><tr>
             <th class="pb-1.5">Contract</th><th class="pb-1.5">Trend</th><th class="pb-1.5">Support</th><th class="pb-1.5">Resistance</th>
-            <th class="pb-1.5">Volatility</th><th class="pb-1.5">Signal / plan</th><th class="pb-1.5">Why / why not</th>
+            <th class="pb-1.5">Volatility</th><th class="pb-1.5">Signal / possible plans</th><th class="pb-1.5">Why / why not</th>
           </tr></thead>
           <tbody id="engine-view-tbody" class="divide-y divide-slate-800/60"></tbody>
         </table>
@@ -464,8 +464,9 @@
             <td class="py-2 text-slate-300">R ${num(v.resistance, 0)}<div class="text-[10px] text-slate-500">${esc(v.resistance_kind || '')}</div></td>
             <td class="py-2">${esc(v.volatility || '--')}<div class="text-[10px] text-slate-500">ATR ${num(v.atr, 1)}</div></td>
             <td class="py-2 ${v.signal === 'LONG' ? 'text-emerald-400' : (v.signal === 'SHORT' ? 'text-rose-400' : 'text-slate-400')}">${esc(v.signal || '--')}
-              <div class="text-[10px] text-slate-500">${v.stop == null ? '' : 'SL ' + num(v.stop, 0) + ' / T ' + num(v.target, 0) + ' (' + num(v.reward_risk, 1) + 'R)'}</div></td>
-            <td class="py-2 text-slate-400">${esc(v.why)}<div class="text-[10px] text-slate-600">win prob ${num(v.win_probability_assumed, 2)} is an assumption, not measured</div></td>
+              <div class="text-[10px] text-slate-500">${v.stop == null ? '' : 'SL ' + num(v.stop, 0) + ' / T ' + num(v.target, 0) + ' (' + num(v.reward_risk, 1) + 'R)'}</div>
+              ${['LONG', 'SHORT'].map((side) => { const c = (v.candidates || {})[side]; if (!c) return ''; return '<div class="text-[10px] mt-1 ' + (c.blocked ? 'text-slate-500' : 'text-sky-300') + '">If ' + side + ': ' + (c.stop == null ? '' : 'entry ' + num(c.entry, 0) + ' SL ' + num(c.stop, 0) + ' T ' + num(c.target, 0) + ' (' + num(c.reward_risk, 1) + 'R, risk ' + num(c.risk_points, 0) + ' pts)') + (c.blocked ? ' <span class="text-amber-300/80">not taken: ' + esc(c.blocked) + '</span>' : ' <span class="text-emerald-300">would qualify</span>') + '</div>'; }).join('')}</td>
+            <td class="py-2 text-slate-400">${esc(v.why)}<div class="text-[10px] text-slate-600">${esc(v.trend_detail || '')}${v.trend_detail ? ' | ' : ''}win rate: ${esc(v.probability_basis || 'assumed')}</div></td>
           </tr>`).join('') : '<tr><td colspan="7" class="py-3 text-slate-500">No cycle has completed yet.</td></tr>';
 
         document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => '<tr><td class="py-1.5 ' + (t.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400') + '">' + esc(t.side) +

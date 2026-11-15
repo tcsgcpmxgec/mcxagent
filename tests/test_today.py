@@ -79,7 +79,7 @@ class TodayTests(unittest.TestCase):
         syms = {s["symbol"]: s for s in call(runner=fresh_runner(now, last_reports=reports))["symbols"]}
         self.assertIn("no room", syms["CRUDEOIL"]["why"])
         self.assertIsNone(syms["CRUDEOIL"]["stop"])  # no plan shown when there is no signal
-        self.assertEqual(syms["CRUDEOIL"]["win_probability_assumed"], 0.58)
+        self.assertEqual(syms["CRUDEOIL"]["win_probability"], 0.58)
         self.assertFalse(syms["CRUDEOILM"]["ok"])
         self.assertIn("STALE_DATA", syms["CRUDEOILM"]["why"])
         self.assertIsNone(syms["CRUDEOILM"]["ltp"])
