@@ -54,11 +54,12 @@ def try_open(
     if not quant.get("passes_expectancy_gate"):
         return PaperDecision(False, "quant gate not passed")
 
-    from core.events import event_blackout
+    from core.events import EVENT_RISK_SCALE, EVENT_SLIPPAGE_POINTS, MODE_DEAD_ZONE, MODE_SCALP, event_state
 
-    blackout = event_blackout(now)
-    if blackout:
-        return PaperDecision(False, blackout)
+    ev = event_state(now)
+    if ev.mode == MODE_DEAD_ZONE:
+        return PaperDecision(False, f"{ev.reason}: no new entries in the dead zone")
+    scalp = ev.mode == MODE_SCALP
 
     summary = redis_client.get_portfolio_summary()
     baseline = float(summary.get("baseline_capital_inr", 20000.0))
@@ -72,7 +73,8 @@ def try_open(
     if not limit.allowed:
         return PaperDecision(False, limit.reason)
 
-    slip = PAPER_SLIPPAGE_POINTS if signal == "LONG" else -PAPER_SLIPPAGE_POINTS
+    base_slip = EVENT_SLIPPAGE_POINTS if scalp else PAPER_SLIPPAGE_POINTS
+    slip = base_slip if signal == "LONG" else -base_slip
     entry = float(ltp) + slip
     stop, target = float(quant["stop_loss"]), float(quant["target_price"])
     risk = abs(entry - stop)
@@ -85,6 +87,7 @@ def try_open(
 
     sizing = compute_dynamic_position_sizing(
         current_equity_inr=equity, risk_points=risk, requested_symbol=symbol,
+        max_risk_fraction=0.02 * (EVENT_RISK_SCALE if scalp else 1.0),
     )
     if not sizing["passes_risk_cap"] or sizing.get("symbol_mismatch") or sizing["dynamic_lots"] < 1:
         return PaperDecision(False, "1 lot does not fit the risk cap")
@@ -98,7 +101,7 @@ def try_open(
     journal.record({
         "event": "PAPER_OPENED", "trade_id": pos.trade_id, "symbol": symbol, "bar_ts": bar_ts,
         "side": signal, "entry": entry, "ltp": ltp, "stop": stop, "target": target,
-        "lots": pos.lots, "slippage_points": PAPER_SLIPPAGE_POINTS,
+        "lots": pos.lots, "slippage_points": base_slip, "event_mode": ev.mode,
         "features": {k: quant.get(k) for k in FEATURE_KEYS},
         "baseline_plan": {k: quant.get(k) for k in ("baseline_stop_loss", "baseline_target_price", "baseline_reward_risk")},
         "news_flag": quant.get("news_veto_reason"),

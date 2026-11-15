@@ -509,6 +509,11 @@ class MacroRAGStrategistAgent:
             )
         elif not actionable:
             rationale = "Macro & RAG Strategist VETO: no actionable signal to assess."
+        elif quant_metrics.get("event_mode") == "EVENT_SCALP":
+            rationale = (
+                f"Macro & RAG Strategist: {quant_metrics.get('event_note')}. Scalp mode: entries allowed at "
+                "reduced size with faster trade management."
+            )
         else:
             rationale = (
                 "Macro & RAG Strategist: no scheduled-event blackout active. "
@@ -523,6 +528,7 @@ class MacroRAGStrategistAgent:
             metrics_evaluated={
                 "event_blackout": event_reason or ("manual" if inventory_event_active else None),
                 "statistics_used": False,
+                "event_mode": quant_metrics.get("event_mode", "NORMAL"),
                 "news_status": quant_metrics.get("news_status"),
                 "news_veto_reason": news_reason,
                 "context_doc_ids": [
@@ -823,10 +829,13 @@ class MultiAgentCouncilOrchestrator:
             lots=lots,
         )
         from datetime import datetime as _dt
-        from core.events import event_blackout
+        from core.events import event_state
         from core.freshness import IST_TZ as _IST
 
-        event_reason = event_blackout(_dt.now(_IST))
+        _ev = event_state(_dt.now(_IST))
+        q_dict["event_mode"] = _ev.mode
+        q_dict["event_note"] = _ev.reason
+        event_reason = _ev.reason if _ev.mode == "EVENT_DEAD_ZONE" else None
         macro_vote = self.macro_rag_strategist.evaluate(
             q_dict,
             rag_grounding,

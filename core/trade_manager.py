@@ -4,7 +4,7 @@ The entry plan is only a starting point; live markets differ. These rules only e
 or EXIT. They never widen a stop and never add size. All numbers are named assumptions fixed in
 advance (not fitted); the backtest/paper evidence will later confirm or change them.
 
-Decision per call: HOLD | MOVE_STOP(new_stop) | EXIT(reason).
+Decision per call: HOLD | MOVE_STOP(new_stop) | EXIT(reason). Event handling: see decide().
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 import os
 from typing import Any, Final
 
-from core.events import event_blackout
+from core.events import MODE_DEAD_ZONE, MODE_SCALP, event_state
 from core.freshness import parse_timestamp
 
 # ASSUMPTIONS
@@ -24,7 +24,11 @@ TRAIL_START_R: Final[float] = float(os.getenv("TRAIL_START_R", "1.5"))     # sta
 TRAIL_ATR_MULT: Final[float] = float(os.getenv("TRAIL_ATR_MULT", "1.0"))   # stay 1 ATR behind the best price
 STALE_AFTER_MIN: Final[int] = int(os.getenv("STALE_AFTER_MIN", "60"))      # no progress for 60 min -> exit
 STALE_MIN_PROGRESS_R: Final[float] = float(os.getenv("STALE_MIN_PROGRESS_R", "0.5"))
-NEWS_TIGHTEN_AT_R: Final[float] = 0.0  # on a fresh high-impact headline: if in profit, lock breakeven; if not, exit
+# Event-scalp mode (EIA window): take profit sooner, trail closer, give up on stale trades faster.
+SCALP_BREAKEVEN_AT_R: Final[float] = float(os.getenv("SCALP_BREAKEVEN_AT_R", "0.75"))
+SCALP_TRAIL_START_R: Final[float] = float(os.getenv("SCALP_TRAIL_START_R", "1.0"))
+SCALP_TRAIL_ATR_MULT: Final[float] = float(os.getenv("SCALP_TRAIL_ATR_MULT", "0.75"))
+SCALP_STALE_AFTER_MIN: Final[int] = int(os.getenv("SCALP_STALE_AFTER_MIN", "20"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,10 +67,20 @@ def decide(
     r_peak = _r_now(side, entry, peak, risk)
     sign = 1.0 if side == "LONG" else -1.0
 
-    # 1. Scheduled event window opening: do not hold through the whipsaw.
-    reason = event_blackout(now)
-    if reason:
-        return ManagerAction("EXIT", f"event risk: {reason}")
+    # 1. Scheduled event. Trades are NOT closed because of it. Around the print (dead zone) profit is
+    #    locked at breakeven and the hard stop stays; in the scalp window management is faster.
+    ev = event_state(now)
+    be_at, trail_start, trail_mult, stale_min = BREAKEVEN_AT_R, TRAIL_START_R, TRAIL_ATR_MULT, STALE_AFTER_MIN
+    if ev.mode == MODE_DEAD_ZONE:
+        if r_now > 0:
+            lock = entry + sign * BREAKEVEN_LOCK_POINTS
+            if _tighter(side, lock, stop):
+                return ManagerAction("MOVE_STOP", f"{ev.reason}: lock breakeven", round(lock, 2))
+        return ManagerAction("HOLD", f"{ev.reason}: holding, hard stop in place")
+    if ev.mode == MODE_SCALP:
+        be_at, trail_start, trail_mult, stale_min = (
+            SCALP_BREAKEVEN_AT_R, SCALP_TRAIL_START_R, SCALP_TRAIL_ATR_MULT, SCALP_STALE_AFTER_MIN,
+        )
 
     # 2. Fresh high-impact news that was not present at entry.
     if news_veto_reason and news_veto_reason != opened_news_reason:
@@ -80,14 +94,14 @@ def decide(
     best_stop = stop
     why = ""
     # 3. Breakeven protection.
-    if r_peak >= BREAKEVEN_AT_R:
+    if r_peak >= be_at:
         be = entry + sign * BREAKEVEN_LOCK_POINTS
         if _tighter(side, be, best_stop):
             best_stop, why = be, f"+{r_peak:.2f}R reached; stop to breakeven"
     # 4. ATR trail behind the best price.
     atr = float(pos.atr_at_entry) if pos.atr_at_entry else 0.0
-    if r_peak >= TRAIL_START_R and atr > 0:
-        trail = peak - sign * TRAIL_ATR_MULT * atr
+    if r_peak >= trail_start and atr > 0:
+        trail = peak - sign * trail_mult * atr
         if _tighter(side, trail, best_stop):
             best_stop, why = trail, f"trailing {TRAIL_ATR_MULT:g} ATR behind best price {peak:.2f}"
     if best_stop != stop:
@@ -95,7 +109,7 @@ def decide(
 
     # 5. Stale trade: cut it rather than wait for the stop.
     opened = parse_timestamp(pos.opened_at)
-    if opened is not None and now - opened >= timedelta(minutes=STALE_AFTER_MIN) and r_peak < STALE_MIN_PROGRESS_R:
-        return ManagerAction("EXIT", f"stale: {STALE_AFTER_MIN} min without reaching +{STALE_MIN_PROGRESS_R}R")
+    if opened is not None and now - opened >= timedelta(minutes=stale_min) and r_peak < STALE_MIN_PROGRESS_R:
+        return ManagerAction("EXIT", f"stale: {stale_min} min without reaching +{STALE_MIN_PROGRESS_R}R")
 
     return ManagerAction("HOLD", f"{r_now:+.2f}R (best {r_peak:+.2f}R)")

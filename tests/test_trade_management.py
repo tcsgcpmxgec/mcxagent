@@ -46,9 +46,21 @@ class DecideTests(unittest.TestCase):
     def test_stale_not_applied_if_it_made_progress(self):
         self.assertNotEqual(decide(P(opened=ist(10), peak=6006.0), ltp=6001.0, now=ist(11, 5)).action, "EXIT")
 
-    def test_event_window_exits(self):
+    def test_dead_zone_does_not_close_trade(self):
         wed = datetime(2026, 11, 18, 21, 0, tzinfo=IST_TZ)
-        self.assertEqual(decide(P(opened=wed - timedelta(minutes=10)), ltp=6003.0, now=wed).action, "EXIT")
+        losing = decide(P(opened=wed - timedelta(minutes=10)), ltp=5995.0, now=wed)
+        self.assertEqual(losing.action, "HOLD")  # hard stop stays, no forced exit
+        winning = decide(P(opened=wed - timedelta(minutes=10)), ltp=6004.0, now=wed)
+        self.assertEqual((winning.action, winning.new_stop), ("MOVE_STOP", 6002.0))
+
+    def test_scalp_window_manages_faster(self):
+        wed = datetime(2026, 11, 18, 21, 10, tzinfo=IST_TZ)
+        # +0.8R peak: normal rules would HOLD (breakeven at 1R); scalp breakeven is 0.75R
+        a = decide(P(peak=6008.0, opened=wed - timedelta(minutes=5)), ltp=6007.0, now=wed)
+        self.assertEqual((a.action, a.new_stop), ("MOVE_STOP", 6002.0))
+        # stale after 20 min in scalp mode (normal would wait 60)
+        b = decide(P(opened=wed - timedelta(minutes=21)), ltp=6001.0, now=wed)
+        self.assertEqual(b.action, "EXIT")
 
     def test_news_exit_if_losing_lock_if_winning(self):
         self.assertEqual(decide(P(), ltp=5995.0, now=ist(10, 5), news_veto_reason="OPEC cut").action, "EXIT")
