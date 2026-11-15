@@ -126,7 +126,7 @@ class StubQuant:
     def __init__(self, symbol):
         pass
 
-    def evaluate_frame(self, df, symbol=None):
+    def evaluate_frame(self, df, symbol=None, **kw):
         return mock.Mock(to_dict=lambda: {"latest_timestamp": "bar1", "atr_14": 1.0})
 
 

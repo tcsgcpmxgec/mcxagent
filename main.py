@@ -36,6 +36,8 @@ from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
 from core.telemetry import get_recent_telemetry_events, log_structured_event
 from core.admin_auth import require_admin_key
+from core.freshness import interval_minutes
+from core.sessions import InsufficientHistoryError
 from core.history_loader import backfill, stored_report
 from core.history_probe import run_history_probe
 from core.history_store import HistoryStore
@@ -833,12 +835,22 @@ async def council_deliberate_endpoint(
     quant = QuantEngine(symbol=base_symbol)
     if feed_error is None and candle_df is not None:
         try:
+            session_kwargs = (
+                {} if simulation else {"now": runner._clock(), "interval_minutes": interval_minutes(runner.interval)}
+            )
             quant_metrics_obj = await asyncio.to_thread(
                 quant.evaluate_frame,
                 candle_df,
                 symbol=base_symbol,
+                **session_kwargs,
             )
             quant_metrics = quant_metrics_obj.to_dict()
+        except InsufficientHistoryError as exc:
+            return {
+                "symbol": base_symbol, "status": "INSUFFICIENT_HISTORY", "decision": "INSUFFICIENT_HISTORY",
+                "approved": False, "mode": "LIVE", "reason": str(exc), "data_source": data_source,
+                "votes_for_approve": 0, "total_agents": 0,
+            }
         except Exception as exc:
             feed_error = str(exc)
             quant_metrics = {
