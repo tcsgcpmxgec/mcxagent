@@ -94,9 +94,21 @@ class PaperTraderTests(unittest.TestCase):
         self.assertFalse(self.open(quant={**self.q, "plan_rejection": "no room"}).opened)
         self.assertFalse(self.open(quant={**self.q, "signal": "NO_TRADE"}).opened)
 
-    def test_blocked_in_eia_window(self):
-        wed = datetime(2026, 11, 18, 21, 0, tzinfo=IST_TZ)
-        self.assertFalse(self.open(now=wed).opened)
+    def test_blocked_only_in_eia_dead_zone(self):
+        dead = datetime(2026, 11, 18, 21, 0, tzinfo=IST_TZ)
+        self.assertFalse(self.open(now=dead).opened)
+
+    def test_trades_in_eia_scalp_window_smaller_with_worse_fill(self):
+        normal = self.open(now=datetime(2026, 11, 18, 20, 0, tzinfo=IST_TZ))
+        self.assertTrue(normal.opened, normal.reason)
+        n_pos = self.redis.list_open_positions()[0]
+        self.redis.close_paper_position(n_pos.trade_id, 6201.0, exit_reason="TEST")
+        self.redis.initialize_paper_ledger(force_reset=True)
+        scalp = self.open(now=datetime(2026, 11, 18, 21, 10, tzinfo=IST_TZ), bar_ts="b9")
+        self.assertTrue(scalp.opened, scalp.reason)
+        s_pos = self.redis.list_open_positions()[0]
+        self.assertEqual(float(s_pos.entry_price), 6203.0)  # 3 point event slippage
+        self.assertLessEqual(s_pos.lots, n_pos.lots)
 
     def test_flatten_closes_everything(self):
         self.open()

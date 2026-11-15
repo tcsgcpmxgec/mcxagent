@@ -38,6 +38,7 @@ from core.freshness import (
     parse_timestamp,
 )
 from core import paper_trader
+from core.events import MODE_NORMAL, event_state
 from core.news import NewsFeed
 from core.sessions import InsufficientHistoryError
 from data_feed import KiteDataFeed, NoLiveDataError
@@ -58,6 +59,7 @@ DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = float(
 STATUS_INSUFFICIENT_HISTORY = "INSUFFICIENT_HISTORY"
 # ASSUMPTION: flatten paper positions at 23:15 IST (MCX closes 23:30 or 23:55 depending on US DST).
 FLATTEN_AT_IST_MINUTES = int(os.getenv("FLATTEN_AT_IST_MINUTES", str(23 * 60 + 15)))
+EVENT_POLL_SECONDS = float(os.getenv("EVENT_POLL_SECONDS", "15"))  # faster evaluation during EIA/event windows
 POSITION_POLL_SECONDS = float(os.getenv("POSITION_POLL_SECONDS", "5"))
 PAPER_AUTO_TRADE = os.getenv("PAPER_AUTO_TRADE", "true").strip().lower() in ("1", "true", "yes", "on")
 
@@ -543,6 +545,7 @@ class LiveEngineRunner:
                 "last_candle_ts": live.last_candle_ts,
                 "bar_ts": bar_ts,
                 "paper_note": paper_note,
+                "event_mode": event_state(self._clock()).mode,
                 "news": news.to_journal(),
                 "quant": {
                     k: quant_metrics.get(k)
@@ -612,10 +615,13 @@ class LiveEngineRunner:
                 await self.run_single_cycle(force_alert=False)
             else:
                 logger.debug("Outside MCX trading hours (09:00-23:55 IST Mon-Fri); skipping background poll.")
+            wait_s = self.poll_interval_seconds
+            if event_state(self._clock()).mode != MODE_NORMAL:
+                wait_s = min(wait_s, EVENT_POLL_SECONDS)
             try:
                 await asyncio.wait_for(
                     self._stop_event.wait(),
-                    timeout=self.poll_interval_seconds,
+                    timeout=wait_s,
                 )
             except asyncio.TimeoutError:
                 continue
