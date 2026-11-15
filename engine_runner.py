@@ -38,6 +38,7 @@ from core.freshness import (
     parse_timestamp,
 )
 from core import paper_trader
+from core.news import NewsFeed
 from core.sessions import InsufficientHistoryError
 from data_feed import KiteDataFeed, NoLiveDataError
 from quant_engine import QuantEngine
@@ -251,6 +252,7 @@ class LiveEngineRunner:
         # Deduplication key: symbol -> last alerted (latest_timestamp, direction)
         self._last_alerted_bar: dict[str, tuple[str, str]] = {}
         self._last_paper_bar: dict[str, str] = {}
+        self.news_feed = NewsFeed()
         # Last observed connection facts per symbol (read by /api/connection/status; no network calls).
         self._connection: dict[str, dict[str, Any]] = {}
 
@@ -438,6 +440,9 @@ class LiveEngineRunner:
                 ltp=ltp, tick_source=tick_source, candle_source=candle_source, tick_ts=tick_ts,
             )
         quant_metrics = snapshot.to_dict()
+        news = await asyncio.to_thread(self.news_feed.context)
+        quant_metrics["news_status"] = news.status
+        quant_metrics["news_veto_reason"] = news.veto_reason
 
         # 3. Query live compounding equity (Initial Baseline + Realized P&L + Unrealized MTM P&L) and run DeterministicAuditCouncilOrchestrator
         portfolio = self.redis_client.get_portfolio_summary()
@@ -537,6 +542,7 @@ class LiveEngineRunner:
                 "last_candle_ts": live.last_candle_ts,
                 "bar_ts": bar_ts,
                 "paper_note": paper_note,
+                "news": news.to_journal(),
                 "quant": {
                     k: quant_metrics.get(k)
                     for k in (
