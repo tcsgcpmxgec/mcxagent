@@ -24,6 +24,7 @@ from typing import Any, Final, Sequence
 
 from core.config import SecretManagerConfigLoader, get_config
 from core.contracts import CRUDEOIL, CRUDEOILM, normalize_base_symbol
+from core.kite_session import KiteSession, SecretManagerTokenStore, SessionState
 
 try:
     import numpy as np
@@ -227,6 +228,7 @@ class KiteDataFeed:
         gcs_bucket_name: str | None = None,
         kite_client: Any | None = None,
         secret_loader: SecretManagerConfigLoader | None = None,
+        session: KiteSession | None = None,
     ) -> None:
         self.project_id = (
             project_id
@@ -249,6 +251,13 @@ class KiteDataFeed:
         self.api_key = resolved_key
         self.api_secret = resolved_secret
         self.access_token = resolved_token
+        self.session = session or KiteSession(store=SecretManagerTokenStore(self.project_id))
+        if access_token is None and self.session.restore():
+            # Prefer the expiry-checked stored token over whatever the config loader returned.
+            self.access_token = self.session.restored_token or resolved_token
+        elif resolved_token:
+            # Token age is unknown here; the first Kite rejection flips the session to EXPIRED.
+            self.session.mark_active(resolved_token, persist=False)
         self.last_data_source: str = "UNINITIALIZED"
         self._cached_mcx_contracts: dict[str, dict[str, Any]] = {}
         self._instruments_cached_date: str | None = None
@@ -286,6 +295,8 @@ class KiteDataFeed:
     @property
     def kite(self) -> Any | None:
         """Return an authenticated KiteConnect client if credentials and package are available."""
+        if self.session.check_expiry() == SessionState.EXPIRED:
+            return None
         latest_key = (os.environ.get("BROKER_API_KEY") or self.api_key or "").strip()
         latest_token = (os.environ.get("BROKER_ACCESS_TOKEN") or self.access_token or "").strip()
         if latest_key and latest_token and (latest_key != self.api_key or latest_token != self.access_token):
@@ -379,6 +390,7 @@ class KiteDataFeed:
         self.access_token = resolved_token
         self._kite_client = None
         self._cached_mcx_contracts.clear()
+        self.session.mark_active(resolved_token)
 
         crude_contract = self.resolve_active_mcx_contract("CRUDEOIL")
         crude_mini_contract = self.resolve_active_mcx_contract("CRUDEOILM")
@@ -600,6 +612,7 @@ class KiteDataFeed:
                     self.last_data_source = "KITE_CONNECT_API"
                     return df
             except Exception as exc:
+                self.session.record_error(exc)
                 logger.warning(
                     "Kite Connect historical_data call failed for %s (%s); falling back to cached CSV.",
                     base_symbol,
@@ -657,6 +670,7 @@ class KiteDataFeed:
                         source="KITE_CONNECT_QUOTE",
                     )
             except Exception as exc:
+                self.session.record_error(exc)
                 logger.warning(
                     "Kite Connect quote call failed for %s (%s); using latest cached candle tick.",
                     base_symbol,
