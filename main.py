@@ -40,7 +40,7 @@ from core.freshness import interval_minutes
 from core.sessions import InsufficientHistoryError
 from core.history_loader import backfill, stored_report
 from core.history_probe import run_history_probe
-from core import daily_jobs
+from core import daily_jobs, global_markets
 from core.freshness import IST_TZ
 from core.history_store import HistoryStore, history_key
 from data_feed import CandleFrame, KiteDataFeed, NoLiveDataError
@@ -1143,8 +1143,11 @@ async def pre_market_report_endpoint() -> dict[str, Any]:
         df = store.read(history_key(sym, "contract", tsym)) if tsym else None
         levels[sym] = daily_jobs.prior_session_levels(df, now.date())
     news = (await asyncio.to_thread(runner.news_feed.context)).to_journal()
+    ref_close = await asyncio.to_thread(daily_jobs.prior_mcx_close, store, contracts)
+    global_view = await asyncio.to_thread(global_markets.build_view, now.astimezone(timezone.utc), ref_close)
     report = daily_jobs.pre_market_brief(
         now=now, session=runner.data_feed.session.snapshot(), contracts=contracts, levels=levels, news=news,
+        global_view=global_view,
     )
     report["stored_at"] = await asyncio.to_thread(daily_jobs.write_report, bucket, "pre", now.date(), report)
     return report

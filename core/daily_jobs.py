@@ -120,8 +120,21 @@ def prior_session_levels(df: pd.DataFrame | None, today: date) -> dict[str, Any]
             "avg_bar_range": round(float(ranges.mean()), 2), "levels": {k: round(v, 2) for k, v in pivot_levels(h, l, c).items()}}
 
 
+def prior_mcx_close(store: HistoryStore, contracts: dict[str, Any]) -> datetime | None:
+    """Timestamp of the newest stored MCX bar: the reference for the overnight gap."""
+    newest = None
+    for sym, c in contracts.items():
+        tsym = c.get("tradingsymbol")
+        df = store.read(history_key(sym, "contract", tsym)) if tsym else None
+        if df is not None and not df.empty:
+            t = pd.to_datetime(df["timestamp"], utc=True).max().to_pydatetime()
+            newest = t if newest is None or t > newest else newest
+    return newest
+
+
 def pre_market_brief(*, now: datetime, session: dict[str, Any], contracts: dict[str, Any],
-                     levels: dict[str, Any], news: dict[str, Any], connection: dict[str, Any] | None = None) -> dict[str, Any]:
+                     levels: dict[str, Any], news: dict[str, Any], global_view: dict[str, Any] | None = None,
+                     connection: dict[str, Any] | None = None) -> dict[str, Any]:
     ev = event_state(now)
     today = now.astimezone(IST_TZ)
     checklist = {
@@ -134,11 +147,18 @@ def pre_market_brief(*, now: datetime, session: dict[str, Any], contracts: dict[
                                 ("News feed unavailable", checklist["news_feed_ok"])) if not ok]
     if checklist["kill_switch_on"]:
         warnings.append("Trading kill switch is ON: no new entries")
+    if global_view is not None:
+        missing = [k for k in ("WTI", "USDINR") if k in global_view.get("unavailable", [])]
+        if missing:
+            warnings.append(f"US/overnight data unavailable for {', '.join(missing)}: no gap estimate")
+        if global_view.get("reference", {}).get("assumed_24h_ago"):
+            warnings.append("No stored MCX bars: gap measured against 24h ago, not the real MCX close")
+        warnings += [f"Mixed signals: {c}" for c in global_view.get("behaviour", {}).get("conflicts", [])]
     return {
         "generated_at": now.isoformat(), "for_session": today.date().isoformat(),
         "weekday": today.strftime("%A"),
         "checklist": checklist, "warnings": warnings,
-        "contracts": contracts, "prior_session": levels, "news": news,
+        "contracts": contracts, "prior_session": levels, "news": news, "global_markets": global_view,
         "events_today": ["EIA petroleum status report ~20:00/21:00 IST (event-scalp mode after the print)"]
         if today.weekday() == 2 else [],
         "current_event_mode": ev.mode,
