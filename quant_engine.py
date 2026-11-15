@@ -18,6 +18,7 @@ import time
 from typing import Any, Final
 
 from core.contracts import get_contract_specs, normalize_base_symbol
+from core.sessions import InsufficientHistoryError, prepare_session_window
 from data_feed import CANONICAL_COLUMNS, CandleFrame, build_candle_dataframe
 
 try:
@@ -143,13 +144,20 @@ def compute_vectorized_cpr(
     atr_14: float | None = None,
     compression_threshold_pct: float = 0.25,
     compression_atr_threshold: float = 0.65,
+    ref_hlc: tuple[float, float, float] | None = None,
 ) -> dict[str, Any]:
-    """Compute vectorized Central Pivot Range (CPR) levels and compression status."""
+    """Compute vectorized Central Pivot Range (CPR) levels and compression status.
+
+    `ref_hlc` is the previous session's (high, low, close). When omitted the legacy behaviour is used
+    (high/low over all bars but the last; kept only for old callers and unit tests).
+    """
     frame = ensure_canonical_frame(df)
     records = frame.to_dict(orient="records")
     ref_records = records[:-1] if len(records) > 1 else records
 
-    if np is not None:
+    if ref_hlc is not None:
+        ref_h, ref_l, ref_c = float(ref_hlc[0]), float(ref_hlc[1]), float(ref_hlc[2])
+    elif np is not None:
         highs = np.asarray([float(r["high"]) for r in ref_records], dtype=float)
         lows = np.asarray([float(r["low"]) for r in ref_records], dtype=float)
         ref_h = float(np.max(highs))
@@ -158,7 +166,8 @@ def compute_vectorized_cpr(
         ref_h = max(float(r["high"]) for r in ref_records)
         ref_l = min(float(r["low"]) for r in ref_records)
 
-    ref_c = float(ref_records[-1]["close"])
+    if ref_hlc is None:
+        ref_c = float(ref_records[-1]["close"])
 
     pivot = (ref_h + ref_l + ref_c) / 3.0
     bc = (ref_h + ref_l) / 2.0
@@ -321,17 +330,36 @@ class QuantEngine:
         frame["poc_price"] = vp["poc_price"]
         return frame
 
-    def evaluate_frame(self, df: Any, *, symbol: str | None = None) -> VectorizedQuantSnapshot:
-        """Compute full CPR compression, 14-period ATR, Volume Profile POC, and Expectancy metrics."""
+    def evaluate_frame(
+        self,
+        df: Any,
+        *,
+        symbol: str | None = None,
+        now: Any | None = None,
+        interval_minutes: int = 5,
+    ) -> VectorizedQuantSnapshot:
+        """Compute CPR compression, 14-period ATR, Volume Profile POC, and Expectancy metrics.
+
+        With `now` given (live runner and backtest) the engine is session-aware: it decides only on
+        closed candles, takes the CPR from the previous session's high/low/close, and uses only the
+        current and previous session for ATR, volume profile and trend. Without `now` the legacy
+        whole-frame behaviour is kept for old callers.
+        """
         active_symbol = normalize_base_symbol(symbol) if symbol else self.symbol
         frame = ensure_canonical_frame(df)
         records = frame.to_dict(orient="records")
+        cpr_ref: tuple[float, float, float] | None = None
+        if now is not None:
+            window = prepare_session_window(records, now=now, interval_minutes=interval_minutes)
+            records = window.records
+            frame = ensure_canonical_frame(records)
+            cpr_ref = window.prior_hlc
         if len(records) < 3:
             raise ValueError(f"At least 3 candles are required, got {len(records)}.")
 
         atr_list = compute_vectorized_atr(frame, period=self.atr_period)
         latest_atr = max(float(atr_list[-1]), 1e-4)
-        cpr = compute_vectorized_cpr(frame, atr_14=latest_atr)
+        cpr = compute_vectorized_cpr(frame, atr_14=latest_atr, ref_hlc=cpr_ref)
         vp = compute_vectorized_volume_profile_poc(frame, num_bins=self.num_profile_bins)
 
         last_bar = records[-1]

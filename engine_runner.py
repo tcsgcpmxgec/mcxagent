@@ -34,8 +34,10 @@ from core.freshness import (
     STATUS_OK,
     STATUS_SESSION_EXPIRED,
     check_freshness,
+    interval_minutes,
     parse_timestamp,
 )
+from core.sessions import InsufficientHistoryError
 from data_feed import KiteDataFeed, NoLiveDataError
 from quant_engine import QuantEngine
 from rag_knowledge import MCXRAGKnowledgeBase
@@ -49,6 +51,9 @@ DEFAULT_MONITORED_SYMBOLS: Final[tuple[str, ...]] = ("CRUDEOIL", "CRUDEOILM")
 DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = float(
     os.getenv("ENGINE_POLL_INTERVAL_SECONDS", "60.0")
 )
+
+
+STATUS_INSUFFICIENT_HISTORY = "INSUFFICIENT_HISTORY"
 
 
 def _default_journal() -> DecisionJournal:
@@ -410,11 +415,19 @@ class LiveEngineRunner:
             logger.warning("Redis tick/MTM update failed for %s: %s", base_symbol, exc)
 
         quant = QuantEngine(symbol=base_symbol)
-        snapshot = await asyncio.to_thread(
-            quant.evaluate_frame,
-            candle_df,
-            symbol=base_symbol,
-        )
+        try:
+            snapshot = await asyncio.to_thread(
+                quant.evaluate_frame,
+                candle_df,
+                symbol=base_symbol,
+                now=self._clock(),
+                interval_minutes=interval_minutes(self.interval),
+            )
+        except InsufficientHistoryError as exc:
+            return self._record_blocked(
+                base_symbol, STATUS_INSUFFICIENT_HISTORY, str(exc),
+                ltp=ltp, tick_source=tick_source, candle_source=candle_source, tick_ts=tick_ts,
+            )
         quant_metrics = snapshot.to_dict()
 
         # 3. Query live compounding equity (Initial Baseline + Realized P&L + Unrealized MTM P&L) and run DeterministicAuditCouncilOrchestrator
