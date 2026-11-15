@@ -247,8 +247,10 @@ class QuantAnalystAgent:
         atr_pct = (atr_14 / max(latest_close, 1.0)) * 100.0 if latest_close > 0 else 0.0
         extreme_volatility = bool(atr_pct > 1.50 or regime == "EXTREME_VOLATILITY_SHOCK")
 
+        plan_rejection = str(quant_metrics.get("plan_rejection", "") or "")
         has_structural_edge = (
-            not zero_volume
+            not plan_rejection
+            and not zero_volume
             and not extreme_volatility
             and trend_bias in ("BULLISH", "BEARISH")
             and regime in ("BREAKOUT_EXPANSION", "TRENDING")
@@ -266,6 +268,8 @@ class QuantAnalystAgent:
             )
         elif zero_volume:
             rationale = "Quant Analyst FAIL-SAFE VETO: zero-volume / illiquid bar detected (total_volume <= 0)."
+        elif plan_rejection:
+            rationale = f"Quant Analyst VETO: no tradable structure plan ({plan_rejection})."
         elif extreme_volatility:
             rationale = (
                 f"Quant Analyst FAIL-SAFE VETO: extreme market volatility shock (ATR={atr_14:.2f} pts / {atr_pct:.2f}% of price)."
@@ -289,6 +293,11 @@ class QuantAnalystAgent:
                 "cpr_is_compressed": cpr_compressed,
                 "poc_price": poc_price,
                 "total_volume": total_volume,
+                "nearest_support": quant_metrics.get("nearest_support"),
+                "nearest_resistance": quant_metrics.get("nearest_resistance"),
+                "volatility_state": quant_metrics.get("volatility_state", ""),
+                "plan_source": quant_metrics.get("plan_source", ""),
+                "plan_rejection": plan_rejection,
             },
             rationale=rationale,
         )
@@ -467,7 +476,12 @@ class RiskManagerAgent:
 
 
 class MacroRAGStrategistAgent:
-    """Agent 3 — Ingests vector-retrieved historical context from `rag_knowledge.py`."""
+    """Agent 3 - Event-calendar guard. Veto-only.
+
+    It no longer approves or rejects on the RAG corpus statistics: those were typed in by hand, not
+    measured, so they must not decide a trade. The retrieved documents are kept as context ids only.
+    Measured per-regime win rates will replace them once the backtest/paper evidence exists.
+    """
 
     role: Final[str] = "Macro & RAG Strategist"
 
@@ -477,58 +491,42 @@ class MacroRAGStrategistAgent:
         rag_grounding: dict[str, Any],
         *,
         inventory_event_active: bool = False,
+        event_reason: str | None = None,
     ) -> AgentVote:
-        composite_win_rate = float(rag_grounding.get("composite_historical_win_rate", 0.0))
-        composite_exp_r = float(rag_grounding.get("composite_historical_expectancy_r", 0.0))
         regime_match = rag_grounding.get("historical_regime_match") or {}
         cpr_study = rag_grounding.get("cpr_compression_study") or {}
         opec_pattern = rag_grounding.get("opec_inventory_pattern") or {}
-
-        regime_win_rate = float(regime_match.get("historical_win_rate", 0.50))
-        regime_exp_r = float(regime_match.get("avg_expectancy_r", 0.0))
-
-        # Reject if the matched historical volatility regime has negative expectancy (e.g., ROTATIONAL_CHOP)
-        # or if an unscheduled/imminent EIA/OPEC inventory whip-saw window is active.
-        approved = bool(
-            not inventory_event_active
-            and regime_exp_r >= 0.35
-            and composite_exp_r >= 0.35
-            and regime_win_rate >= 0.50
-            and str(quant_metrics.get("signal", "NO_TRADE")) in ("LONG", "SHORT")
-        )
+        actionable = str(quant_metrics.get("signal", "NO_TRADE")) in ("LONG", "SHORT")
+        blocked = bool(inventory_event_active or event_reason)
+        approved = bool(actionable and not blocked)
         vote: VoteDecision = "APPROVE" if approved else "REJECT"
 
-        if approved:
+        if blocked:
             rationale = (
-                f"RAG Grounding APPROVED ({rag_grounding.get('vertex_region', 'asia-south1')} / "
-                f"{rag_grounding.get('embedding_model', 'text-embedding-004')}): "
-                f"matched '{regime_match.get('title', 'Historical Regime')}' "
-                f"(historical win rate={regime_win_rate:.0%}, avg E={regime_exp_r:+.2f}R; "
-                f"CPR study='{cpr_study.get('title', '')}'; macro='{opec_pattern.get('title', '')}')."
+                "Macro & RAG Strategist VETO: scheduled-event blackout "
+                f"({event_reason or 'inventory event flagged manually'}); no new entries into the whipsaw."
             )
-        elif inventory_event_active:
-            rationale = (
-                "Macro & RAG Strategist VETO: Active EIA/OPEC+ inventory release window detected; "
-                "historical pattern guardrail blocks pre-release whip-saw entries."
-            )
+        elif not actionable:
+            rationale = "Macro & RAG Strategist VETO: no actionable signal to assess."
         else:
             rationale = (
-                f"Macro & RAG Strategist VETO: historical regime '{regime_match.get('title', 'Chop')}' "
-                f"shows unfavorable expectancy ({regime_exp_r:+.2f}R, win rate {regime_win_rate:.0%})."
+                "Macro & RAG Strategist: no scheduled-event blackout active. "
+                "Historical statistics are not used (unmeasured); context documents attached for reference only."
             )
 
         return AgentVote(
             agent_role=self.role,
             vote=vote,
             approved=approved,
-            confidence=round(composite_win_rate, 4) if approved else 0.30,
+            confidence=0.60 if approved else 0.10,
             metrics_evaluated={
-                "composite_historical_win_rate": composite_win_rate,
-                "composite_historical_expectancy_r": composite_exp_r,
-                "inventory_event_active": inventory_event_active,
-                "regime_doc_id": regime_match.get("doc_id"),
-                "cpr_doc_id": cpr_study.get("doc_id"),
-                "opec_doc_id": opec_pattern.get("doc_id"),
+                "event_blackout": event_reason or ("manual" if inventory_event_active else None),
+                "statistics_used": False,
+                "context_doc_ids": [
+                    regime_match.get("doc_id"),
+                    cpr_study.get("doc_id"),
+                    opec_pattern.get("doc_id"),
+                ],
             },
             rationale=rationale,
         )
@@ -821,10 +819,16 @@ class MultiAgentCouncilOrchestrator:
             current_equity_inr=effective_equity,
             lots=lots,
         )
+        from datetime import datetime as _dt
+        from core.events import event_blackout
+        from core.freshness import IST_TZ as _IST
+
+        event_reason = event_blackout(_dt.now(_IST))
         macro_vote = self.macro_rag_strategist.evaluate(
             q_dict,
             rag_grounding,
             inventory_event_active=inventory_event_active,
+            event_reason=event_reason,
         )
         exec_vote, exec_plan = self.execution_specialist.evaluate(
             q_dict,
