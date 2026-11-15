@@ -524,7 +524,11 @@ class QuantEngine:
                 else:
                     stop_loss, target_price, rr_ratio = plan.stop, plan.target, plan.reward_risk
                     plan_source = _PLAN_SOURCE.get(cfg.plan_mode, "STRUCTURE")
-            pa = price_action_read(records, levels, latest_atr)
+            try:
+                pa = price_action_read(records, levels, latest_atr)
+            except Exception as exc:  # patterns are advisory; never break a cycle
+                logger.warning("price_action_read failed: %s", exc)
+                pa = {"bullish": [], "bearish": []}
             extras["pa_bullish"], extras["pa_bearish"] = pa["bullish"], pa["bearish"]
             candidates: dict[str, Any] = {}
             for side in ("LONG", "SHORT"):
