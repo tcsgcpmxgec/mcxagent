@@ -77,7 +77,8 @@ def symbol_view(symbol: str, rep: dict[str, Any]) -> dict[str, Any]:
         "stop": v.get("stop_loss") if v.get("signal") in ("LONG", "SHORT") else None,
         "target": v.get("target_price") if v.get("signal") in ("LONG", "SHORT") else None,
         "reward_risk": v.get("reward_to_risk_ratio") if v.get("signal") in ("LONG", "SHORT") else None,
-        "win_probability_assumed": v.get("win_probability"), "expectancy_r": v.get("expectancy_r"),
+        "win_probability": v.get("win_probability"), "probability_basis": v.get("probability_basis"),
+        "expectancy_r": v.get("expectancy_r"), "trend_detail": v.get("trend_detail"), "candidates": v.get("candidate_plans") or {},
         "council": rep.get("council_decision"),
     }
 

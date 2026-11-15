@@ -89,6 +89,7 @@ class VectorizedQuantSnapshot:
     candle_upper_wick_pct: float | None = None
     candle_lower_wick_pct: float | None = None
     probability_basis: str = "assumed"
+    candidate_plans: dict[str, Any] | None = None  # what a LONG / SHORT would look like now, taken or not
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -520,6 +521,28 @@ class QuantEngine:
                 else:
                     stop_loss, target_price, rr_ratio = plan.stop, plan.target, plan.reward_risk
                     plan_source = _PLAN_SOURCE.get(cfg.plan_mode, "STRUCTURE")
+            candidates: dict[str, Any] = {}
+            for side in ("LONG", "SHORT"):
+                cp = _build_plan(cfg, side, latest_close, latest_atr, levels)
+                if isinstance(cp, PlanRejection):
+                    candidates[side] = {"blocked": cp.reason}
+                    continue
+                note = ""
+                if trend_bias == "NEUTRAL":
+                    note = "trend is neutral"
+                elif (side == "LONG") != (trend_bias == "BULLISH"):
+                    note = f"trend is {trend_bias.lower()}"
+                if not note and cfg.candle_filter:
+                    ok_c, why_c, _ = check_entry(
+                        side, last_bar, atr=latest_atr, support=support.price if support else None,
+                        resistance=resistance.price if resistance else None, vwap=session_vwap(current_rows),
+                        max_extension_atr=cfg.max_extension_atr,
+                    )
+                    if not ok_c:
+                        note = f"candle filter: {why_c}"
+                candidates[side] = {"entry": cp.entry, "stop": cp.stop, "target": cp.target, "reward_risk": cp.reward_risk,
+                                    "risk_points": cp.risk, "blocked": note}
+            extras["candidate_plans"] = candidates
             cf = candle_features(last_bar)
             extras.update({"candle_close_pos": cf["close_pos"], "candle_upper_wick_pct": cf["upper_wick_pct"],
                            "candle_lower_wick_pct": cf["lower_wick_pct"]})
