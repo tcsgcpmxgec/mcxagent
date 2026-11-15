@@ -61,6 +61,22 @@ def is_mcx_market_open(now_utc: datetime | None = None) -> bool:
 
 
 @dataclass(slots=True)
+class LiveData:
+    """Result of the live-data gates. `ok` is False whenever no signal may be produced."""
+
+    ok: bool
+    status: str
+    reason: str = ""
+    tick: dict[str, Any] | None = None
+    ltp: float = 0.0
+    tick_source: str = "NONE"
+    tick_ts: Any = None
+    candle_df: Any = None
+    candle_source: str = "NONE"
+    last_candle_ts: Any = None
+
+
+@dataclass(slots=True)
 class SymbolCycleReport:
     """Telemetry report for a single symbol evaluation in a monitoring cycle."""
 
@@ -268,58 +284,43 @@ class LiveEngineRunner:
             "symbols": symbols,
         }
 
-    async def evaluate_symbol(
-        self,
-        symbol: str,
-        *,
-        force_alert: bool = False,
-    ) -> SymbolCycleReport:
-        """Poll live tick & intraday candles for `symbol`, run Quant + Council Audit, and alert on 4/4 approval."""
-        base_symbol = normalize_base_symbol(symbol)
+    async def acquire_live_data(self, base_symbol: str) -> "LiveData":
+        """Run every gate (market hours, session, live tick, live candles, freshness). Fails closed.
 
+        Used by the engine loop AND the manual audit endpoint so both obey the same rules.
+        """
         now = self._clock()
-
-        # 0. Gates that need no network: market hours and Kite session state.
         if self.respect_market_hours and not is_mcx_market_open(now):
-            return self._record_blocked(base_symbol, STATUS_MARKET_CLOSED, "outside MCX trading hours")
+            return LiveData(False, STATUS_MARKET_CLOSED, "outside MCX trading hours")
         session = self.data_feed.session
         if not session.is_active:
-            return self._record_blocked(
-                base_symbol,
+            return LiveData(
+                False,
                 STATUS_SESSION_EXPIRED,
                 f"Kite session is {session.state.value}; log in again to resume signals",
             )
-
-        # 1. Poll the live tick and verify it is live and fresh BEFORE using it for MTM or exits.
         try:
             raw_tick = await asyncio.to_thread(self.data_feed.fetch_live_tick, base_symbol)
         except NoLiveDataError as exc:
-            return self._record_blocked(base_symbol, STATUS_NO_LIVE_DATA, str(exc))
+            return LiveData(False, STATUS_NO_LIVE_DATA, str(exc))
         tick: dict[str, Any] = (
-            raw_tick.to_dict()
-            if hasattr(raw_tick, "to_dict") and callable(raw_tick.to_dict)
-            else dict(raw_tick)
+            raw_tick.to_dict() if hasattr(raw_tick, "to_dict") and callable(raw_tick.to_dict) else dict(raw_tick)
         )
         ltp = float(tick.get("ltp", tick.get("last_price", 0.0)))
         tick_source = str(tick.get("source", "UNKNOWN"))
         tick_ts = tick.get("timestamp")
-
-        # 2. Fetch 5-minute candles and run the freshness gate on both feeds.
         try:
             candle_df = await asyncio.to_thread(
-                self.data_feed.fetch_intraday_candles,
-                base_symbol,
-                interval=self.interval,
+                self.data_feed.fetch_intraday_candles, base_symbol, interval=self.interval
             )
         except NoLiveDataError as exc:
-            return self._record_blocked(
-                base_symbol, STATUS_NO_LIVE_DATA, str(exc), ltp=ltp, tick_source=tick_source, tick_ts=tick_ts
+            return LiveData(
+                False, STATUS_NO_LIVE_DATA, str(exc), tick=tick, ltp=ltp, tick_source=tick_source, tick_ts=tick_ts
             )
         candle_source = self.data_feed.last_data_source
         last_candle_ts = None
         if not candle_df.empty:
             last_candle_ts = candle_df.to_dict(orient="records")[-1].get("timestamp")
-
         fresh = check_freshness(
             tick_ts=tick_ts,
             tick_source=tick_source,
@@ -336,17 +337,42 @@ class LiveEngineRunner:
             "status": fresh.status,
             "status_reason": fresh.reason,
         }
-        if not fresh.ok:
+        return LiveData(
+            fresh.ok,
+            fresh.status,
+            fresh.reason,
+            tick=tick,
+            ltp=ltp,
+            tick_source=tick_source,
+            tick_ts=tick_ts,
+            candle_df=candle_df,
+            candle_source=candle_source,
+            last_candle_ts=last_candle_ts,
+        )
+
+    async def evaluate_symbol(
+        self,
+        symbol: str,
+        *,
+        force_alert: bool = False,
+    ) -> SymbolCycleReport:
+        """Poll live tick & intraday candles for `symbol`, run Quant + Council Audit, and alert on 4/4 approval."""
+        base_symbol = normalize_base_symbol(symbol)
+
+        live = await self.acquire_live_data(base_symbol)
+        if not live.ok:
             return self._record_blocked(
                 base_symbol,
-                fresh.status,
-                fresh.reason,
-                ltp=ltp,
-                tick_source=tick_source,
-                candle_source=candle_source,
-                tick_ts=tick_ts,
-                last_candle_ts=last_candle_ts,
+                live.status,
+                live.reason,
+                ltp=live.ltp,
+                tick_source=live.tick_source,
+                candle_source=live.candle_source,
+                tick_ts=live.tick_ts,
+                last_candle_ts=live.last_candle_ts,
             )
+        tick, ltp, tick_source = live.tick, live.ltp, live.tick_source
+        candle_df, candle_source = live.candle_df, live.candle_source
 
         auto_closed_ids: list[str] = []
         try:

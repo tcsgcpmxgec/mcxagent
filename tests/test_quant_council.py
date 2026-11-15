@@ -110,12 +110,17 @@ class TestQuantCouncilStressAndHardening(unittest.TestCase):
         self.assertFalse(res_short.approved)
 
         # 4. FastAPI endpoint `/api/council/deliberate` with empty `candles: []`
-        api_res = asyncio.run(
-            main.council_deliberate_endpoint(
-                symbol="CRUDEOILM",
-                payload={"symbol": "CRUDEOILM", "candles": [], "dispatch_telegram": False},
+        # Supplying own candles is a SIMULATION and now requires the admin key.
+        from unittest import mock as _mock
+
+        with _mock.patch.dict("os.environ", {"ADMIN_API_KEY": "test-admin-key"}):
+            api_res = asyncio.run(
+                main.council_deliberate_endpoint(
+                    symbol="CRUDEOILM",
+                    payload={"symbol": "CRUDEOILM", "candles": [], "dispatch_telegram": False},
+                    x_admin_key="test-admin-key",
+                )
             )
-        )
         self.assertEqual(api_res["decision"], "REJECT")
         self.assertFalse(api_res["approved"])
 

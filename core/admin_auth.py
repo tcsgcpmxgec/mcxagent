@@ -37,5 +37,6 @@ def require_admin_key(x_admin_key: str | None = Header(default=None)) -> None:
     if not expected:
         logger.error("Admin route called but ADMIN_API_KEY is not configured; refusing.")
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin API key is not configured.")
-    if not x_admin_key or not hmac.compare_digest(x_admin_key.encode(), expected.encode()):
+    # A non-str value (e.g. an unresolved Header default when called directly) counts as missing.
+    if not isinstance(x_admin_key, str) or not x_admin_key or not hmac.compare_digest(x_admin_key.encode(), expected.encode()):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid admin key.")

@@ -383,6 +383,21 @@
     }
 
     function renderAuditResult(data) {
+      if (data.status && data.status !== 'OK') {
+        const label = String(data.status).replace(/_/g, ' ');
+        ['m-atr', 'm-cpr', 'm-poc', 'm-exp'].forEach(id => { document.getElementById(id).textContent = '--'; });
+        const b = document.getElementById('audit-badge');
+        b.textContent = label;
+        b.className = 'px-2.5 py-1 text-xs font-mono font-bold rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        ['quant', 'risk', 'macro', 'exec'].forEach(p => {
+          const v = document.getElementById('vote-' + p);
+          v.textContent = '--';
+          v.className = 'text-[11px] font-mono px-2 py-0.5 rounded';
+          document.getElementById('rat-' + p).textContent = '';
+        });
+        document.getElementById('consensus-summary').textContent = `${label}: ${data.reason || 'no live data'}. No audit was run.`;
+        return;
+      }
       const qm = data.quant_metrics || {};
       document.getElementById('m-atr').textContent = `${Number(qm.atr_14 || 0).toFixed(2)} pts`;
       document.getElementById('m-cpr').textContent = `${Number(qm.cpr_width_pct || 0).toFixed(4)}%`;
@@ -413,12 +428,23 @@
         const res = await fetch('/api/kite/status');
         const st = await res.json();
         const badge = document.getElementById('kite-feed-badge');
-        if (st.connected) {
+        const cs = await (await fetch('/api/connection/status')).json();
+        const okCls = 'px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        const warnCls = 'px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        const syms = Object.values(cs.symbols || {});
+        const allOk = syms.length > 0 && syms.every(s => s.status === 'OK');
+        if (cs.session_state !== 'ACTIVE') {
+          badge.textContent = `KITE SESSION ${cs.session_state} - log in`;
+          badge.className = warnCls;
+        } else if (!cs.market_open) {
+          badge.textContent = `MARKET CLOSED (Kite session active)`;
+          badge.className = warnCls;
+        } else if (allOk) {
           badge.textContent = `LIVE KITE (${st.api_key_masked}) • ₹${Number(st.latest_crudeoilm_ltp || 0).toFixed(0)}`;
-          badge.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          badge.className = okCls;
         } else {
-          badge.textContent = `CSV FALLBACK (${st.tick_source || 'OFFLINE'})`;
-          badge.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+          badge.textContent = `NO LIVE DATA (Kite session active)`;
+          badge.className = warnCls;
         }
       } catch (err) {
         console.error('Kite status fetch error:', err);
@@ -488,7 +514,6 @@
     }
 
     refreshAll();
-    runCouncilAudit();
     setInterval(refreshAll, 15000);
   </script>
 </body>

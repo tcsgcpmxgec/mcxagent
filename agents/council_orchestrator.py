@@ -333,22 +333,16 @@ def compute_dynamic_position_sizing(
             "passes_risk_cap": False,
         }
 
-    # Use requested contract if >= 1 lot fits inside 2% of current_equity; otherwise downshift to CRUDEOILM (10 BBL)
-    if req_unit_risk_inr <= max_allowed_risk_inr:
-        exec_symbol = req_base
-        exec_mult = req_mult
-        unit_risk_inr = req_unit_risk_inr
-    elif mini_unit_risk_inr <= max_allowed_risk_inr:
-        exec_symbol = "CRUDEOILM"
-        exec_mult = mini_mult
-        unit_risk_inr = mini_unit_risk_inr
-    else:
-        exec_symbol = "CRUDEOILM"
-        exec_mult = mini_mult
-        unit_risk_inr = mini_unit_risk_inr
+    # Fail closed on contract mismatch: the signal was computed on `req_base` candles, so it may only be
+    # sized and executed on that same contract. If 1 lot does not fit the risk cap, the signal is rejected;
+    # CRUDEOILM must be evaluated on its own candles (the runner does this), never inferred from CRUDEOIL.
+    exec_symbol = req_base
+    exec_mult = req_mult
+    unit_risk_inr = req_unit_risk_inr
+    symbol_mismatch = bool(req_unit_risk_inr > max_allowed_risk_inr and req_base != "CRUDEOILM")
 
     dynamic_lots = int(max_allowed_risk_inr // unit_risk_inr) if unit_risk_inr > 0 else 0
-    passes_cap = dynamic_lots >= 1
+    passes_cap = dynamic_lots >= 1 and not symbol_mismatch
     effective_lots = dynamic_lots if passes_cap else 0
     total_risk_inr = round(unit_risk_inr * effective_lots, 2) if passes_cap else unit_risk_inr
     risk_pct_of_equity = round((total_risk_inr / equity) * 100.0, 4) if equity > 0 else 0.0
@@ -364,6 +358,8 @@ def compute_dynamic_position_sizing(
         "total_risk_inr": total_risk_inr,
         "risk_utilization_pct_of_equity": risk_pct_of_equity,
         "passes_risk_cap": passes_cap,
+        "symbol_mismatch": symbol_mismatch,
+        "fits_on_mini_contract": bool(symbol_mismatch and mini_unit_risk_inr <= max_allowed_risk_inr),
     }
 
 
@@ -425,7 +421,12 @@ class RiskManagerAgent:
         reasons: list[str] = []
         if not passes_expectancy:
             reasons.append(f"expectancy {expectancy_r:.3f}R < required {self.min_expectancy_r:.2f}R")
-        if not passes_capital_cap:
+        if sizing.get("symbol_mismatch"):
+            reasons.append(
+                f"1 lot of {recommended_symbol} does not fit the {self.max_capital_risk_fraction:.0%} cap; "
+                "no silent switch to another contract (CRUDEOILM is evaluated on its own candles)"
+            )
+        elif not passes_capital_cap:
             reasons.append(
                 f"1-lot stop risk ₹{sizing['unit_risk_per_lot_inr']:,.2f} exceeds dynamic "
                 f"{self.max_capital_risk_fraction:.0%} cap (₹{max_allowed_risk_inr:,.2f}) on live equity ₹{equity:,.2f}"
