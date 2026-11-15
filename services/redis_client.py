@@ -146,6 +146,11 @@ class PaperPosition:
     opened_at: str
     expectancy_r: float = 0.0
     strategy_tag: str = "ai_council"
+    # Trade-management state: the stop may be tightened later, so R is measured against the ORIGINAL stop.
+    initial_stop: Decimal | None = None
+    peak_price: Decimal | None = None  # best price seen since entry (high for LONG, low for SHORT)
+    atr_at_entry: Decimal | None = None
+    management_log: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -171,6 +176,10 @@ class PaperPosition:
             opened_at=str(data["opened_at"]),
             expectancy_r=float(data.get("expectancy_r", 0.0)),
             strategy_tag=str(data.get("strategy_tag", "ai_council")),
+            initial_stop=Decimal(str(data["initial_stop"])) if data.get("initial_stop") not in (None, "None") else None,
+            peak_price=Decimal(str(data["peak_price"])) if data.get("peak_price") not in (None, "None") else None,
+            atr_at_entry=Decimal(str(data["atr_at_entry"])) if data.get("atr_at_entry") not in (None, "None") else None,
+            management_log=str(data.get("management_log", "")),
         )
 
     def __str__(self) -> str:
@@ -424,6 +433,7 @@ class MemorystoreRedisClient:
         expectancy_r: float = 0.35,
         strategy_tag: str = "ai_council",
         trade_id: str | None = None,
+        atr: float | Decimal | None = None,
     ) -> PaperPosition:
         """Open and track a new paper position against the ₹20,000 capital baseline."""
         if lots <= 0:
@@ -482,6 +492,9 @@ class MemorystoreRedisClient:
             opened_at=datetime.now(timezone.utc).isoformat(),
             expectancy_r=float(expectancy_r),
             strategy_tag=strategy_tag,
+            initial_stop=stop_dec,
+            peak_price=entry_dec,
+            atr_at_entry=Decimal(str(atr)).quantize(Decimal("0.01")) if atr else None,
         )
 
         self.client.hset(
@@ -490,6 +503,17 @@ class MemorystoreRedisClient:
             json.dumps(position.to_dict(), separators=(",", ":")),
         )
         return position
+
+    def update_position(self, position: PaperPosition, **changes: Any) -> PaperPosition:
+        """Persist changed fields (stop_loss, peak_price, management_log) of an open position."""
+        from dataclasses import replace
+
+        updated = replace(position, **changes)
+        self.client.hset(
+            self._positions_hash_key(), updated.trade_id,
+            json.dumps(updated.to_dict(), separators=(",", ":")),
+        )
+        return updated
 
     def list_open_positions(self, symbol: str | None = None) -> list[PaperPosition]:
         """List all active paper-trade positions currently tracked in Memorystore."""
@@ -520,22 +544,11 @@ class MemorystoreRedisClient:
             unrealized_inr = (
                 signed_pts * pos.point_multiplier * Decimal(pos.lots)
             ).quantize(Decimal("0.01"))
-            updated = PaperPosition(
-                trade_id=pos.trade_id,
-                symbol=pos.symbol,
-                side=pos.side,
-                lots=pos.lots,
-                lot_size=pos.lot_size,
-                point_multiplier=pos.point_multiplier,
-                entry_price=pos.entry_price,
-                stop_loss=pos.stop_loss,
-                target_price=pos.target_price,
-                current_price=price_dec,
-                unrealized_pnl_inr=unrealized_inr,
-                opened_at=pos.opened_at,
-                expectancy_r=pos.expectancy_r,
-                strategy_tag=pos.strategy_tag,
-            )
+            from dataclasses import replace
+
+            peak = pos.peak_price if pos.peak_price is not None else pos.entry_price
+            peak = max(peak, price_dec) if pos.side == "LONG" else min(peak, price_dec)
+            updated = replace(pos, current_price=price_dec, unrealized_pnl_inr=unrealized_inr, peak_price=peak)
             self.client.hset(
                 self._positions_hash_key(),
                 updated.trade_id,
@@ -639,7 +652,7 @@ class MemorystoreRedisClient:
             signed_points * pos.point_multiplier * Decimal(pos.lots)
         ).quantize(Decimal("0.01"))
 
-        risk_points = abs(pos.entry_price - pos.stop_loss)
+        risk_points = abs(pos.entry_price - (pos.initial_stop or pos.stop_loss))
         realized_r = float(signed_points / risk_points) if risk_points > 0 else 0.0
 
         cap_key = self._capital_key()

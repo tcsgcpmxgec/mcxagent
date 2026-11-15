@@ -14,6 +14,7 @@ from typing import Any, Final
 
 from agents.council_orchestrator import compute_dynamic_position_sizing
 from core.risk_limits import check_limits
+from core.trade_manager import decide
 from core.trade_plan import MIN_REWARD_RISK
 
 # ASSUMPTION: one rupee per side against us on market-style fills (the CRUDEOIL tick is Rs 1).
@@ -91,8 +92,9 @@ def try_open(
     pos = redis_client.open_paper_position(
         symbol=symbol, entry_price=entry, stop_loss=stop, target_price=target, side=signal,
         lots=int(sizing["dynamic_lots"]), expectancy_r=float(quant.get("expectancy_r", 0.0)),
-        strategy_tag=STRATEGY_TAG,
+        strategy_tag=STRATEGY_TAG, atr=float(quant.get("atr_14") or 0.0) or None,
     )
+    pos = redis_client.update_position(pos, management_log=f"NEWS_AT_OPEN:{quant.get('news_veto_reason') or ''}")
     journal.record({
         "event": "PAPER_OPENED", "trade_id": pos.trade_id, "symbol": symbol, "bar_ts": bar_ts,
         "side": signal, "entry": entry, "ltp": ltp, "stop": stop, "target": target,
@@ -120,3 +122,36 @@ def flatten_all(*, redis_client: Any, journal: Any, symbol: str, ltp: float, rea
         journal.record({"event": "PAPER_CLOSED", **c.to_dict()})
         ids.append(c.trade_id)
     return ids
+
+
+def manage_open(
+    *, redis_client: Any, journal: Any, symbol: str, ltp: float, now: datetime, news_veto_reason: str | None = None,
+) -> list[dict[str, Any]]:
+    """Apply the trade manager to every open position of `symbol` at the live price.
+
+    Order matters: hard stop/target first, then management. The stop is only ever tightened.
+    """
+    out: list[dict[str, Any]] = []
+    close_triggered(redis_client=redis_client, journal=journal, symbol=symbol, ltp=ltp)
+    redis_client.update_mark_to_market(symbol=symbol, current_price=ltp)  # refreshes peak price
+    for pos in redis_client.list_open_positions(symbol=symbol):
+        opened_news = pos.management_log.split("NEWS_AT_OPEN:", 1)[-1].split("|", 1)[0] or None
+        act = decide(pos, ltp=ltp, now=now, news_veto_reason=news_veto_reason, opened_news_reason=opened_news)
+        if act.action == "HOLD":
+            continue
+        rec = {"event": "TRADE_MANAGED", "trade_id": pos.trade_id, "symbol": symbol, "ltp": ltp,
+               "action": act.action, "reason": act.reason, "old_stop": float(pos.stop_loss), "new_stop": act.new_stop}
+        if act.action == "MOVE_STOP" and act.new_stop is not None:
+            tighter = act.new_stop > float(pos.stop_loss) if pos.side == "LONG" else act.new_stop < float(pos.stop_loss)
+            if not tighter:
+                continue
+            from decimal import Decimal
+
+            redis_client.update_position(pos, stop_loss=Decimal(str(act.new_stop)).quantize(Decimal("0.01")),
+                                         management_log=f"{pos.management_log}|{act.reason}"[:500])
+        elif act.action == "EXIT":
+            c = redis_client.close_paper_position(pos.trade_id, ltp, exit_reason="MANAGED_EXIT")
+            journal.record({"event": "PAPER_CLOSED", **c.to_dict(), "managed_reason": act.reason})
+        journal.record(rec)
+        out.append(rec)
+    return out

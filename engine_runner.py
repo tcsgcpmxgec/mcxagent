@@ -58,6 +58,7 @@ DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = float(
 STATUS_INSUFFICIENT_HISTORY = "INSUFFICIENT_HISTORY"
 # ASSUMPTION: flatten paper positions at 23:15 IST (MCX closes 23:30 or 23:55 depending on US DST).
 FLATTEN_AT_IST_MINUTES = int(os.getenv("FLATTEN_AT_IST_MINUTES", str(23 * 60 + 15)))
+POSITION_POLL_SECONDS = float(os.getenv("POSITION_POLL_SECONDS", "5"))
 PAPER_AUTO_TRADE = os.getenv("PAPER_AUTO_TRADE", "true").strip().lower() in ("1", "true", "yes", "on")
 
 
@@ -621,6 +622,51 @@ class LiveEngineRunner:
 
         logger.info("LiveEngineRunner stopped cleanly.")
 
+    async def monitor_open_positions(self) -> int:
+        """Fast path: live price -> hard exits and trade management for open positions only (no candles)."""
+        positions = self.redis_client.list_open_positions()
+        if not positions:
+            return 0
+        if not self.data_feed.session.is_active:
+            return 0
+        now = self._clock()
+        news = await asyncio.to_thread(self.news_feed.context)
+        handled = 0
+        for sym in sorted({p.symbol for p in positions}):
+            try:
+                raw = await asyncio.to_thread(self.data_feed.fetch_live_tick, sym)
+            except NoLiveDataError as exc:
+                self.journal.record({"event": "MONITOR_NO_TICK", "symbol": sym, "reason": str(exc)})
+                continue
+            tick = raw.to_dict() if hasattr(raw, "to_dict") and callable(raw.to_dict) else dict(raw)
+            ltp = float(tick.get("ltp", tick.get("last_price", 0.0)))
+            ts = parse_timestamp(tick.get("timestamp"))
+            if ltp <= 0 or ts is None or (now - ts).total_seconds() > 90:
+                self.journal.record({"event": "MONITOR_STALE_TICK", "symbol": sym, "ltp": ltp})
+                continue
+            paper_trader.manage_open(
+                redis_client=self.redis_client, journal=self.journal, symbol=sym, ltp=ltp, now=now,
+                news_veto_reason=news.veto_reason,
+            )
+            now_ist = now.astimezone(IST_TZ)
+            if now_ist.hour * 60 + now_ist.minute >= FLATTEN_AT_IST_MINUTES:
+                paper_trader.flatten_all(redis_client=self.redis_client, journal=self.journal,
+                                         symbol=sym, ltp=ltp, reason="END_OF_DAY_FLATTEN")
+            handled += 1
+        return handled
+
+    async def _position_monitor_loop(self) -> None:
+        while not self._stop_event.is_set():
+            try:
+                if not self.respect_market_hours or is_mcx_market_open():
+                    await self.monitor_open_positions()
+            except Exception as exc:  # the monitor must never die
+                logger.warning("Position monitor error: %s", exc)
+            try:
+                await asyncio.wait_for(self._stop_event.wait(), timeout=POSITION_POLL_SECONDS)
+            except asyncio.TimeoutError:
+                continue
+
     def start_background_loop(self) -> asyncio.Task[None]:
         """Start the non-blocking background monitoring loop inside the running event loop."""
         if self._task is not None and not self._task.done():
@@ -630,12 +676,16 @@ class LiveEngineRunner:
         self.state.running = True
         self.state.started_at = datetime.now(timezone.utc).isoformat()
         self._task = asyncio.create_task(self._monitoring_loop(), name="mcx-live-engine-runner")
+        self._monitor_task = asyncio.create_task(self._position_monitor_loop(), name="mcx-position-monitor")
         return self._task
 
     async def stop_background_loop(self) -> None:
         """Signal the background monitoring loop to stop and await completion."""
         self.state.running = False
         self._stop_event.set()
+        mt = getattr(self, "_monitor_task", None)
+        if mt is not None and not mt.done():
+            mt.cancel()
         if self._task is not None and not self._task.done():
             self._task.cancel()
             try:
