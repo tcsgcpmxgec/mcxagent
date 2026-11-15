@@ -40,7 +40,9 @@ from core.freshness import interval_minutes
 from core.sessions import InsufficientHistoryError
 from core.history_loader import backfill, stored_report
 from core.history_probe import run_history_probe
-from core.history_store import HistoryStore
+from core import daily_jobs
+from core.freshness import IST_TZ
+from core.history_store import HistoryStore, history_key
 from data_feed import CandleFrame, KiteDataFeed, NoLiveDataError
 from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
 from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
@@ -1106,6 +1108,84 @@ async def history_backfill_endpoint(lookback_days: int = 1095, continuous: bool 
 async def history_report_endpoint() -> dict[str, Any]:
     """Quality statistics for the stored history (no candles)."""
     return await asyncio.to_thread(stored_report, _history_store())
+
+
+def _reports_bucket() -> Any:
+    name = (os.getenv("GCS_HISTORICAL_BUCKET") or "").strip()
+    if not name:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="GCS_HISTORICAL_BUCKET is not set.")
+    from google.cloud import storage
+
+    return storage.Client(project=os.getenv("GCP_PROJECT_ID") or None).bucket(name)
+
+
+def _active_contracts(runner: LiveEngineRunner) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for sym in daily_jobs.SYMBOLS:
+        try:
+            c = runner.data_feed.resolve_active_mcx_contract(sym)
+            out[sym] = {k: c.get(k) for k in ("tradingsymbol", "expiry", "days_to_expiry", "instrument_token")}
+        except Exception as exc:
+            out[sym] = {"error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+    return out
+
+
+@app.post("/api/admin/pre-market-report", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def pre_market_report_endpoint() -> dict[str, Any]:
+    """Pre-market brief: session health, contracts, prior-session levels, news, events, limits. Stored in GCS."""
+    runner = _ensure_engine_runner()
+    now = datetime.now(IST_TZ)
+    store, bucket = _history_store(), _reports_bucket()
+    contracts = await asyncio.to_thread(_active_contracts, runner)
+    levels: dict[str, Any] = {}
+    for sym, c in contracts.items():
+        tsym = c.get("tradingsymbol")
+        df = store.read(history_key(sym, "contract", tsym)) if tsym else None
+        levels[sym] = daily_jobs.prior_session_levels(df, now.date())
+    news = (await asyncio.to_thread(runner.news_feed.context)).to_journal()
+    report = daily_jobs.pre_market_brief(
+        now=now, session=runner.data_feed.session.snapshot(), contracts=contracts, levels=levels, news=news,
+    )
+    report["stored_at"] = await asyncio.to_thread(daily_jobs.write_report, bucket, "pre", now.date(), report)
+    return report
+
+
+@app.post("/api/admin/daily-close", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def daily_close_endpoint() -> dict[str, Any]:
+    """End of day: flush the journal, append today's candles to the history, write the post-market analysis."""
+    runner = _ensure_engine_runner()
+    now = datetime.now(IST_TZ)
+    day = daily_jobs.session_day(now)
+    runner.journal.flush()
+    store, bucket = _history_store(), _reports_bucket()
+    kite = runner.data_feed.kite
+    history: Any
+    if kite is None:
+        history = {"error": "no active Kite session; candles not appended (log in and call again)"}
+        contracts_tsyms: dict[str, str] = {}
+    else:
+        history = await asyncio.to_thread(daily_jobs.append_daily_history, kite, runner.data_feed, store, now)
+        contracts_tsyms = {h["symbol"]: h["contract"] for h in history if h.get("contract")}
+    if not contracts_tsyms:  # fall back to the contracts we last stored, so the analysis still runs
+        for sym in daily_jobs.SYMBOLS:
+            keys = [k for k in store.list_keys() if f"/{sym}/contract/" in k]
+            if keys:
+                contracts_tsyms[sym] = sorted(keys)[-1].rsplit("/", 1)[-1].removesuffix(".parquet")
+    analysis_report = await asyncio.to_thread(daily_jobs.post_market_analysis, bucket, store, contracts_tsyms, day)
+    report = {"generated_at": now.isoformat(), "history_append": history, **analysis_report}
+    report["stored_at"] = await asyncio.to_thread(daily_jobs.write_report, bucket, "post", day, report)
+    return report
+
+
+@app.get("/api/admin/report", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def get_report_endpoint(kind: str = "post", day: str | None = None) -> dict[str, Any]:
+    if kind not in ("pre", "post"):
+        raise HTTPException(status_code=422, detail="kind must be 'pre' or 'post'")
+    d = datetime.fromisoformat(day).date() if day else daily_jobs.session_day(datetime.now(IST_TZ))
+    rep = await asyncio.to_thread(daily_jobs.read_report, _reports_bucket(), kind, d)
+    if rep is None:
+        raise HTTPException(status_code=404, detail=f"No {kind} report for {d}")
+    return rep
 
 
 @app.get("/api/connection/status", status_code=status.HTTP_200_OK)
