@@ -35,7 +35,7 @@ from broker_executor import BrokerExecutor, get_broker_executor
 from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
 from core.telemetry import get_recent_telemetry_events, log_structured_event
-from core.admin_auth import require_admin_key
+from core.admin_auth import configured_admin_key, require_admin_key
 from core.freshness import interval_minutes
 from core.sessions import InsufficientHistoryError
 from core.history_loader import backfill, stored_report
@@ -663,6 +663,84 @@ async def get_live_feed(limit: int = 60, since: int = 0) -> dict[str, Any]:
     return runner.feed.recent(limit=max(1, min(limit, 200)), since_id=max(0, since))
 
 
+def _gather_admin_status(runner: LiveEngineRunner, rc: MemorystoreRedisClient, news_status: str) -> dict[str, Any]:
+    """Blocking collection of everything the admin page shows. Run in a thread."""
+    from datetime import timedelta
+
+    from core import admin_status, costs, paper_trader, risk_limits
+    from engine_runner import is_mcx_market_open
+
+    now = datetime.now(timezone.utc)
+    contracts = _active_contracts(runner)
+    bucket_name = (os.getenv("GCS_HISTORICAL_BUCKET") or "").strip()
+
+    history: dict[str, Any] = {"bucket": bucket_name or None, "files": 0, "missing": []}
+    reports: dict[str, Any] = {"pre_today": False, "post_prev": False}
+    if bucket_name:
+        try:
+            keys = set(_history_store().list_keys())
+            history["files"] = len(keys)
+            for sym, c in contracts.items():
+                for ts in (c.get("tradingsymbol"), c.get("next_tradingsymbol")):
+                    if ts and history_key(sym, "contract", ts) not in keys:
+                        history["missing"].append(ts)
+        except Exception as exc:  # noqa: BLE001
+            history["missing"] = [f"history unreadable ({type(exc).__name__})"]
+        try:
+            bucket = _reports_bucket()
+            today = daily_jobs.session_day(now)
+            prev = today - timedelta(days=1)
+            while prev.weekday() >= 5:
+                prev -= timedelta(days=1)
+            reports["pre_today"] = daily_jobs.read_report(bucket, "pre", today) is not None
+            reports["post_prev"] = daily_jobs.read_report(bucket, "post", prev) is not None
+        except Exception:  # noqa: BLE001
+            pass
+
+    summary = rc.get_portfolio_summary()
+    return admin_status.build_status(
+        now=now,
+        trading_mode=os.getenv("TRADING_MODE", "PAPER"),
+        kite=runner.data_feed.session.snapshot(),
+        connection=runner.connection_status(),
+        runner=runner.state.to_dict(),
+        redis_backend=rc.backend,
+        news_status=news_status,
+        contracts=contracts,
+        history=history,
+        reports=reports,
+        journal_enabled=bool(runner.journal.enabled),
+        kill_switch=risk_limits.kill_switch_on(),
+        limits={"max_trades": risk_limits.MAX_TRADES_PER_DAY, "max_loss_pct": risk_limits.MAX_DAILY_LOSS_FRACTION * 100,
+                "max_losses": risk_limits.MAX_CONSECUTIVE_LOSSES, "cooldown_min": risk_limits.COOLDOWN_MINUTES_AFTER_LOSS,
+                "max_open": risk_limits.MAX_OPEN_POSITIONS},
+        costs={"brokerage": costs.BROKERAGE_PER_ORDER_INR, "ctt": costs.CTT_SELL_RATE, "margin": costs.MARGIN_FRACTION,
+               "exit_slip": paper_trader.PAPER_EXIT_SLIPPAGE_POINTS},
+        closed_trades=int(summary.get("total_trades", 0) or 0),
+        admin_key_configured=bool(configured_admin_key()),
+        plain_env_secrets=[k for k in ("BROKER_API_SECRET",) if os.getenv(k)],
+        market_open=is_mcx_market_open(now),
+    )
+
+
+@app.get("/api/admin/status", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def admin_status_endpoint() -> dict[str, Any]:
+    """Technical status with the action required for each item. Admin key required."""
+    runner = _ensure_engine_runner()
+    rc = _ensure_redis_client()
+    news = await asyncio.to_thread(runner.news_feed.context)
+    return await asyncio.to_thread(_gather_admin_status, runner, rc, news.status)
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def serve_admin_page() -> HTMLResponse:
+    """Static shell of the admin page. The data comes from /api/admin/status and needs the admin key."""
+    path = TEMPLATES_DIR / "admin.html"
+    if not path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Admin template not found.")
+    return HTMLResponse(content=path.read_text(encoding="utf-8"))
+
+
 @app.get("/api/v1/today")
 async def get_today_summary() -> dict[str, Any]:
     """Simple live summary for the dashboard: is it trading, why not, news, open trade, today's net result."""
@@ -683,6 +761,7 @@ async def get_today_summary() -> dict[str, Any]:
         baseline_capital_inr=float(summary.get("baseline_capital_inr", 20000.0)),
         market_open=is_mcx_market_open(),
         runner=runner.state.to_dict(),
+        connection=runner.connection_status(),
     )
 
 

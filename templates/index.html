@@ -23,54 +23,20 @@
 <body class="bg-slate950 text-slate-100 min-h-screen font-sans antialiased selection:bg-emerald-500/30">
   <!-- Header -->
   <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="h-3 w-3 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_12px_#34d399]"></div>
-        <div>
-          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
-            MCX Crude Oil Quant &amp; Zero-Hallucination Audit Console
-          </h1>
-          <p class="text-xs text-slate-400">
-            GCP Cloud Run (<span id="region-badge" class="text-sky-400 font-mono">asia-south1</span>) •
-            <span class="font-mono text-sky-300">PAPER trading on live Kite data</span> •
-            Expectancy Gate <span class="font-mono text-amber-300">E &ge; 0.35R</span>
-          </p>
-        </div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight text-white">MCX Crude Oil Trading Engine</h1>
+        <p class="text-xs text-slate-400">Cloud Run <span id="region-badge" class="text-sky-400 font-mono">asia-south1</span> &bull; paper trading on live Kite data</p>
       </div>
-
       <div class="flex flex-wrap items-center gap-2">
-        <span id="kite-feed-badge" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-          FEED: CHECKING...
-        </span>
-        <button onclick="document.getElementById('kite-modal').classList.remove('hidden')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition shadow">
-          🔑 Connect Kite Live
-        </button>
-        <select id="symbol-select" class="bg-slate-800 border border-slate-700 text-xs rounded-lg px-3 py-2 font-mono text-slate-200">
-          <option value="CRUDEOIL">CRUDEOIL (100 BBL | ₹100/pt)</option>
-          <option value="CRUDEOILM">CRUDEOILM (10 BBL | ₹10/pt)</option>
-        </select>
-        <button onclick="runCouncilAudit()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition shadow">
-          ⚡ Run Council Audit
-        </button>
-        <button onclick="runEngineCycle()" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition shadow">
-          🔄 Poll Kite &amp; Audit Cycle
-        </button>
-        <button onclick="refreshAll()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg transition">
-          ↻ Refresh
-        </button>
+        <span id="kite-feed-badge" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">FEED: CHECKING...</span>
+        <button onclick="document.getElementById('kite-modal').classList.remove('hidden')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-3 py-2 rounded-lg">Connect Kite</button>
+        <button onclick="runEngineCycle()" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold px-3 py-2 rounded-lg">Poll now</button>
+        <button onclick="refreshAll()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg">Refresh</button>
+        <a href="/admin" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg">Admin</a>
       </div>
     </div>
   </header>
-
-  <!-- Status line: is the engine trading, and if not, why (live from /api/v1/today) -->
-  <div id="status-line" class="border-b border-slate-800 bg-slate-900/60">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2 text-sm font-mono text-slate-300 flex flex-wrap items-center gap-x-4 gap-y-1">
-      <span id="status-dot" class="inline-block h-2.5 w-2.5 rounded-full bg-slate-500"></span>
-      <span id="status-text">Loading status...</span>
-      <span id="status-asof" class="text-[11px] text-slate-500"></span>
-      <span id="status-notice" class="text-[11px] text-slate-400"></span>
-    </div>
-  </div>
 
   <!-- Zerodha Kite Live Session Modal -->
   <div id="kite-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -109,130 +75,112 @@
     </div>
   </div>
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-    <!-- Top Row: Dynamic Compounding Capital Ledger & Margin KPIs -->
-    <section>
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Dynamic Compounding Capital Ledger, 2% Risk Limit &amp; Live MTM P&amp;L (<code class="text-sky-400">/api/ledger</code>)
-        </h2>
-        <span id="last-updated" class="text-xs font-mono text-slate-500">Syncing...</span>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400">Initial Baseline Capital</div>
-          <div id="kpi-baseline" class="text-xl font-bold font-mono text-white mt-1">₹20,000.00</div>
-          <div id="kpi-max-risk" class="text-[11px] text-amber-300 font-mono mt-1">Max Risk (2%): ₹400.00</div>
-        </div>
-
-        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400">Current Compounded Equity</div>
-          <div class="flex items-baseline gap-2 mt-1">
-            <span id="kpi-equity" class="text-xl font-bold font-mono text-emerald-400">₹20,000.00</span>
-            <span id="kpi-growth-pct" class="text-xs font-mono font-semibold text-emerald-300">+0.00%</span>
-          </div>
-          <div id="kpi-open-count" class="text-[11px] text-slate-500 mt-1">0 Open Position(s)</div>
-        </div>
-
-        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400">Est. Margin Used / Free <span class="text-slate-500">(12% of value, set MARGIN_FRACTION)</span></div>
-          <div class="flex items-baseline gap-2 mt-1">
-            <span id="kpi-active-margin" class="text-lg font-bold font-mono text-amber-300">₹0.00</span>
-            <span class="text-xs text-slate-500">/</span>
-            <span id="kpi-free-margin" class="text-sm font-mono text-slate-300">₹20,000.00</span>
-          </div>
-          <div id="kpi-margin-util" class="text-[11px] text-slate-500 mt-1">Utilization: 0.0%</div>
-        </div>
-
-        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400">Realized P&amp;L (after costs)</div>
-          <div id="kpi-realized" class="text-xl font-bold font-mono text-slate-200 mt-1">₹0.00</div>
-          <div id="kpi-today-detail" class="text-[11px] text-slate-500 mt-1">Today: no closed trades</div>
-        </div>
-
-        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400">Unrealized MTM P&amp;L</div>
-          <div id="kpi-unrealized" class="text-xl font-bold font-mono text-slate-200 mt-1">₹0.00</div>
-          <div class="text-[11px] text-slate-500 mt-1">Live Kite Tick Mark-to-Market</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- System Health & Live Engine Runner Telemetry -->
-    <section class="grid grid-cols-1 md:grid-cols-4 gap-4">
-      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
-        <div>
-          <div class="text-[11px] text-slate-400 uppercase">Memorystore Redis</div>
-          <div id="health-redis" class="text-xs font-mono font-semibold text-slate-300 mt-0.5">--</div>
-        </div>
-        <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Paper ledger</span>
-      </div>
-
-      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
-        <div>
-          <div class="text-[11px] text-slate-400 uppercase">Live Engine Runner</div>
-          <div id="health-runner" class="text-xs font-mono font-semibold text-slate-300 mt-0.5">--</div>
-          <div id="health-runner-detail" class="text-[10px] font-mono text-slate-500 mt-0.5"></div>
-        </div>
-        <span id="runner-cycles" class="px-2 py-0.5 text-[10px] font-mono rounded bg-sky-500/10 text-sky-400 border border-sky-500/30">Cycles: 0</span>
-      </div>
-
-      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
-        <div>
-          <div class="text-[11px] text-slate-400 uppercase">Event mode (EIA)</div>
-          <div id="health-event" class="text-xs font-mono font-semibold text-slate-300 mt-0.5">--</div>
-          <div id="health-event-reason" class="text-[10px] font-mono text-slate-500 mt-0.5"></div>
-        </div>
-      </div>
-
-      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
-        <div>
-          <div class="text-[11px] text-slate-400 uppercase">News feed</div>
-          <div id="health-news" class="text-xs font-mono font-semibold text-slate-300 mt-0.5">--</div>
-          <div id="health-news-detail" class="text-[10px] font-mono text-slate-500 mt-0.5"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Main Grid: Left = Latest Zero-Hallucination Council Audit, Right = Open Positions & Verdict Feed -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <!-- Left 7 Cols: Deterministic Audit Council Deliberation Inspector -->
-      <div class="lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-xl p-5 space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- 1. One clear state: is the engine trading, in a trade, only observing, or not observing -->
+    <section id="state-banner" class="rounded-xl border border-slate-700 bg-slate-900/80 p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-4">
+          <span id="state-badge" class="px-3 py-1.5 rounded-lg text-sm font-bold font-mono bg-slate-800 text-slate-300">--</span>
           <div>
-            <h3 class="text-sm font-semibold text-white">
-              Zero-Hallucination 4-Agent Compliance Audit (<code class="text-emerald-400">/api/council/deliberate</code>)
-            </h3>
-            <p class="text-xs text-slate-400">
-              Requires 100% (4/4) Unanimous Agent Consensus + Programmatic Pre-Check (<code class="text-amber-300">E &ge; 0.35R</code>)
-            </p>
-          </div>
-          <span id="audit-badge" class="px-2.5 py-1 text-xs font-mono font-bold rounded-full bg-slate-800 text-slate-300">
-            READY
-          </span>
-        </div>
-
-        <!-- Quant & Execution Summary -->
-        <div id="audit-metrics-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-            <div class="text-slate-400 text-[10px]">14-Period ATR</div>
-            <div id="m-atr" class="text-sm font-bold text-white mt-0.5">--</div>
-          </div>
-          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-            <div class="text-slate-400 text-[10px]">CPR Width %</div>
-            <div id="m-cpr" class="text-sm font-bold text-white mt-0.5">--</div>
-          </div>
-          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-            <div class="text-slate-400 text-[10px]">Volume Profile POC</div>
-            <div id="m-poc" class="text-sm font-bold text-sky-400 mt-0.5">--</div>
-          </div>
-          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-            <div class="text-slate-400 text-[10px]">Expectancy (R)</div>
-            <div id="m-exp" class="text-sm font-bold text-emerald-400 mt-0.5">--</div>
+            <div id="state-text" class="text-base sm:text-lg font-semibold text-white">Loading...</div>
+            <div id="state-asof" class="text-[11px] font-mono text-slate-500 mt-0.5"></div>
           </div>
         </div>
+        <div class="flex items-center gap-2">
+          <span id="status-notice" class="text-[11px] text-slate-400"></span>
+          <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold bg-sky-500/10 text-sky-300 border border-sky-500/30">PAPER &mdash; no real orders</span>
+        </div>
+      </div>
+      <div id="gates" class="mt-4 flex flex-wrap gap-2 text-[11px] font-mono"></div>
+    </section>
 
+    <!-- 2. What the agents are deciding, and what the market is doing -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+        <div class="flex items-baseline justify-between mb-2">
+          <h2 class="text-sm font-semibold text-white">Agent feed</h2>
+          <span class="text-[11px] text-slate-500">what the agents decide, trades opened, managed, closed</span>
+        </div>
+        <div id="feed-agent" class="space-y-1.5 max-h-96 overflow-y-auto pr-1 text-xs font-mono"><div class="text-slate-500">Waiting for the first cycle...</div></div>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+        <div class="flex items-baseline justify-between mb-2">
+          <h2 class="text-sm font-semibold text-white">Market feed</h2>
+          <span class="text-[11px] text-slate-500">price moves, levels, news, EIA</span>
+        </div>
+        <div id="feed-market" class="space-y-1.5 max-h-96 overflow-y-auto pr-1 text-xs font-mono"><div class="text-slate-500">Waiting for the first cycle...</div></div>
+      </div>
+    </section>
+
+    <!-- 3. The trade, today's result, limits -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-white mb-2">Open trade</h2>
+        <div id="td-open" class="text-xs font-mono text-slate-400">No open trade.</div>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-white mb-2">Today (after costs)</h2>
+        <div id="td-net" class="text-2xl font-bold font-mono text-white">--</div>
+        <div id="td-detail" class="text-[11px] font-mono text-slate-500 mt-1"></div>
+        <div id="td-limits" class="text-[11px] font-mono text-slate-400 mt-2"></div>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-white mb-2">Account (paper)</h2>
+        <div class="grid grid-cols-2 gap-y-1 text-xs font-mono">
+          <span class="text-slate-400">Equity</span><span id="kpi-equity" class="text-right text-white">--</span>
+          <span class="text-slate-400">Realized (net)</span><span id="kpi-realized" class="text-right">--</span>
+          <span class="text-slate-400">Unrealized</span><span id="kpi-unrealized" class="text-right">--</span>
+          <span class="text-slate-400">Est. margin used</span><span id="kpi-active-margin" class="text-right">--</span>
+        </div>
+        <div id="kpi-margin-util" class="text-[10px] text-slate-500 mt-1"></div>
+        <div id="last-updated" class="text-[10px] text-slate-600 mt-1"></div>
+      </div>
+    </section>
+
+    <!-- 4. What the engine sees on each contract -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <h2 class="text-sm font-semibold text-white mb-2">What the engine sees now</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-[11px] font-mono">
+          <thead class="text-slate-400 border-b border-slate-800"><tr>
+            <th class="pb-1.5">Contract</th><th class="pb-1.5">Trend</th><th class="pb-1.5">Support</th><th class="pb-1.5">Resistance</th>
+            <th class="pb-1.5">Volatility</th><th class="pb-1.5">Signal / plan</th><th class="pb-1.5">Why / why not</th>
+          </tr></thead>
+          <tbody id="engine-view-tbody" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <h2 class="text-sm font-semibold text-white mb-2">Trades closed today</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs font-mono">
+          <thead class="text-slate-400 border-b border-slate-800"><tr>
+            <th class="pb-2">Side</th><th class="pb-2">Entry</th><th class="pb-2">Exit</th><th class="pb-2">Why</th>
+            <th class="pb-2 text-right">R</th><th class="pb-2 text-right">Gross</th><th class="pb-2 text-right">Costs</th><th class="pb-2 text-right">Net</th>
+          </tr></thead>
+          <tbody id="closed-today-tbody" class="divide-y divide-slate-800/60"><tr><td colspan="8" class="py-3 text-slate-500">No closed trades today</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <details class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <summary class="text-sm font-semibold text-white cursor-pointer">Run a council audit by hand</summary>
+      <div class="mt-3 space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="symbol-select" class="bg-slate-800 border border-slate-700 text-xs rounded-lg px-3 py-2 font-mono text-slate-200">
+            <option value="CRUDEOIL">CRUDEOIL (100 BBL | &#8377;100/pt)</option>
+            <option value="CRUDEOILM">CRUDEOILM (10 BBL | &#8377;10/pt)</option>
+          </select>
+          <button onclick="runCouncilAudit()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">Run council audit</button>
+          <span id="audit-badge" class="px-2.5 py-1 text-xs font-mono font-bold rounded-full bg-slate-800 text-slate-300">READY</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5"><div class="text-slate-400 text-[10px]">14-Period ATR</div><div id="m-atr" class="text-sm font-bold text-white mt-0.5">--</div></div>
+          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5"><div class="text-slate-400 text-[10px]">CPR Width %</div><div id="m-cpr" class="text-sm font-bold text-white mt-0.5">--</div></div>
+          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5"><div class="text-slate-400 text-[10px]">Volume Profile POC</div><div id="m-poc" class="text-sm font-bold text-sky-400 mt-0.5">--</div></div>
+          <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5"><div class="text-slate-400 text-[10px]">Expectancy (R)</div><div id="m-exp" class="text-sm font-bold text-emerald-400 mt-0.5">--</div></div>
+        </div>
         <!-- 4 Specialist Agent Audit Cards -->
         <div id="agent-audit-cards" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
@@ -268,81 +216,15 @@
           </div>
         </div>
 
-        <!-- Consensus Summary Footer -->
-        <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-3">
-          <h4 class="text-xs font-semibold text-white mb-2">What the engine sees now (last cycle)</h4>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-[11px] font-mono">
-              <thead class="text-slate-400 border-b border-slate-800"><tr>
-                <th class="pb-1.5">Contract</th><th class="pb-1.5">Trend</th><th class="pb-1.5">Support</th><th class="pb-1.5">Resistance</th>
-                <th class="pb-1.5">Volatility</th><th class="pb-1.5">Signal / plan</th><th class="pb-1.5">Why / why not</th>
-              </tr></thead>
-              <tbody id="engine-view-tbody" class="divide-y divide-slate-800/60"></tbody>
-            </table>
-          </div>
-        </div>
 
-        <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-300" id="consensus-summary">
-          Click "⚡ Run Council Audit" to evaluate intraday 5m candles through QuantEngine + DeterministicAuditCouncilOrchestrator.
-        </div>
+        <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-300" id="consensus-summary">Press "Run council audit" to evaluate the latest candles by hand.</div>
       </div>
+    </details>
 
-      <!-- Right 5 Cols: Open Positions & Recent Verdicts -->
-      <div class="lg:col-span-5 space-y-6">
-        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-5">
-          <h3 class="text-sm font-semibold text-white mb-3">
-            Active Open Positions (CRUDEOIL / CRUDEOILM)
-          </h3>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs font-mono">
-              <thead class="text-slate-400 border-b border-slate-800">
-                <tr>
-                  <th class="pb-2">Symbol</th>
-                  <th class="pb-2">Side</th>
-                  <th class="pb-2">Entry</th>
-                  <th class="pb-2">SL / Target</th>
-                  <th class="pb-2 text-right">MTM P&amp;L</th>
-                </tr>
-              </thead>
-              <tbody id="open-positions-tbody" class="divide-y divide-slate-800/60">
-                <tr>
-                  <td colspan="5" class="py-4 text-center text-slate-500">No open positions</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-5">
-          <h3 class="text-sm font-semibold text-white mb-3">Closed Today (after costs)</h3>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs font-mono">
-              <thead class="text-slate-400 border-b border-slate-800"><tr>
-                <th class="pb-2">Side</th><th class="pb-2">Why</th><th class="pb-2 text-right">R</th>
-                <th class="pb-2 text-right">Costs</th><th class="pb-2 text-right">Net</th>
-              </tr></thead>
-              <tbody id="closed-today-tbody" class="divide-y divide-slate-800/60">
-                <tr><td colspan="5" class="py-3 text-slate-500">No closed trades today</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-5">
-          <h3 class="text-sm font-semibold text-white mb-3">
-            Live AI Council &amp; Risk Judge Audit Feed
-          </h3>
-          <div id="verdicts-feed" class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-            <div class="text-xs text-slate-500 font-mono">No recent verdicts recorded yet.</div>
-          </div>
-        </div>
-
-        <details class="bg-slate-900/90 border border-slate-800 rounded-xl p-5">
-          <summary class="text-sm font-semibold text-white cursor-pointer">What the engine does now</summary>
-          <ul id="whatsnew-list" class="mt-3 space-y-1.5 text-xs text-slate-300 list-disc pl-5"></ul>
-        </details>
-      </div>
-    </div>
+    <details class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <summary class="text-sm font-semibold text-white cursor-pointer">What the engine does now</summary>
+      <ul id="whatsnew-list" class="mt-3 space-y-1.5 text-xs text-slate-300 list-disc pl-5"></ul>
+    </details>
   </main>
 
   <script>
@@ -350,7 +232,6 @@
       const num = Number(val || 0);
       return '₹' + num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     };
-
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const money = (v) => (v === null || v === undefined || v === '') ? '--' : fmtINR(v);
     const tone = (v) => Number(v) > 0 ? 'text-emerald-400' : (Number(v) < 0 ? 'text-rose-400' : 'text-slate-200');
@@ -368,57 +249,14 @@
         : 'bg-rose-500/20 text-rose-300 border border-rose-500/40';
     }
 
-    async function refreshLedger() {
-      try {
-        const res = await fetch('/api/ledger');
-        const data = await res.json();
-        document.getElementById('kpi-baseline').textContent = fmtINR(data.initial_baseline_inr ?? data.baseline_capital_inr);
-        document.getElementById('kpi-equity').textContent = fmtINR(data.current_equity ?? data.current_equity_inr);
-        const growthPct = Number(data.compounded_growth_pct || 0);
-        const growthEl = document.getElementById('kpi-growth-pct');
-        growthEl.textContent = `${growthPct >= 0 ? '+' : ''}${growthPct.toFixed(2)}%`;
-        growthEl.className = `text-xs font-mono font-semibold ${growthPct >= 0 ? 'text-emerald-300' : 'text-rose-400'}`;
-        document.getElementById('kpi-max-risk').textContent = `Max Risk (${Number(data.max_allowable_risk_pct || 2).toFixed(0)}%): ${fmtINR(data.max_allowable_risk_inr)}`;
-        document.getElementById('kpi-active-margin').textContent = fmtINR(data.active_margin_inr);
-        document.getElementById('kpi-free-margin').textContent = fmtINR(data.available_margin ?? data.available_margin_inr);
-        document.getElementById('kpi-margin-util').textContent = `Utilization (est.): ${Number(data.margin_utilization ?? data.margin_utilization_pct ?? 0).toFixed(1)}%`;
-        document.getElementById('kpi-realized').textContent = fmtINR(data.realized_pnl_inr);
-        document.getElementById('kpi-unrealized').textContent = fmtINR(data.unrealized_mtm_pnl_inr ?? data.unrealized_pnl_inr);
-        document.getElementById('kpi-open-count').textContent = `${data.open_positions_count || 0} Open Position(s)`;
-      } catch (err) {
-        console.error('Ledger fetch error:', err);
-        document.getElementById('last-updated').textContent = 'Ledger failed to load';
-        ['kpi-baseline','kpi-equity','kpi-active-margin','kpi-free-margin','kpi-realized','kpi-unrealized'].forEach((id) => { document.getElementById(id).textContent = '--'; });
+    function adminHeaders(extra) {
+      let key = '';
+      try { key = sessionStorage.getItem('adminKey') || ''; } catch (e) {}
+      if (!key) {
+        key = window.prompt('Admin key required for this action') || '';
+        try { if (key) sessionStorage.setItem('adminKey', key); } catch (e) {}
       }
-    }
-
-    async function refreshDashboardState() {
-      try {
-        const res = await fetch('/api/v1/dashboard/state');
-        const data = await res.json();
-        if (data.engine_runner) {
-          document.getElementById('runner-cycles').textContent = `Cycles: ${data.engine_runner.cycle_count || 0}`;
-        }
-        const feed = document.getElementById('verdicts-feed');
-        const verdicts = data.recent_verdicts || [];
-        if (verdicts.length) {
-          feed.innerHTML = verdicts.map(v => `
-            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-xs">
-              <div class="flex items-center justify-between font-mono">
-                <span class="font-bold text-white">${esc(v.symbol)} • ${esc(v.direction)}</span>
-                <span class="px-2 py-0.5 rounded text-[10px] ${badgeClass(v.verdict === 'APPROVE' || v.approved ? 'APPROVE' : 'REJECT')}">
-                  ${esc(v.verdict)} (${num(v.expectancy_r, 2)}R)
-                </span>
-              </div>
-              <div class="text-[11px] text-slate-400 mt-1">${esc(v.rationale)}</div>
-            </div>
-          `).join('');
-        }
-        document.getElementById('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
-      } catch (err) {
-        console.error('Dashboard state error:', err);
-        document.getElementById('last-updated').textContent = 'Dashboard state failed to load';
-      }
+      return Object.assign({ 'X-Admin-Key': key }, extra || {});
     }
 
     function renderAuditResult(data) {
@@ -498,16 +336,6 @@
       window.open(url, '_blank');
     }
 
-    function adminHeaders(extra) {
-      let key = '';
-      try { key = sessionStorage.getItem('adminKey') || ''; } catch (e) {}
-      if (!key) {
-        key = window.prompt('Admin key required for this action') || '';
-        try { if (key) sessionStorage.setItem('adminKey', key); } catch (e) {}
-      }
-      return Object.assign({ 'X-Admin-Key': key }, extra || {});
-    }
-
     async function submitKiteSession() {
       const msgEl = document.getElementById('kite-modal-msg');
       msgEl.textContent = 'Activating live Zerodha Kite session...';
@@ -578,36 +406,55 @@
       await refreshAll();
     }
 
-    // One live summary feeds the status line, event/news cards, open trade, closed-today and the change list.
+    async function refreshLedger() {
+      try {
+        const data = await (await fetch('/api/ledger')).json();
+        document.getElementById('kpi-equity').textContent = fmtINR(data.current_equity ?? data.current_equity_inr);
+        const r = document.getElementById('kpi-realized');
+        r.textContent = fmtINR(data.realized_pnl_inr); r.className = 'text-right ' + tone(data.realized_pnl_inr);
+        const u = document.getElementById('kpi-unrealized');
+        u.textContent = fmtINR(data.unrealized_mtm_pnl_inr ?? data.unrealized_pnl_inr); u.className = 'text-right ' + tone(data.unrealized_mtm_pnl_inr ?? data.unrealized_pnl_inr);
+        document.getElementById('kpi-active-margin').textContent = fmtINR(data.active_margin_inr);
+        document.getElementById('kpi-margin-util').textContent = 'Margin is an estimate (' + Math.round((data.margin_fraction || 0) * 100) + '% of contract value), not the exchange figure.';
+        document.getElementById('last-updated').textContent = 'Account updated ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        console.error('Ledger fetch error:', err);
+        document.getElementById('last-updated').textContent = 'Account failed to load';
+        ['kpi-equity','kpi-realized','kpi-unrealized','kpi-active-margin'].forEach((id) => { document.getElementById(id).textContent = '--'; });
+      }
+    }
+
+    const STATE_STYLE = {
+      'TRADING': ['bg-emerald-500/20 text-emerald-300 border border-emerald-500/40', 'border-emerald-500/40'],
+      'IN A TRADE': ['bg-sky-500/20 text-sky-300 border border-sky-500/40', 'border-sky-500/40'],
+      'OBSERVING ONLY': ['bg-amber-500/20 text-amber-300 border border-amber-500/40', 'border-amber-500/40'],
+      'NOT OBSERVING': ['bg-rose-500/20 text-rose-300 border border-rose-500/40', 'border-rose-500/40'],
+    };
+
     async function refreshToday() {
       try {
         const d = await (await fetch('/api/v1/today')).json();
-        const dot = { go: 'bg-emerald-400', wait: 'bg-amber-400', stop: 'bg-rose-500', idle: 'bg-slate-500' }[d.headline.level] || 'bg-slate-500';
-        document.getElementById('status-dot').className = 'inline-block h-2.5 w-2.5 rounded-full ' + dot;
-        document.getElementById('status-text').textContent = d.headline.text;
-        document.getElementById('status-asof').textContent = 'as of ' + d.as_of.replace('T', ' ').slice(11, 19) + ' IST';
+        const st = STATE_STYLE[d.state] || ['bg-slate-800 text-slate-300', 'border-slate-700'];
+        document.getElementById('state-badge').className = 'px-3 py-1.5 rounded-lg text-sm font-bold font-mono ' + st[0];
+        document.getElementById('state-badge').textContent = d.state;
+        document.getElementById('state-banner').className = 'rounded-xl border bg-slate-900/80 p-5 ' + st[1];
+        document.getElementById('state-text').textContent = d.headline.text;
+        document.getElementById('state-asof').textContent = 'as of ' + d.as_of.replace('T', ' ').slice(11, 19) + ' IST';
+        document.getElementById('gates').innerHTML = d.gates.map((g) =>
+          '<span class="px-2 py-1 rounded border ' + (g.ok ? 'border-emerald-500/30 text-emerald-300 bg-emerald-500/5' : 'border-rose-500/40 text-rose-300 bg-rose-500/10') + '">' +
+          (g.ok ? '&#10003; ' : '&#10007; ') + esc(g.label) + (g.ok ? '' : ': ' + esc(g.detail)) + '</span>').join('');
 
-        document.getElementById('kpi-today-detail').textContent =
-          'Today: ' + d.today.trades + ' trade(s), net ' + fmtINR(d.today.net_inr) + ' (costs ' + fmtINR(d.today.costs_inr) + ')';
+        const net = document.getElementById('td-net');
+        net.textContent = money(d.today.net_inr);
+        net.className = 'text-2xl font-bold font-mono ' + tone(d.today.net_inr);
+        document.getElementById('td-detail').textContent = d.today.trades + ' trade(s) | gross ' + money(d.today.gross_inr) + ' | costs ' + money(d.today.costs_inr);
+        document.getElementById('td-limits').textContent = 'Limits: ' + d.limits.trades_today + ' of ' + d.limits.max_trades + ' trades | day ' + money(d.limits.day_net_inr) + ' (stops at -' + money(d.limits.loss_limit_inr) + ')' + (d.limits.allowed ? '' : ' | ' + d.limits.reason);
 
-        const ev = document.getElementById('health-event');
-        ev.textContent = d.event.mode.replace('EVENT_', '').replace('_', ' ');
-        ev.className = 'text-xs font-mono font-semibold mt-0.5 ' + (d.event.mode === 'NORMAL' ? 'text-emerald-400' : 'text-amber-300');
-        document.getElementById('health-event-reason').textContent = d.event.reason || '';
-
-        const nw = document.getElementById('health-news');
-        const flagged = d.news.flagged || [];
-        nw.textContent = d.news.status !== 'OK' ? d.news.status : (flagged.length ? 'HIGH-IMPACT FLAG' : 'CLEAR');
-        nw.className = 'text-xs font-mono font-semibold mt-0.5 ' + (d.news.status !== 'OK' ? 'text-rose-400' : (flagged.length ? 'text-amber-300' : 'text-emerald-400'));
-        document.getElementById('health-news-detail').textContent = flagged.length ? flagged[0].title.slice(0, 70) : 'no flagged headline in 30 min';
-
-        const run = document.getElementById('health-runner');
-        const age = d.engine.last_cycle_age_s;
-        run.textContent = d.engine.stalled ? 'STALLED' : (d.engine.running ? 'RUNNING' : 'STOPPED');
-        run.className = 'text-xs font-mono font-semibold mt-0.5 ' + (d.engine.stalled || !d.engine.running ? 'text-rose-400' : 'text-emerald-400');
-        document.getElementById('health-runner-detail').textContent =
-          (age === null ? 'no cycle yet' : 'last cycle ' + age + 's ago') + (d.engine.last_error ? ' | ' + String(d.engine.last_error).slice(0, 60) : '');
-        document.getElementById('runner-cycles').textContent = 'Cycles: ' + (d.engine.cycles ?? 0);
+        document.getElementById('td-open').innerHTML = d.open_positions.length ? d.open_positions.map((p) =>
+          '<div class="text-slate-200 mb-2"><b class="' + (p.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400') + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
+          '<br>in ' + num(p.entry, 2) + ' | now ' + num(p.price, 2) + ' | <span class="' + tone(p.pnl_inr) + '">' + money(p.pnl_inr) + (p.r_now === null ? '' : ' (' + p.r_now + 'R)') + '</span>' +
+          '<br>stop ' + num(p.stop, 0) + (p.stop_moved ? ' (moved from ' + num(p.initial_stop, 0) + ')' : '') + ' | target ' + num(p.target, 0) +
+          (p.last_management ? '<br><span class="text-slate-400">' + esc(p.last_management) + '</span>' : '') + '</div>').join('') : 'No open trade.';
 
         document.getElementById('engine-view-tbody').innerHTML = d.symbols.length ? d.symbols.map((v) => `
           <tr class="align-top">
@@ -619,41 +466,53 @@
             <td class="py-2 ${v.signal === 'LONG' ? 'text-emerald-400' : (v.signal === 'SHORT' ? 'text-rose-400' : 'text-slate-400')}">${esc(v.signal || '--')}
               <div class="text-[10px] text-slate-500">${v.stop == null ? '' : 'SL ' + num(v.stop, 0) + ' / T ' + num(v.target, 0) + ' (' + num(v.reward_risk, 1) + 'R)'}</div></td>
             <td class="py-2 text-slate-400">${esc(v.why)}<div class="text-[10px] text-slate-600">win prob ${num(v.win_probability_assumed, 2)} is an assumption, not measured</div></td>
-          </tr>`).join('')
-          : '<tr><td colspan="7" class="py-3 text-slate-500">No cycle has completed yet.</td></tr>';
+          </tr>`).join('') : '<tr><td colspan="7" class="py-3 text-slate-500">No cycle has completed yet.</td></tr>';
 
-        const redis = document.getElementById('health-redis');
-        redis.textContent = d.feeds.redis === 'MEMORYSTORE' ? 'MEMORYSTORE' : String(d.feeds.redis);
-        redis.className = 'text-xs font-mono font-semibold mt-0.5 ' + (d.feeds.redis === 'MEMORYSTORE' ? 'text-emerald-400' : 'text-rose-400');
-
-        const tbody = document.getElementById('open-positions-tbody');
-        tbody.innerHTML = d.open_positions.length ? d.open_positions.map((p) => `
-          <tr>
-            <td class="py-2 font-semibold text-white">${esc(p.symbol)} (${p.lots}L)</td>
-            <td class="py-2 ${p.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}">${esc(p.side)}</td>
-            <td class="py-2">₹${Number(p.entry).toFixed(2)}</td>
-            <td class="py-2 text-slate-400">₹${Number(p.stop).toFixed(0)}${p.stop_moved ? ' (was ' + Number(p.initial_stop).toFixed(0) + ')' : ''} / ₹${Number(p.target).toFixed(0)}
-              ${p.last_management ? '<div class="text-[10px] text-slate-500">' + esc(p.last_management) + '</div>' : ''}</td>
-            <td class="py-2 text-right font-semibold ${tone(p.pnl_inr)}">${fmtINR(p.pnl_inr)}${p.r_now === null ? '' : '<div class="text-[10px]">' + p.r_now + 'R</div>'}</td>
-          </tr>`).join('')
-          : '<tr><td colspan="5" class="py-4 text-center text-slate-500">No open positions</td></tr>';
-
-        document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => `
-          <tr><td class="py-1.5 ${t.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}">${esc(t.side)}</td>
-          <td>${esc(t.reason)}</td><td class="text-right">${esc(t.r)}</td>
-          <td class="text-right text-slate-400">${money(t.costs_inr)}</td>
-          <td class="text-right font-semibold ${tone(t.net_inr)}">${money(t.net_inr)}</td></tr>`).join('')
-          : '<tr><td colspan="5" class="py-3 text-slate-500">No closed trades today</td></tr>';
-
+        document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => '<tr><td class="py-1.5 ' + (t.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400') + '">' + esc(t.side) +
+          '</td><td>' + esc(t.entry) + '</td><td>' + esc(t.exit) + '</td><td>' + esc(t.reason) + '</td><td class="text-right">' + esc(t.r) +
+          '</td><td class="text-right">' + money(t.gross_inr) + '</td><td class="text-right text-slate-400">' + money(t.costs_inr) +
+          '</td><td class="text-right font-semibold ' + tone(t.net_inr) + '">' + money(t.net_inr) + '</td></tr>').join('')
+          : '<tr><td colspan="8" class="py-3 text-slate-500">No closed trades today</td></tr>';
         document.getElementById('whatsnew-list').innerHTML = d.whats_new.map((t) => '<li>' + esc(t) + '</li>').join('');
       } catch (err) {
-        document.getElementById('status-text').textContent = 'Could not load live status';
+        document.getElementById('state-text').textContent = 'Could not load live status';
+        document.getElementById('state-badge').textContent = 'NO STATUS';
         console.error('Today summary error:', err);
       }
     }
 
+    // Live feeds: newest first, fetched incrementally so a poll costs almost nothing.
+    const feedItems = { agent: [], market: [] };
+    let feedLastId = 0;
+    const LEVEL_CLASS = { good: 'text-emerald-300', bad: 'text-rose-300', warn: 'text-amber-300', info: 'text-slate-300' };
+
+    function renderFeed(which) {
+      const el = document.getElementById('feed-' + which);
+      const items = feedItems[which];
+      el.innerHTML = items.length ? items.map((i) =>
+        '<div class="flex gap-2"><span class="text-slate-600 shrink-0">' + esc(i.ts.slice(11, 19)) + '</span>' +
+        (i.symbol ? '<span class="text-slate-500 shrink-0">' + esc(i.symbol.replace('CRUDEOIL', 'CO')) + '</span>' : '') +
+        '<span class="' + (LEVEL_CLASS[i.level] || 'text-slate-300') + '">' + esc(i.text) + '</span></div>').join('')
+        : '<div class="text-slate-500">Nothing yet.</div>';
+    }
+
+    async function refreshFeed() {
+      try {
+        const d = await (await fetch('/api/v1/feed?limit=100&since=' + feedLastId)).json();
+        if (d.last_id < feedLastId) { feedItems.agent = []; feedItems.market = []; feedLastId = 0; return refreshFeed(); }  // server restarted
+        if (d.items.length) {
+          for (const it of d.items) (it.kind === 'MARKET' ? feedItems.market : feedItems.agent).push(it);
+          for (const k of ['agent', 'market']) feedItems[k] = feedItems[k].sort((a, b) => b.id - a.id).slice(0, 80);
+        }
+        feedLastId = d.last_id;
+        renderFeed('agent'); renderFeed('market');
+      } catch (err) {
+        console.error('Feed error:', err);
+      }
+    }
+
     async function refreshAll() {
-      await Promise.all([refreshToday(), refreshLedger(), refreshDashboardState(), refreshKiteStatus()]);
+      await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus()]);
     }
 
     if (window.location.search.includes('request_token=')) {
@@ -661,9 +520,10 @@
     }
 
     refreshAll();
-    setInterval(refreshAll, 15000);
+    setInterval(refreshToday, 10000);
+    setInterval(refreshFeed, 5000);
+    setInterval(refreshLedger, 15000);
+    setInterval(refreshKiteStatus, 30000);
   </script>
 </body>
 </html>
-
-
