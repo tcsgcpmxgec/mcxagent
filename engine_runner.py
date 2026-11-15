@@ -27,6 +27,7 @@ from typing import Any, Final, Sequence
 
 from agents.council_orchestrator import DeterministicAuditCouncilOrchestrator
 from core.contracts import normalize_base_symbol
+from core.journal import DecisionJournal
 from core.freshness import (
     STATUS_MARKET_CLOSED,
     STATUS_NO_LIVE_DATA,
@@ -48,6 +49,13 @@ DEFAULT_MONITORED_SYMBOLS: Final[tuple[str, ...]] = ("CRUDEOIL", "CRUDEOILM")
 DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = float(
     os.getenv("ENGINE_POLL_INTERVAL_SECONDS", "60.0")
 )
+
+
+def _default_journal() -> DecisionJournal:
+    bucket = (os.getenv("GCS_HISTORICAL_BUCKET") or "").strip()
+    if not bucket or os.getenv("APP_ENV", "production").lower() == "test":
+        return DecisionJournal()  # disabled
+    return DecisionJournal.for_bucket(bucket, os.getenv("GCP_PROJECT_ID") or None)
 
 
 def is_mcx_market_open(now_utc: datetime | None = None) -> bool:
@@ -177,7 +185,8 @@ class LiveEngineRunner:
         data_feed: KiteDataFeed | None = None,
         redis_client: MemorystoreRedisClient | None = None,
         council_orchestrator: DeterministicAuditCouncilOrchestrator | None = None,
-        dispatch_alerts: bool = True,
+        dispatch_alerts: bool | None = None,
+        journal: DecisionJournal | None = None,
         respect_market_hours: bool | None = None,
         clock: Any | None = None,
     ) -> None:
@@ -192,7 +201,14 @@ class LiveEngineRunner:
         self.symbols = [normalize_base_symbol(s) for s in symbols]
         self.poll_interval_seconds = max(float(poll_interval_seconds), 1.0)
         self.interval = interval
-        self.dispatch_alerts = dispatch_alerts
+        # Telegram alerts stay OFF by default: win probability is still a fixed rule, not a measured value.
+        # Set ENGINE_ALERTS_ENABLED=true to turn them on. Decisions are journaled either way.
+        self.dispatch_alerts = (
+            dispatch_alerts
+            if dispatch_alerts is not None
+            else os.getenv("ENGINE_ALERTS_ENABLED", "false").lower() in ("1", "true", "yes")
+        )
+        self.journal = journal or _default_journal()
         self.respect_market_hours = (
             respect_market_hours
             if respect_market_hours is not None
@@ -260,6 +276,8 @@ class LiveEngineRunner:
             symbol, status, reason, ltp=round(ltp, 2), tick_source=tick_source, candle_source=candle_source
         )
         self.state.last_reports[symbol] = report.to_dict()
+        self.journal.record({"event": "CYCLE_BLOCKED", "symbol": symbol, "status": status, "reason": reason,
+                             "ltp": round(ltp, 2), "tick_ts": tick_ts, "last_candle_ts": last_candle_ts})
         return report
 
     def connection_status(self) -> dict[str, Any]:
@@ -371,7 +389,7 @@ class LiveEngineRunner:
                 tick_ts=live.tick_ts,
                 last_candle_ts=live.last_candle_ts,
             )
-        tick, ltp, tick_source = live.tick, live.ltp, live.tick_source
+        tick, ltp, tick_source, tick_ts = live.tick, live.ltp, live.tick_source, live.tick_ts
         candle_df, candle_source = live.candle_df, live.candle_source
 
         auto_closed_ids: list[str] = []
@@ -470,6 +488,36 @@ class LiveEngineRunner:
             auto_closed_trades=auto_closed_ids,
         )
         self.state.last_reports[base_symbol] = report.to_dict()
+        self.journal.record(
+            {
+                "event": "CYCLE_EVALUATED",
+                "symbol": base_symbol,
+                "status": "OK",
+                "ltp": round(ltp, 2),
+                "tick_ts": tick_ts,
+                "last_candle_ts": live.last_candle_ts,
+                "bar_ts": bar_ts,
+                "quant": {
+                    k: quant_metrics.get(k)
+                    for k in (
+                        "regime", "trend_bias", "signal", "atr_14", "cpr_width_pct", "cpr_is_compressed",
+                        "poc_price", "entry_price", "stop_loss", "target_price", "reward_to_risk_ratio",
+                        "win_probability", "expectancy_r", "passes_expectancy_gate",
+                    )
+                },
+                "council": {
+                    "decision": decision,
+                    "direction": direction,
+                    "approved": approved,
+                    "votes_for_approve": int(audit_result.get("votes_for_approve", 0)),
+                    "rationale": str(audit_result.get("summary_rationale", ""))[:600],
+                },
+                "alert_sent": telegram_dispatched,
+                "alerts_enabled": self.dispatch_alerts,
+                "would_alert": bool(approved and unanimous and decision == "APPROVE"),
+                "auto_closed_trades": auto_closed_ids,
+            }
+        )
         return report
 
     async def run_single_cycle(self, *, force_alert: bool = False) -> dict[str, Any]:
@@ -486,6 +534,7 @@ class LiveEngineRunner:
                 self.state.last_error = f"{sym}: {exc}"
                 reports[sym] = {"symbol": sym, "error": str(exc)}
 
+        await asyncio.to_thread(self.journal.flush)
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
         self.state.cycle_count += 1
         self.state.last_cycle_at = datetime.now(timezone.utc).isoformat()

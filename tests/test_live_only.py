@@ -237,3 +237,26 @@ class RunnerGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RunnerJournalAndAlertDefaultTests(unittest.TestCase):
+    def test_alerts_off_by_default_and_cycle_is_journaled(self):
+        from core.journal import DecisionJournal
+
+        written = {}
+        journal = DecisionJournal(writer=lambda k, b: written.__setitem__(k, b))
+        feed = StubFeed(
+            tick_at((MON_10_IST - timedelta(seconds=5)).isoformat()),
+            candle_rows((MON_10_IST - timedelta(minutes=2)).isoformat()),
+        )
+        with mock.patch.dict(os.environ, {"ENGINE_ALERTS_ENABLED": ""}):
+            r = engine_runner.LiveEngineRunner(
+                data_feed=feed, redis_client=MemorystoreRedisClient(), council_orchestrator=StubCouncil(),
+                journal=journal, clock=lambda: MON_10_IST.astimezone(timezone.utc),
+            )
+        self.assertFalse(r.dispatch_alerts)
+        with mock.patch.object(engine_runner, "QuantEngine", StubQuant):
+            asyncio.run(r.run_single_cycle())
+        body = "".join(written.values())
+        self.assertIn("CYCLE_EVALUATED", body)
+        self.assertIn('"alerts_enabled":false', body)
