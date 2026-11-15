@@ -11,6 +11,7 @@ from typing import Any
 
 from core.events import event_state
 from core.freshness import IST_TZ, parse_timestamp
+from core.narrator import why_no_trade
 from core.risk_limits import check_limits, kill_switch_on
 
 # Plain-English list of what the engine now does. Shown in the dashboard so changes are visible.
@@ -62,14 +63,8 @@ def symbol_view(symbol: str, rep: dict[str, Any]) -> dict[str, Any]:
     """What the engine saw on its last pass for one contract, and why it did or did not trade."""
     v = rep.get("view") or {}
     ok = rep.get("status", "OK") == "OK"
-    if not ok:
-        why = f"{rep.get('status')}: {rep.get('status_reason') or ''}".strip()
-    elif v.get("plan_rejection"):
-        why = f"No trade: {v['plan_rejection']}"
-    elif rep.get("direction") in ("LONG", "SHORT") or v.get("signal") in ("LONG", "SHORT"):
-        why = v.get("paper_note") or "Signal"
-    else:
-        why = "No setup: " + ("trend is neutral" if v.get("trend_bias") == "NEUTRAL" else "gate not passed")
+    why = why_no_trade(view=v, status=rep.get("status", "OK"), status_reason=rep.get("status_reason") or "",
+                       direction=str(rep.get("direction") or "NO_TRADE"))
     return {
         "symbol": symbol, "ok": ok, "why": why, "ltp": rep.get("ltp") if ok else None, "updated_at": rep.get("timestamp"),
         "regime": v.get("regime"), "trend": v.get("trend_bias"), "signal": v.get("signal"),

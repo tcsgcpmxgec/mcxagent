@@ -656,6 +656,13 @@ async def _measured_system_health(runner: LiveEngineRunner, ledger: dict[str, An
     }
 
 
+@app.get("/api/v1/feed")
+async def get_live_feed(limit: int = 60, since: int = 0) -> dict[str, Any]:
+    """What the engine sees and decides, newest first. `since` returns only items newer than that id."""
+    runner = _ensure_engine_runner()
+    return runner.feed.recent(limit=max(1, min(limit, 200)), since_id=max(0, since))
+
+
 @app.get("/api/v1/today")
 async def get_today_summary() -> dict[str, Any]:
     """Simple live summary for the dashboard: is it trading, why not, news, open trade, today's net result."""
