@@ -127,3 +127,21 @@ class DailyJobTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OvernightNewsTests(unittest.TestCase):
+    def test_flagged_headlines_since_close_are_surfaced_in_warnings(self):
+        from datetime import timezone
+
+        from core.news import Headline
+
+        close = datetime(2026, 11, 13, 18, 20, tzinfo=timezone.utc)
+        hs = [Headline("Tanker sinks after hitting mine in Hormuz", "https://x/1", "Deccan Herald", close + timedelta(hours=40), ("hormuz",)),
+              Headline("Old OPEC cut", "https://x/2", "Reuters", close - timedelta(hours=5), ("opec",)),
+              Headline("Oil steady", "https://x/3", "AP", close + timedelta(hours=41), ())]
+        out = daily_jobs.overnight_high_impact(hs, close)
+        self.assertEqual([h["title"] for h in out], ["Tanker sinks after hitting mine in Hormuz"])
+        rep = daily_jobs.pre_market_brief(now=datetime(2026, 11, 16, 8, 45, tzinfo=IST_TZ), session={"session_state": "ACTIVE"},
+                                          contracts={}, levels={}, news={"status": "OK"}, overnight_news=out)
+        self.assertTrue(any("high-impact headline" in w and "Hormuz" in w for w in rep["warnings"]))
+        self.assertEqual(daily_jobs.overnight_high_impact(hs, None), [])

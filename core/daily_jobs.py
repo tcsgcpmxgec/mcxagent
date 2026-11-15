@@ -132,8 +132,21 @@ def prior_mcx_close(store: HistoryStore, contracts: dict[str, Any]) -> datetime 
     return newest
 
 
+def overnight_high_impact(headlines: list[Any], since: datetime | None) -> list[dict[str, Any]]:
+    """Flagged headlines published since the previous MCX close (the live 30-minute window misses these)."""
+    if since is None:
+        return []
+    out = []
+    for h in headlines:
+        if h.high_impact_terms and h.published is not None and h.published >= since:
+            out.append({"title": h.title, "source": h.source, "published": h.published.isoformat(),
+                        "terms": list(h.high_impact_terms), "link": h.link})
+    return out
+
+
 def pre_market_brief(*, now: datetime, session: dict[str, Any], contracts: dict[str, Any],
                      levels: dict[str, Any], news: dict[str, Any], global_view: dict[str, Any] | None = None, redis_backend: str | None = None,
+                     overnight_news: list[dict[str, Any]] | None = None,
                      connection: dict[str, Any] | None = None) -> dict[str, Any]:
     ev = event_state(now)
     today = now.astimezone(IST_TZ)
@@ -147,6 +160,11 @@ def pre_market_brief(*, now: datetime, session: dict[str, Any], contracts: dict[
                                 ("News feed unavailable", checklist["news_feed_ok"])) if not ok]
     if checklist["kill_switch_on"]:
         warnings.append("Trading kill switch is ON: no new entries")
+    if overnight_news:
+        warnings.append(
+            f"{len(overnight_news)} high-impact headline(s) since the last MCX close; expect the open to react: "
+            + " | ".join(f"{h['title'][:90]} ({h['source']})" for h in overnight_news[:3])
+        )
     if redis_backend and redis_backend != "MEMORYSTORE":
         warnings.append("Redis is the in-memory fallback, not Memorystore: ledger and risk limits reset on every restart")
     if global_view is not None:
@@ -155,12 +173,15 @@ def pre_market_brief(*, now: datetime, session: dict[str, Any], contracts: dict[
             warnings.append(f"US/overnight data unavailable for {', '.join(missing)}: no gap estimate")
         if global_view.get("reference", {}).get("assumed_24h_ago"):
             warnings.append("No stored MCX bars: gap measured against 24h ago, not the real MCX close")
+        stale = [k for k, v in global_view.get("instruments", {}).items() if v.get("status") == "STALE"]
+        if stale:
+            warnings.append(f"US/overnight quotes are stale (older than 30h): {', '.join(stale)}. Normal on weekends; not on a weekday morning.")
         warnings += [f"Mixed signals: {c}" for c in global_view.get("behaviour", {}).get("conflicts", [])]
     return {
         "generated_at": now.isoformat(), "for_session": today.date().isoformat(),
         "weekday": today.strftime("%A"),
         "checklist": checklist, "warnings": warnings,
-        "contracts": contracts, "prior_session": levels, "news": news, "global_markets": global_view,
+        "contracts": contracts, "prior_session": levels, "news": news, "overnight_high_impact_news": overnight_news or [], "global_markets": global_view,
         "events_today": ["EIA petroleum status report ~20:00/21:00 IST (event-scalp mode after the print)"]
         if today.weekday() == 2 else [],
         "current_event_mode": ev.mode,
