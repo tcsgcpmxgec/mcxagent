@@ -60,3 +60,37 @@ class ReplayTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DiagnoseTests(unittest.TestCase):
+    def test_variant_plan_flip_keeps_distances_and_friction_off_removes_slippage(self):
+        from core.paper_trader import EntryPlan
+        from research.replay import variant_plan
+        plan = EntryPlan("LONG", 101.0, 96.0, 109.0, 2, 1.0, "NORMAL")
+        flip = variant_plan(plan, 100.0, direction="flip", friction=False, rng=None)
+        self.assertEqual(flip.side, "SHORT")
+        self.assertAlmostEqual(flip.entry, 100.0)
+        self.assertAlmostEqual(flip.stop - flip.entry, 5.0)
+        self.assertAlmostEqual(flip.entry - flip.target, 8.0)
+        same = variant_plan(plan, 100.0, direction="signal", friction=True, rng=None)
+        self.assertIs(same, plan)
+
+    def test_shared_signal_cache_gives_identical_results(self):
+        df = trending_history()
+        cache = {}
+        a = replay(df, "CRUDEOILM", snap_cache=cache)
+        b = replay(df, "CRUDEOILM", snap_cache=cache)
+        self.assertEqual(a["paper"]["n"], b["paper"]["n"])
+        self.assertEqual(a["paper"]["pnl_inr"], b["paper"]["pnl_inr"])
+        self.assertEqual(a["paper"]["pnl_inr"], replay(df, "CRUDEOILM")["paper"]["pnl_inr"])
+
+    def test_friction_off_never_lowers_pnl_for_same_signals(self):
+        df = trending_history()
+        on = replay(df, "CRUDEOILM", friction=True)["paper"]
+        off = replay(df, "CRUDEOILM", friction=False)["paper"]
+        self.assertGreaterEqual(off["pnl_inr"], on["pnl_inr"])
+
+    def test_run_diagnose_returns_all_variants(self):
+        from research.replay import diagnose_variants, run_diagnose
+        rows = run_diagnose([("k", trending_history(days=4))], "CRUDEOILM")
+        self.assertEqual(len(rows), len(diagnose_variants()))

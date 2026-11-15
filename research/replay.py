@@ -22,6 +22,7 @@ import argparse
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import json
+import random
 import sys
 from typing import Any
 
@@ -61,9 +62,33 @@ def _bar_end(ts: pd.Timestamp) -> datetime:
     return ts.to_pydatetime() + timedelta(minutes=INTERVAL_MIN)
 
 
+def variant_plan(plan: EntryPlan, close_px: float, *, direction: str, friction: bool, rng: random.Random | None) -> EntryPlan:
+    """Re-express an entry for a diagnostic variant, keeping the same risk and reward distances and the same lots.
+
+    direction: "signal" keeps the engine's side, "flip" takes the opposite side, "random" picks a side by coin flip.
+    friction=False removes entry slippage (costs and exit slippage are removed in replay()).
+    """
+    risk = abs(plan.entry - plan.stop)
+    reward = abs(plan.target - plan.entry)
+    side = plan.side
+    if direction == "flip":
+        side = "SHORT" if plan.side == "LONG" else "LONG"
+    elif direction == "random":
+        side = (rng or random.Random(0)).choice(["LONG", "SHORT"])
+    if direction == "signal" and friction:
+        return plan
+    slip = plan.slippage_points if friction else 0.0
+    entry = close_px + slip if side == "LONG" else close_px - slip
+    stop = entry - risk if side == "LONG" else entry + risk
+    target = entry + reward if side == "LONG" else entry - reward
+    return EntryPlan(side, entry, stop, target, plan.lots, slip, plan.event_mode)
+
+
 def replay(
     df: pd.DataFrame, symbol: str, *, start_equity: float | None = None, max_bars: int | None = None,
     collect: list[dict[str, Any]] | None = None, tid_prefix: str = "replay",
+    friction: bool = True, direction: str = "signal", seed: int = 7,
+    snap_cache: dict[int, dict[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     df = df.sort_values("timestamp").reset_index(drop=True)
     multiplier = float(get_contract_specs(symbol)["pnl_multiplier"])
@@ -72,6 +97,9 @@ def replay(
     closed: list[dict[str, Any]] = []
     entries: list[dict[str, Any]] = []
     quant_engine = QuantEngine(symbol=symbol)
+    rng = random.Random(seed)
+    exit_slip = PAPER_EXIT_SLIPPAGE_POINTS if friction else 0.0
+    stop_slip = PAPER_SLIPPAGE_POINTS if friction else 0.0
     pos: SimPos | None = None
     n = len(df) if max_bars is None else min(len(df), max_bars)
     seq = 0
@@ -80,7 +108,7 @@ def replay(
         nonlocal equity, pos
         pts = (price - p.entry_price) if p.side == "LONG" else (p.entry_price - price)
         gross = round(pts * multiplier * p.lots, 2)
-        costs = round_trip_cost_inr(side=p.side, entry=p.entry_price, exit=price, multiplier=multiplier, lots=p.lots)
+        costs = round_trip_cost_inr(side=p.side, entry=p.entry_price, exit=price, multiplier=multiplier, lots=p.lots) if friction else 0.0
         pnl = round(gross - costs, 2)
         risk_inr = abs(p.entry_price - p.initial_stop) * multiplier * p.lots
         equity += pnl
@@ -102,13 +130,13 @@ def replay(
             stop_hit = lo <= p.stop_loss if p.side == "LONG" else hi >= p.stop_loss
             target_hit = hi >= p.target if p.side == "LONG" else lo <= p.target
             if stop_hit:  # stop first inside a bar (conservative), plus one point of slippage
-                slip = PAPER_SLIPPAGE_POINTS if p.side == "LONG" else -PAPER_SLIPPAGE_POINTS
+                slip = stop_slip if p.side == "LONG" else -stop_slip
                 close(p, p.stop_loss - slip, end, "STOP_LOSS")
             elif target_hit:
                 close(p, p.target, end, "TARGET_HIT")
             else:
                 p.peak_price = max(p.peak_price, hi) if p.side == "LONG" else min(p.peak_price, lo)
-                exit_px = cl - PAPER_EXIT_SLIPPAGE_POINTS if p.side == "LONG" else cl + PAPER_EXIT_SLIPPAGE_POINTS
+                exit_px = cl - exit_slip if p.side == "LONG" else cl + exit_slip
                 if minutes >= FLATTEN_AT_MINUTES:
                     close(p, exit_px, end, "END_OF_DAY_FLATTEN")
                 else:
@@ -123,18 +151,26 @@ def replay(
 
         if i < 120 or minutes >= FLATTEN_AT_MINUTES - 5:  # warm-up; no new entries near the close
             continue
-        window = df.iloc[max(0, i - WINDOW_BARS): i + 1]
-        try:
-            snap = quant_engine.evaluate_frame(window, symbol=symbol, now=end, interval_minutes=INTERVAL_MIN)
-        except InsufficientHistoryError:
+        if snap_cache is not None and i in snap_cache:
+            q = snap_cache[i]
+        else:
+            window = df.iloc[max(0, i - WINDOW_BARS): i + 1]
+            try:
+                q = quant_engine.evaluate_frame(window, symbol=symbol, now=end, interval_minutes=INTERVAL_MIN).to_dict()
+            except InsufficientHistoryError:
+                q = None
+            except Exception:
+                q = None
+            if snap_cache is not None:
+                snap_cache[i] = q
+        if q is None:
             continue
-        except Exception:
-            continue
-        q = snap.to_dict()
         if q.get("signal") not in ("LONG", "SHORT"):
             continue
         plan = evaluate_entry(quant=q, ltp=cl, now=end, symbol=symbol, equity=equity, baseline=baseline,
                               closed_trades=closed, open_positions=0)
+        if isinstance(plan, EntryPlan):
+            plan = variant_plan(plan, cl, direction=direction, friction=friction, rng=rng)
         if not isinstance(plan, EntryPlan):
             entries.append({"event": "CYCLE_EVALUATED", "journal_ts": end.isoformat(),
                             "quant": {"signal": q["signal"]}, "paper_note": plan.reason, "council": {}})
@@ -236,6 +272,71 @@ def _run_all(store: Any, keys: list[str], a: Any) -> int:  # pragma: no cover - 
     return 0
 
 
+DIAG_SEEDS: tuple[int, ...] = (1, 2, 3, 4, 5)
+
+
+def diagnose_variants() -> list[tuple[str, dict[str, Any]]]:
+    """Same signals, same stop/target distances; only side and friction change."""
+    v: list[tuple[str, dict[str, Any]]] = [
+        ("signal, with friction (as live)", {"direction": "signal", "friction": True}),
+        ("signal, NO friction", {"direction": "signal", "friction": False}),
+        ("flipped side, with friction", {"direction": "flip", "friction": True}),
+        ("flipped side, NO friction", {"direction": "flip", "friction": False}),
+    ]
+    for sd in DIAG_SEEDS:
+        v.append((f"random side seed {sd}, with friction", {"direction": "random", "friction": True, "seed": sd}))
+    for sd in DIAG_SEEDS:
+        v.append((f"random side seed {sd}, NO friction", {"direction": "random", "friction": False, "seed": sd}))
+    return v
+
+
+def run_diagnose(frames: list[tuple[str, Any]], symbol: str, max_bars: int | None = None) -> list[dict[str, Any]]:
+    """Run every variant over the same frames. Signals are computed once per bar and reused."""
+    caches = [dict() for _ in frames]
+    rows: list[dict[str, Any]] = []
+    for label, kw in diagnose_variants():
+        sets: list[list[dict[str, Any]]] = []
+        for idx, (_key, df) in enumerate(frames):
+            coll: list[dict[str, Any]] = []
+            replay(df, symbol, max_bars=max_bars, collect=coll, tid_prefix=f"d{idx}", snap_cache=caches[idx], **kw)
+            sets.append(coll)
+        p = combine(sets)["paper"]
+        rows.append({"variant": label, "n": p["n"], "win_rate": p["win_rate"], "win_rate_95ci": p["win_rate_95ci"],
+                     "avg_r": p["avg_r"], "pnl_inr": p["pnl_inr"]})
+    return rows
+
+
+def summarize_random(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for tag in ("with friction", "NO friction"):
+        sel = [r for r in rows if r["variant"].startswith("random") and r["variant"].endswith(tag)]
+        if sel:
+            out[tag] = {"avg_r_min": min(r["avg_r"] for r in sel), "avg_r_max": max(r["avg_r"] for r in sel),
+                        "avg_r_mean": round(sum(r["avg_r"] for r in sel) / len(sel), 4)}
+    return out
+
+
+def _diagnose(store: Any, keys: list[str], a: Any) -> int:  # pragma: no cover - needs real history
+    frames = []
+    for key in keys:
+        df = store.read(key)
+        if df is not None and not df.empty:
+            frames.append((key, df))
+    if not frames:
+        print("No usable stored history.")
+        return 2
+    rows = run_diagnose(frames, a.symbol, a.max_bars)
+    print(f"{'variant':44s} {'n':>4s} {'win':>7s} {'avgR':>8s} {'pnl Rs':>10s}")
+    for r in rows:
+        print(f"{r['variant']:44s} {r['n']:4d} {r['win_rate']:7.4f} {r['avg_r']:8.4f} {r['pnl_inr']:10.2f}")
+    summ = summarize_random(rows)
+    print("\nRandom-side baseline:", summ)
+    with open(a.out, "w") as f:
+        json.dump({"rows": rows, "random_summary": summ, "keys": [k for k, _ in frames]}, f, indent=2, default=str)
+    print(f"\nWritten: {a.out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real history
     ap = argparse.ArgumentParser()
     ap.add_argument("--symbol", default="CRUDEOILM")
@@ -245,10 +346,15 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real
     ap.add_argument("--contract", help="tradingsymbol; default: newest stored contract for the symbol")
     ap.add_argument("--max-bars", type=int)
     ap.add_argument("--all", action="store_true", help="replay every stored contract and combine the trades")
+    ap.add_argument("--diagnose", action="store_true", help="same signals with friction off, flipped side and random side")
+    ap.add_argument("--continuous", action="store_true", help="use the stored continuous series instead of per-contract files")
     ap.add_argument("--out", default="replay_report.json")
     a = ap.parse_args(argv)
     store = HistoryStore(bucket=a.bucket, project_id=a.project, local_dir=a.local_dir)
-    keys = [k for k in store.list_keys() if f"/{a.symbol}/contract/" in k]
+    kind = "continuous" if a.continuous else "contract"
+    keys = [k for k in store.list_keys() if f"/{a.symbol}/{kind}/" in k]
+    if a.diagnose and keys:
+        return _diagnose(store, sorted(keys), a)
     if not keys:
         print("No stored contract history for", a.symbol, "- run the history backfill first.")
         return 2
