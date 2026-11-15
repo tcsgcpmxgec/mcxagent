@@ -1151,12 +1151,14 @@ async def pre_market_report_endpoint() -> dict[str, Any]:
         tsym = c.get("tradingsymbol")
         df = store.read(history_key(sym, "contract", tsym)) if tsym else None
         levels[sym] = daily_jobs.prior_session_levels(df, now.date())
-    news = (await asyncio.to_thread(runner.news_feed.context)).to_journal()
+    news_ctx = await asyncio.to_thread(runner.news_feed.context)
+    news = news_ctx.to_journal()
     ref_close = await asyncio.to_thread(daily_jobs.prior_mcx_close, store, contracts)
+    overnight_news = daily_jobs.overnight_high_impact(list(news_ctx.headlines), ref_close)
     global_view = await asyncio.to_thread(global_markets.build_view, now.astimezone(timezone.utc), ref_close)
     report = daily_jobs.pre_market_brief(
         now=now, session=runner.data_feed.session.snapshot(), contracts=contracts, levels=levels, news=news,
-        global_view=global_view, redis_backend=_ensure_redis_client().backend,
+        global_view=global_view, redis_backend=_ensure_redis_client().backend, overnight_news=overnight_news,
     )
     report["stored_at"] = await asyncio.to_thread(daily_jobs.write_report, bucket, "pre", now.date(), report)
     return report
