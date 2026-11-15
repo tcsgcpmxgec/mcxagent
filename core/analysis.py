@@ -125,6 +125,60 @@ def counterfactuals(
     return out
 
 
+def block_kind(reason: str) -> str:
+    """Short label for why a possible plan was not taken, so outcomes can be grouped."""
+    r = (reason or "").strip()
+    if not r:
+        return "qualified"
+    low = r.lower()
+    for prefix, label in (("candle filter", "candle filter"), ("trend is", "against trend"), ("no room", "no room"),
+                          ("structural stop", "stop too far"), ("fixed plan", "reward too small")):
+        if low.startswith(prefix):
+            return label
+    return low[:24]
+
+
+def shadow_outcomes(
+    cycles: list[dict[str, Any]], bars_for: Callable[[str], list[dict[str, Any]]]
+) -> dict[str, Any]:
+    """What WOULD have happened to every possible plan the engine showed, taken or not.
+
+    Each (symbol, bar, side) is counted once. The plan is replayed on the bars after that bar's close, same
+    session day, stop first inside a bar, unmanaged, gross (no costs). Plans from neighbouring bars overlap in
+    time, so n overstates independent evidence; use this to compare filters, not to claim an edge.
+    """
+    seen: set[tuple[str, str, str]] = set()
+    rows: list[dict[str, Any]] = []
+    cache: dict[str, list[tuple[Any, dict[str, Any]]]] = {}
+    for e in cycles:
+        plans = (e.get("quant") or {}).get("candidate_plans") or {}
+        bar_ts, sym = str(e.get("bar_ts") or ""), str(e.get("symbol") or "")
+        start = parse_timestamp(bar_ts)
+        if not plans or start is None:
+            continue
+        if sym not in cache:
+            cache[sym] = [(parse_timestamp(b.get("timestamp")), b) for b in bars_for(sym)]
+        day = start.astimezone(IST_TZ).date()
+        after = [b for ts, b in cache[sym] if ts is not None and ts > start and ts.astimezone(IST_TZ).date() == day]
+        for side in ("LONG", "SHORT"):
+            p = plans.get(side) or {}
+            key = (sym, bar_ts, side)
+            if key in seen or p.get("stop") is None or not after:
+                continue
+            seen.add(key)
+            r, why = simulate_exit(side, float(p["entry"]), float(p["stop"]), float(p["target"]), after)
+            rows.append({"kind": block_kind(str(p.get("blocked") or "")), "side": side, "r": r, "pnl": 0.0, "exit": why})
+    groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        groups[r["kind"]].append(r)
+    return {
+        "n_plans": len(rows),
+        "by_block_reason": {k: _bucket_stats(v) for k, v in sorted(groups.items())},
+        "note": "Gross, unmanaged, stop-first, overlapping plans. Compare 'qualified' with each blocked reason: "
+                "a filter that blocks plans which would have lost (negative avg_r) is helping.",
+    }
+
+
 def analyze(
     entries: list[dict[str, Any]],
     *,
@@ -182,6 +236,13 @@ def analyze(
                 "avg_r_old_fixed_atr_plan": mean("baseline_plan_r"),
                 "note": "Same entries and bars; stop-first inside a bar; no costs beyond entry slippage.",
             }
+    if bars_for is not None and cycles:
+        try:
+            shadow = shadow_outcomes(cycles, bars_for)
+            if shadow["n_plans"]:
+                report["shadow"] = shadow
+        except Exception as exc:  # noqa: BLE001 - analysis must not fail the daily report
+            report["shadow"] = {"error": f"{type(exc).__name__}: {exc}"}
     report["tuning"] = tuning_notes(report, trades)
     return report
 

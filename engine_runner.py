@@ -590,6 +590,8 @@ class LiveEngineRunner:
                         "nearest_resistance_kind", "volatility_state", "volatility_ratio",
                         "plan_source", "plan_rejection", "baseline_stop_loss",
                         "baseline_target_price", "baseline_reward_risk",
+                        "trend_detail", "probability_basis", "candidate_plans",
+                        "candle_close_pos", "candle_upper_wick_pct", "candle_lower_wick_pct",
                     )
                 },
                 "agents": {

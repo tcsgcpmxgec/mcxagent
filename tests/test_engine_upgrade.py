@@ -1,7 +1,7 @@
 import os
 import unittest
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from core import engine_config
 from core.candles import candle_features, check_entry
@@ -229,3 +229,30 @@ class SweepTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShadowOutcomeTests(unittest.TestCase):
+    def test_blocked_and_qualified_plans_are_scored_on_later_bars(self):
+        from core.analysis import analyze, block_kind
+        t0 = datetime(2026, 11, 16, 10, 0, tzinfo=IST_TZ)
+
+        def bar(i, hi, lo, cl):
+            return {"timestamp": (t0 + timedelta(minutes=5 * i)).isoformat(), "high": hi, "low": lo, "close": cl}
+        # after the signal bar (i=0) price rises 60 points: a LONG with stop 6000 / target 6030 wins, the SHORT loses
+        bars = [bar(0, 6012, 5998, 6010), bar(1, 6040, 6005, 6035)]
+        cyc = {"event": "CYCLE_EVALUATED", "symbol": "CRUDEOILM", "bar_ts": bars[0]["timestamp"], "quant": {"signal": "NO_TRADE", "candidate_plans": {
+            "LONG": {"entry": 6010.0, "stop": 5990.0, "target": 6030.0, "reward_risk": 1.0, "risk_points": 20.0, "blocked": ""},
+            "SHORT": {"entry": 6010.0, "stop": 6025.0, "target": 5980.0, "reward_risk": 2.0, "risk_points": 15.0, "blocked": "candle filter: stretched 2.3 ATR above VWAP"},
+        }}}
+        rep = analyze([cyc, dict(cyc)], bars_for=lambda _s: bars)  # duplicate cycle must count once
+        g = rep["shadow"]["by_block_reason"]
+        self.assertEqual(rep["shadow"]["n_plans"], 2)
+        self.assertEqual(g["qualified"]["n"], 1)
+        self.assertGreater(g["qualified"]["avg_r"], 0)
+        self.assertLess(g["candle filter"]["avg_r"], 0)
+
+    def test_block_kind_labels(self):
+        from core.analysis import block_kind
+        self.assertEqual(block_kind(""), "qualified")
+        self.assertEqual(block_kind("trend is bearish"), "against trend")
+        self.assertEqual(block_kind("no room: nearest R1 gives 0.4R"), "no room")
