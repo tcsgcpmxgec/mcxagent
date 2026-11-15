@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 
 from core.freshness import IST_TZ
-from research.replay import replay
+from research.replay import combine, replay
 
 
 def trending_history(days=6, per_day=60):
@@ -23,6 +23,17 @@ def trending_history(days=6, per_day=60):
         d += timedelta(days=1)
         d = d.replace(hour=9, minute=0)
     return pd.DataFrame(rows)
+
+
+class CombineTests(unittest.TestCase):
+    def test_combined_counts_equal_sum_of_contracts(self):
+        sets, total = [], 0
+        for i in range(2):
+            coll = []
+            rep = replay(trending_history(), "CRUDEOILM", collect=coll, tid_prefix=f"c{i}")
+            sets.append(coll)
+            total += rep["paper"]["n"]
+        self.assertEqual(combine(sets)["paper"]["n"], total)
 
 
 class ReplayTests(unittest.TestCase):

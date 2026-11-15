@@ -653,6 +653,28 @@ async def _measured_system_health(runner: LiveEngineRunner, ledger: dict[str, An
     }
 
 
+@app.get("/api/v1/today")
+async def get_today_summary() -> dict[str, Any]:
+    """Simple live summary for the dashboard: is it trading, why not, news, open trade, today's net result."""
+    from core import today as today_mod
+    from engine_runner import is_mcx_market_open
+
+    runner = _ensure_engine_runner()
+    rc = _ensure_redis_client()
+    news = await asyncio.to_thread(runner.news_feed.context)
+    summary = rc.get_portfolio_summary()
+    return today_mod.build_today(
+        now=datetime.now(timezone.utc),
+        kite=runner.data_feed.session.snapshot(),
+        redis_backend=rc.backend,
+        news=news.to_journal(),
+        open_positions=rc.list_open_positions(),
+        closed_trades=rc.list_closed_trades(limit=200),
+        baseline_capital_inr=float(summary.get("baseline_capital_inr", 20000.0)),
+        market_open=is_mcx_market_open(),
+    )
+
+
 @app.get("/healthz")
 async def health_check() -> dict[str, Any]:
     """Liveness probe. Always cheap and always 200 while the process is up."""
