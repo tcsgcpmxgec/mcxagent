@@ -170,6 +170,19 @@ def _initialize_cold_start_services() -> None:
         redis_client=runtime.redis_client,
         council_orchestrator=runtime.council_orchestrator,
     )
+    _wire_kite_expiry_alert()
+
+
+def _wire_kite_expiry_alert() -> None:
+    """Send the one-time 'Kite session expired' alert through the Telegram bot."""
+    runner, bot = runtime.engine_runner, runtime.telegram_bot
+    if runner is None or bot is None or not getattr(bot, "default_chat_id", ""):
+        return
+
+    def _alert(message: str) -> None:
+        bot._post_telegram_api("sendMessage", {"chat_id": bot.default_chat_id, "text": message})
+
+    runner.data_feed.session.alert_fn = _alert
 
 
 def _ensure_redis_client() -> MemorystoreRedisClient:
@@ -195,6 +208,7 @@ def _ensure_engine_runner() -> LiveEngineRunner:
             redis_client=redis_client,
             council_orchestrator=orchestrator,
         )
+        _wire_kite_expiry_alert()
     if not runtime.engine_runner.state.running:
         runtime.engine_runner.start_background_loop()
     return runtime.engine_runner
