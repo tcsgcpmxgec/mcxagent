@@ -213,10 +213,16 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(len(cfgs), 9)
         self.assertTrue(all(c.min_trades_for_prob == RULE_ONLY for _, c in cfgs))
 
+    def test_scalp_list_is_fixed_points_around_20(self):
+        from research.replay import sweep_configs as sc
+        cfgs = sc("scalp")
+        self.assertEqual(len(cfgs), 6)
+        self.assertTrue(all(c.plan_mode == "points" and c.target_points == 20 for _, c in cfgs))
+
     def test_runs_end_to_end_on_small_history(self):
         import research.replay as rp
         orig = rp.sweep_configs
-        rp.sweep_configs = lambda: orig()[:2]
+        rp.sweep_configs = lambda *a: orig()[:2]
         try:
             rows = run_sweep([("k", trending_history(days=4))], "CRUDEOILM")
         finally:

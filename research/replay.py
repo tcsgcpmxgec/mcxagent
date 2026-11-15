@@ -336,8 +336,23 @@ def summarize_random(rows: list[dict[str, Any]]) -> dict[str, Any]:
 RULE_ONLY = 10**9  # min_trades_for_prob so large that the measured gate never switches on (isolates the signal and plan)
 
 
-def sweep_configs() -> list[tuple[str, engine_config.EngineConfig]]:
+def scalp_configs() -> list[tuple[str, engine_config.EngineConfig]]:
+    """Second fixed list: follow the candle and structure, take about 20 points. Fixed before looking at any result."""
+    base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY, plan_mode="points", min_rr=0.5)
+    return [
+        ("S1 20-point target, 20 stop", replace(base, stop_points=20, target_points=20)),
+        ("S2 20-point target, 15 stop", replace(base, stop_points=15, target_points=20)),
+        ("S3 20-point target, 10 stop", replace(base, stop_points=10, target_points=20)),
+        ("S4 20-point target, 30 stop (hard to hit)", replace(base, stop_points=30, target_points=20)),
+        ("S5 = S1 without the candle filter", replace(base, stop_points=20, target_points=20, candle_filter=False, max_extension_atr=0.0)),
+        ("S6 = S1 with the old half-window trend", replace(base, stop_points=20, target_points=20, trend_mode="half")),
+    ]
+
+
+def sweep_configs(which: str = "main") -> list[tuple[str, engine_config.EngineConfig]]:
     """Fixed in advance, before looking at any result. Rule-only gate so plan and trend are compared like for like."""
+    if which == "scalp":
+        return scalp_configs()
     base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY)
     legacy = replace(engine_config.legacy(), prob_mode="measured", min_trades_for_prob=RULE_ONLY)
     return [
@@ -381,9 +396,9 @@ def sweep_one(frames: list[tuple[str, Any]], symbol: str, cfg: engine_config.Eng
             "holds": bool(len(check) >= 15 and _avg(fit) > 0 and _avg(check) > 0 and _avg(check) > base_r)}
 
 
-def run_sweep(frames: list[tuple[str, Any]], symbol: str, max_bars: int | None = None) -> list[dict[str, Any]]:
+def run_sweep(frames: list[tuple[str, Any]], symbol: str, max_bars: int | None = None, which: str = "main") -> list[dict[str, Any]]:
     rows = []
-    for label, cfg in sweep_configs():
+    for label, cfg in sweep_configs(which) if which != "main" else sweep_configs():
         row = {"config": label, **sweep_one(frames, symbol, cfg, max_bars)}
         rows.append(row)
         print(f"{label:48s} n={row['n']:4d} win={row['win_rate']:.2f} avgR={row['avg_r']:+.3f} "
@@ -402,7 +417,7 @@ def _sweep(store: Any, keys: list[str], a: Any) -> int:  # pragma: no cover - ne
         print("No usable stored history.")
         return 2
     print("Sweep: fixed list; trades fit on the first 60%, checked on the last 40%; baseline = random side (3 seeds). Costs included.\n")
-    rows = run_sweep(frames, a.symbol, a.max_bars)
+    rows = run_sweep(frames, a.symbol, a.max_bars, getattr(a, "sweep_set", "main"))
     with open(a.out, "w") as f:
         json.dump({"rows": rows, "keys": [k for k, _ in frames]}, f, indent=2, default=str)
     print(f"\nWritten: {a.out}")
@@ -441,6 +456,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real
     ap.add_argument("--all", action="store_true", help="replay every stored contract and combine the trades")
     ap.add_argument("--diagnose", action="store_true", help="same signals with friction off, flipped side and random side")
     ap.add_argument("--sweep", action="store_true", help="compare the legacy engine and the upgraded settings (fixed list)")
+    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp"), help="which fixed list --sweep runs")
     ap.add_argument("--continuous", action="store_true", help="use the stored continuous series instead of per-contract files")
     ap.add_argument("--out", default="replay_report.json")
     a = ap.parse_args(argv)
