@@ -37,6 +37,7 @@ from core.freshness import (
     interval_minutes,
     parse_timestamp,
 )
+from core import paper_trader
 from core.sessions import InsufficientHistoryError
 from data_feed import KiteDataFeed, NoLiveDataError
 from quant_engine import QuantEngine
@@ -54,6 +55,9 @@ DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = float(
 
 
 STATUS_INSUFFICIENT_HISTORY = "INSUFFICIENT_HISTORY"
+# ASSUMPTION: flatten paper positions at 23:15 IST (MCX closes 23:30 or 23:55 depending on US DST).
+FLATTEN_AT_IST_MINUTES = int(os.getenv("FLATTEN_AT_IST_MINUTES", str(23 * 60 + 15)))
+PAPER_AUTO_TRADE = os.getenv("PAPER_AUTO_TRADE", "true").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _default_journal() -> DecisionJournal:
@@ -246,6 +250,7 @@ class LiveEngineRunner:
         self._stop_event = asyncio.Event()
         # Deduplication key: symbol -> last alerted (latest_timestamp, direction)
         self._last_alerted_bar: dict[str, tuple[str, str]] = {}
+        self._last_paper_bar: dict[str, str] = {}
         # Last observed connection facts per symbol (read by /api/connection/status; no network calls).
         self._connection: dict[str, dict[str, Any]] = {}
 
@@ -406,11 +411,15 @@ class LiveEngineRunner:
                 open_interest=int(tick.get("oi", 0)),
             )
             self.redis_client.update_mark_to_market(symbol=base_symbol, current_price=ltp)
-            closed_list = self.redis_client.evaluate_and_close_triggered_positions(
-                symbol=base_symbol,
-                current_price=ltp,
+            auto_closed_ids = paper_trader.close_triggered(
+                redis_client=self.redis_client, journal=self.journal, symbol=base_symbol, ltp=ltp,
             )
-            auto_closed_ids = [c.trade_id for c in closed_list]
+            now_ist = self._clock().astimezone(IST_TZ)
+            if now_ist.hour * 60 + now_ist.minute >= FLATTEN_AT_IST_MINUTES:
+                auto_closed_ids += paper_trader.flatten_all(
+                    redis_client=self.redis_client, journal=self.journal, symbol=base_symbol,
+                    ltp=ltp, reason="END_OF_DAY_FLATTEN",
+                )
         except Exception as exc:
             logger.warning("Redis tick/MTM update failed for %s: %s", base_symbol, exc)
 
@@ -449,6 +458,23 @@ class LiveEngineRunner:
         decision = str(audit_result.get("decision", "REJECT"))
         direction = str(audit_result.get("direction", "NO_TRADE"))
         bar_ts = str(quant_metrics.get("latest_timestamp", ""))
+
+        # 3b. Paper-trade every rule signal automatically (measurement); tag whether the council agreed.
+        paper_note = ""
+        if PAPER_AUTO_TRADE and self._last_paper_bar.get(base_symbol) != bar_ts:
+            now_ist = self._clock().astimezone(IST_TZ)
+            if now_ist.hour * 60 + now_ist.minute < FLATTEN_AT_IST_MINUTES - 5:
+                try:
+                    pd_ = paper_trader.try_open(
+                        redis_client=self.redis_client, journal=self.journal, quant=quant_metrics,
+                        ltp=ltp, now=self._clock(), symbol=base_symbol, bar_ts=bar_ts, council=audit_result,
+                    )
+                    paper_note = pd_.reason
+                    if pd_.opened:
+                        self._last_paper_bar[base_symbol] = bar_ts
+                except Exception as exc:
+                    paper_note = f"paper trade error: {type(exc).__name__}"
+                    logger.warning("Paper trade failed for %s: %s", base_symbol, exc)
 
         # 4. Dispatch Telegram alert if all gates pass (and bar has not already been alerted across instances)
         telegram_dispatched = False
@@ -510,6 +536,7 @@ class LiveEngineRunner:
                 "tick_ts": tick_ts,
                 "last_candle_ts": live.last_candle_ts,
                 "bar_ts": bar_ts,
+                "paper_note": paper_note,
                 "quant": {
                     k: quant_metrics.get(k)
                     for k in (

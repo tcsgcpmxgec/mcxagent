@@ -1,0 +1,120 @@
+"""Automatic paper trading of every rule signal, so win rates are MEASURED, not assumed.
+
+Entry: a snapshot with a LONG/SHORT signal, a valid structure plan, passing hard risk gates and
+risk limits. Entry price is the live tick plus a named slippage assumption against us. The stop and
+target come from the structure plan. Every open/close is journaled with the feature snapshot.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+import os
+from typing import Any, Final
+
+from agents.council_orchestrator import compute_dynamic_position_sizing
+from core.risk_limits import check_limits
+from core.trade_plan import MIN_REWARD_RISK
+
+# ASSUMPTION: one rupee per side against us on market-style fills (the CRUDEOIL tick is Rs 1).
+PAPER_SLIPPAGE_POINTS: Final[float] = float(os.getenv("PAPER_SLIPPAGE_POINTS", "1.0"))
+STRATEGY_TAG: Final[str] = "auto_rule"
+
+FEATURE_KEYS: Final[tuple[str, ...]] = (
+    "regime", "trend_bias", "signal", "atr_14", "cpr_is_compressed", "cpr_width_pct",
+    "nearest_support", "nearest_support_kind", "nearest_resistance", "nearest_resistance_kind",
+    "volatility_state", "volatility_ratio", "plan_source", "win_probability", "expectancy_r",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PaperDecision:
+    opened: bool
+    reason: str
+    trade_id: str | None = None
+
+
+def try_open(
+    *,
+    redis_client: Any,
+    journal: Any,
+    quant: dict[str, Any],
+    ltp: float,
+    now: datetime,
+    symbol: str,
+    bar_ts: str,
+    council: dict[str, Any] | None = None,
+) -> PaperDecision:
+    signal = str(quant.get("signal", "NO_TRADE"))
+    if signal not in ("LONG", "SHORT"):
+        return PaperDecision(False, "no signal")
+    if quant.get("plan_rejection"):
+        return PaperDecision(False, f"plan rejected: {quant['plan_rejection']}")
+    if not quant.get("passes_expectancy_gate"):
+        return PaperDecision(False, "quant gate not passed")
+
+    from core.events import event_blackout
+
+    blackout = event_blackout(now)
+    if blackout:
+        return PaperDecision(False, blackout)
+
+    summary = redis_client.get_portfolio_summary()
+    baseline = float(summary.get("baseline_capital_inr", 20000.0))
+    equity = float(summary.get("current_equity_inr", baseline))
+    limit = check_limits(
+        now=now,
+        closed_trades=redis_client.list_closed_trades(limit=200),
+        open_positions=len(redis_client.list_open_positions()),
+        baseline_capital_inr=baseline,
+    )
+    if not limit.allowed:
+        return PaperDecision(False, limit.reason)
+
+    slip = PAPER_SLIPPAGE_POINTS if signal == "LONG" else -PAPER_SLIPPAGE_POINTS
+    entry = float(ltp) + slip
+    stop, target = float(quant["stop_loss"]), float(quant["target_price"])
+    risk = abs(entry - stop)
+    reward = abs(target - entry)
+    geometry_ok = (stop < entry < target) if signal == "LONG" else (target < entry < stop)
+    if not geometry_ok or risk <= 0:
+        return PaperDecision(False, "live price is outside the planned stop/target")
+    if reward / risk < MIN_REWARD_RISK:
+        return PaperDecision(False, f"reward:risk {reward / risk:.2f} at live price below {MIN_REWARD_RISK}")
+
+    sizing = compute_dynamic_position_sizing(
+        current_equity_inr=equity, risk_points=risk, requested_symbol=symbol,
+    )
+    if not sizing["passes_risk_cap"] or sizing.get("symbol_mismatch") or sizing["dynamic_lots"] < 1:
+        return PaperDecision(False, "1 lot does not fit the risk cap")
+
+    pos = redis_client.open_paper_position(
+        symbol=symbol, entry_price=entry, stop_loss=stop, target_price=target, side=signal,
+        lots=int(sizing["dynamic_lots"]), expectancy_r=float(quant.get("expectancy_r", 0.0)),
+        strategy_tag=STRATEGY_TAG,
+    )
+    journal.record({
+        "event": "PAPER_OPENED", "trade_id": pos.trade_id, "symbol": symbol, "bar_ts": bar_ts,
+        "side": signal, "entry": entry, "ltp": ltp, "stop": stop, "target": target,
+        "lots": pos.lots, "slippage_points": PAPER_SLIPPAGE_POINTS,
+        "features": {k: quant.get(k) for k in FEATURE_KEYS},
+        "baseline_plan": {k: quant.get(k) for k in ("baseline_stop_loss", "baseline_target_price", "baseline_reward_risk")},
+        "council_approved": bool((council or {}).get("approved")) if council is not None else None,
+    })
+    return PaperDecision(True, "opened", pos.trade_id)
+
+
+def close_triggered(*, redis_client: Any, journal: Any, symbol: str, ltp: float) -> list[str]:
+    closed = redis_client.evaluate_and_close_triggered_positions(symbol=symbol, current_price=ltp)
+    for c in closed:
+        journal.record({"event": "PAPER_CLOSED", **c.to_dict()})
+    return [c.trade_id for c in closed]
+
+
+def flatten_all(*, redis_client: Any, journal: Any, symbol: str, ltp: float, reason: str) -> list[str]:
+    ids = []
+    for pos in redis_client.list_open_positions(symbol=symbol):
+        c = redis_client.close_paper_position(pos.trade_id, ltp, exit_reason=reason)
+        journal.record({"event": "PAPER_CLOSED", **c.to_dict()})
+        ids.append(c.trade_id)
+    return ids
