@@ -1156,6 +1156,11 @@ def _active_contracts(runner: LiveEngineRunner) -> dict[str, Any]:
         try:
             c = runner.data_feed.resolve_active_mcx_contract(sym)
             out[sym] = {k: c.get(k) for k in ("tradingsymbol", "expiry", "days_to_expiry", "instrument_token")}
+            try:
+                nxt = runner.data_feed.next_mcx_contract(sym)
+                out[sym]["next_tradingsymbol"] = nxt["tradingsymbol"] if nxt else None
+            except Exception:
+                out[sym]["next_tradingsymbol"] = None
         except Exception as exc:
             out[sym] = {"error": f"{type(exc).__name__}: {str(exc)[:160]}"}
     return out

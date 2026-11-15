@@ -110,6 +110,26 @@ class FeedLiveOnlyTests(unittest.TestCase):
         self.assertEqual(c["tradingsymbol"], "FAR")
         self.assertEqual(c["days_to_expiry"], 30)
 
+    def test_rolls_to_next_contract_after_the_window_and_reports_it(self):
+        today = datetime.now(IST_TZ).date()
+        mk = lambda ts, tok, days: {"name": "CRUDEOIL", "instrument_type": "FUT", "tradingsymbol": ts, "instrument_token": tok,
+                                    "expiry": (today + timedelta(days=days)).isoformat()}
+        for days_left, expected_active, expected_next in ((3, "NOV", "DEC"), (2, "DEC", "JAN"), (0, "DEC", "JAN"), (40, "NOV", "DEC")):
+            kite = mock.MagicMock()
+            kite.instruments.return_value = [mk("NOV", 1, days_left), mk("DEC", 2, days_left + 30), mk("JAN", 3, days_left + 60)]
+            with tempfile.TemporaryDirectory() as tmp:
+                feed = KiteDataFeed(api_key="k", api_secret="s", access_token="t", cache_dir=tmp, kite_client=kite, session=KiteSession())
+                self.assertEqual(feed.resolve_active_mcx_contract("CRUDEOIL")["tradingsymbol"], expected_active, days_left)
+                self.assertEqual(feed.next_mcx_contract("CRUDEOIL")["tradingsymbol"], expected_next, days_left)
+
+    def test_no_next_contract_listed_returns_none(self):
+        kite = mock.MagicMock()
+        kite.instruments.return_value = [{"name": "CRUDEOIL", "instrument_type": "FUT", "tradingsymbol": "ONLY",
+                                          "instrument_token": 1, "expiry": "2099-12-18"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            feed = KiteDataFeed(api_key="k", api_secret="s", access_token="t", cache_dir=tmp, kite_client=kite, session=KiteSession())
+            self.assertIsNone(feed.next_mcx_contract("CRUDEOIL"))
+
     def test_empty_history_raises(self):
         kite = mock.MagicMock()
         kite.instruments.return_value = [
