@@ -34,3 +34,28 @@ class RouteSecurityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoInventedStatsTests(unittest.TestCase):
+    def test_rag_grounding_has_no_statistics(self):
+        from rag_knowledge import INSTITUTIONAL_MCX_CORPUS, MCXRAGKnowledgeBase
+
+        for d in INSTITUTIONAL_MCX_CORPUS:
+            self.assertEqual((d.historical_win_rate, d.avg_expectancy_r), (0.0, 0.0))
+            self.assertNotRegex(d.content, r"\d+(\.\d+)?\s*%|\d+(\.\d+)?R\b")
+        out = MCXRAGKnowledgeBase().query_knowledge_base(
+            {"regime": "TRENDING", "cpr_width_pct": 0.2, "cpr_atr_ratio": 0.5, "cpr_is_compressed": True}
+        )
+        self.assertIsNone(out["composite_historical_win_rate"])
+        self.assertIsNone(out["composite_historical_expectancy_r"])
+        self.assertNotIn("historical_win_rate", out["historical_regime_match"])
+
+    def test_candle_injection_endpoint_needs_key(self):
+        with mock.patch.dict("os.environ", {"APP_ENV": "test", "ADMIN_API_KEY": "k"}):
+            from fastapi.testclient import TestClient
+
+            import main
+
+            c = TestClient(main.app)
+            self.assertEqual(c.post("/pubsub/candles", json={}).status_code, 403)
+            self.assertEqual(c.post("/api/v1/pubsub/candles", json={}).status_code, 403)

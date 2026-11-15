@@ -35,17 +35,29 @@ class PaperDecision:
     trade_id: str | None = None
 
 
-def try_open(
+@dataclass(frozen=True, slots=True)
+class EntryPlan:
+    side: str
+    entry: float
+    stop: float
+    target: float
+    lots: int
+    slippage_points: float
+    event_mode: str
+
+
+def evaluate_entry(
     *,
-    redis_client: Any,
-    journal: Any,
     quant: dict[str, Any],
     ltp: float,
     now: datetime,
     symbol: str,
-    bar_ts: str,
-    council: dict[str, Any] | None = None,
-) -> PaperDecision:
+    equity: float,
+    baseline: float,
+    closed_trades: list[dict[str, Any]],
+    open_positions: int,
+) -> EntryPlan | PaperDecision:
+    """Pure entry decision, shared by live paper trading and the historical replay."""
     signal = str(quant.get("signal", "NO_TRADE"))
     if signal not in ("LONG", "SHORT"):
         return PaperDecision(False, "no signal")
@@ -61,15 +73,7 @@ def try_open(
         return PaperDecision(False, f"{ev.reason}: no new entries in the dead zone")
     scalp = ev.mode == MODE_SCALP
 
-    summary = redis_client.get_portfolio_summary()
-    baseline = float(summary.get("baseline_capital_inr", 20000.0))
-    equity = float(summary.get("current_equity_inr", baseline))
-    limit = check_limits(
-        now=now,
-        closed_trades=redis_client.list_closed_trades(limit=200),
-        open_positions=len(redis_client.list_open_positions()),
-        baseline_capital_inr=baseline,
-    )
+    limit = check_limits(now=now, closed_trades=closed_trades, open_positions=open_positions, baseline_capital_inr=baseline)
     if not limit.allowed:
         return PaperDecision(False, limit.reason)
 
@@ -91,6 +95,33 @@ def try_open(
     )
     if not sizing["passes_risk_cap"] or sizing.get("symbol_mismatch") or sizing["dynamic_lots"] < 1:
         return PaperDecision(False, "1 lot does not fit the risk cap")
+    return EntryPlan(signal, entry, stop, target, int(sizing["dynamic_lots"]), base_slip, ev.mode)
+
+
+def try_open(
+    *,
+    redis_client: Any,
+    journal: Any,
+    quant: dict[str, Any],
+    ltp: float,
+    now: datetime,
+    symbol: str,
+    bar_ts: str,
+    council: dict[str, Any] | None = None,
+) -> PaperDecision:
+    summary = redis_client.get_portfolio_summary()
+    baseline = float(summary.get("baseline_capital_inr", 20000.0))
+    plan = evaluate_entry(
+        quant=quant, ltp=ltp, now=now, symbol=symbol,
+        equity=float(summary.get("current_equity_inr", baseline)), baseline=baseline,
+        closed_trades=redis_client.list_closed_trades(limit=200),
+        open_positions=len(redis_client.list_open_positions()),
+    )
+    if isinstance(plan, PaperDecision):
+        return plan
+    signal, entry, stop, target, base_slip = plan.side, plan.entry, plan.stop, plan.target, plan.slippage_points
+    ev = type("EV", (), {"mode": plan.event_mode})()
+    sizing = {"dynamic_lots": plan.lots}
 
     pos = redis_client.open_paper_position(
         symbol=symbol, entry_price=entry, stop_loss=stop, target_price=target, side=signal,

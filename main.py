@@ -1323,8 +1323,8 @@ async def activate_kite_session_endpoint(payload: dict[str, Any]) -> dict[str, A
     return session_info
 
 
-@app.post("/pubsub/candles", status_code=status.HTTP_200_OK)
-@app.post("/api/v1/pubsub/candles", status_code=status.HTTP_200_OK)
+@app.post("/pubsub/candles", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+@app.post("/api/v1/pubsub/candles", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
 async def pubsub_closed_candles_subscriber(
     envelope: PubSubEnvelope,
     request: Request,
