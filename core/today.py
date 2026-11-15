@@ -12,7 +12,11 @@ from typing import Any
 from core.events import event_state
 from core.freshness import IST_TZ, parse_timestamp
 from core.narrator import why_no_trade
-from core.risk_limits import MAX_DAILY_LOSS_FRACTION, MAX_TRADES_PER_DAY, check_limits, kill_switch_on
+from core import engine_config
+from core.risk_limits import (
+    COOLDOWN_MINUTES_AFTER_LOSS, MAX_CONSECUTIVE_LOSSES, MAX_DAILY_LOSS_FRACTION, MAX_OPEN_POSITIONS, MAX_TRADES_PER_DAY,
+    check_limits, kill_switch_on,
+)
 
 # Plain-English list of what the engine now does. Shown in the dashboard so changes are visible.
 WHATS_NEW: tuple[str, ...] = (
@@ -23,11 +27,21 @@ WHATS_NEW: tuple[str, ...] = (
     "EIA day: no new trades only from 3 min before to 2 min after the print. Open trades are kept, with profit locked at breakeven. Trading resumes with half risk and faster management.",
     "News agent reads live headlines. A fresh high-impact headline blocks new council entries and tightens or exits open trades.",
     "Every rule signal is paper traded automatically, with costs, slippage and a margin cap, so win rates are measured, not assumed.",
-    "Daily limits: max 6 trades, stop at -4% for the day, stop after 3 losses in a row, 15 min pause after a loss, one position at a time.",
     "Two live feeds: the Agent feed shows what the agents decide and every trade opened, managed or closed; the Market feed shows price moves, level breaks, news flags and EIA changes.",
     "Data is stored every day. A pre-market brief (US markets, news, levels) and a post-market review run automatically.",
     "Nothing is simulated: no live Kite data means no signal.",
 )
+
+
+def whats_new() -> list[str]:
+    """The plain-English list, with the limits read from the live settings so it can never disagree with them."""
+    cfg = engine_config.get()
+    limits = (f"Daily limits: max {MAX_TRADES_PER_DAY} trades, stop at -{MAX_DAILY_LOSS_FRACTION * 100:g}% for the day, "
+              f"stop after {MAX_CONSECUTIVE_LOSSES} losses in a row, {COOLDOWN_MINUTES_AFTER_LOSS} min pause after a loss, "
+              f"{MAX_OPEN_POSITIONS} position at a time. Risk per trade is capped at {cfg.max_risk_fraction * 100:g}% of equity.")
+    items = list(WHATS_NEW)
+    items.insert(min(6, len(items)), limits)
+    return items
 
 
 def _trade_day(t: dict[str, Any], today: Any) -> bool:
@@ -181,5 +195,5 @@ def build_today(
         "engine": {"running": bool(runner.get("running")), "cycles": runner.get("cycle_count"), "last_cycle_age_s": cycle_age_s,
                    "stalled": stalled, "last_error": runner.get("last_error")},
         "symbols": [symbol_view(sym, rep) for sym, rep in sorted((runner.get("last_reports") or {}).items())],
-        "whats_new": list(WHATS_NEW),
+        "whats_new": whats_new(),
     }

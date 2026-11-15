@@ -115,5 +115,16 @@ class TodayTests(unittest.TestCase):
         self.assertIn("breakeven", v["last_management"])
 
 
+
+class WhatsNewTests(unittest.TestCase):
+    def test_limits_line_follows_the_live_settings(self):
+        from core import risk_limits
+        from core.today import whats_new
+        line = next(x for x in whats_new() if x.startswith("Daily limits"))
+        self.assertIn(f"-{risk_limits.MAX_DAILY_LOSS_FRACTION * 100:g}%", line)
+        self.assertIn(f"max {risk_limits.MAX_TRADES_PER_DAY} trades", line)
+        self.assertIn("Risk per trade", line)
+
+
 if __name__ == "__main__":
     unittest.main()
