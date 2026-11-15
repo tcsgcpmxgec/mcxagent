@@ -75,17 +75,31 @@ def session_day(now: datetime) -> date:
 # ---------- history ------------------------------------------------------------------
 
 def append_daily_history(kite: Any, feed: Any, store: HistoryStore, now: datetime) -> list[dict[str, Any]]:
-    """Incremental, idempotent: fetches from the last stored bar (minus 1 day overlap) to now."""
+    """Incremental, idempotent: fetches from the last stored bar (minus 1 day overlap) to now.
+
+    Stores the active contract AND the next one, so on the first session after a roll the next
+    contract already has history (levels, volatility) instead of starting empty.
+    """
     results = []
     for sym in SYMBOLS:
+        contracts = []
         try:
-            contract = feed.resolve_active_mcx_contract(sym)
-            r = backfill(kite, store, symbol=sym, contract=contract, continuous=False, now=now, lookback_days=30)
-            results.append({k: r[k] for k in ("symbol", "contract", "rows_added", "total_rows", "aborted")}
-                           | {"quality": r["quality"]})
+            contracts.append(("active", feed.resolve_active_mcx_contract(sym)))
+            nxt = feed.next_mcx_contract(sym) if hasattr(feed, "next_mcx_contract") else None
+            if nxt:
+                contracts.append(("next", nxt))
         except Exception as exc:
             results.append({"symbol": sym, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
-            logger.warning("Daily history append failed for %s: %s", sym, exc)
+            logger.warning("Contract resolution failed for %s: %s", sym, exc)
+            continue
+        for role, contract in contracts:
+            try:
+                r = backfill(kite, store, symbol=sym, contract=contract, continuous=False, now=now, lookback_days=30)
+                results.append({k: r[k] for k in ("symbol", "contract", "rows_added", "total_rows", "aborted")}
+                               | {"quality": r["quality"], "role": role})
+            except Exception as exc:
+                results.append({"symbol": sym, "role": role, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
+                logger.warning("Daily history append failed for %s (%s): %s", sym, role, exc)
     return results
 
 
@@ -160,6 +174,15 @@ def pre_market_brief(*, now: datetime, session: dict[str, Any], contracts: dict[
                                 ("News feed unavailable", checklist["news_feed_ok"])) if not ok]
     if checklist["kill_switch_on"]:
         warnings.append("Trading kill switch is ON: no new entries")
+    roll_days = int(os.getenv("ROLL_DAYS_BEFORE_EXPIRY", "3"))
+    for sym, c in (contracts or {}).items():
+        dte = c.get("days_to_expiry") if isinstance(c, dict) else None
+        if dte is None:
+            continue
+        if dte < roll_days and not c.get("next_tradingsymbol"):
+            warnings.append(f"{sym}: {c.get('tradingsymbol')} expires in {dte} day(s) and Kite lists no later contract; liquidity will be thin")
+        elif dte == roll_days and c.get("next_tradingsymbol"):
+            warnings.append(f"{sym}: rolls to {c['next_tradingsymbol']} tomorrow (today is the last session on {c.get('tradingsymbol')})")
     if overnight_news:
         warnings.append(
             f"{len(overnight_news)} high-impact headline(s) since the last MCX close; expect the open to react: "

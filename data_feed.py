@@ -273,6 +273,7 @@ class KiteDataFeed:
             self.session.mark_active(resolved_token, persist=False)
         self.last_data_source: str = "UNINITIALIZED"
         self._cached_mcx_contracts: dict[str, dict[str, Any]] = {}
+        self._mcx_candidates: dict[str, list[tuple[str, dict[str, Any]]]] = {}
         self._instruments_cached_date: str | None = None
 
     def _resolve_broker_credentials(
@@ -403,6 +404,7 @@ class KiteDataFeed:
         self.access_token = resolved_token
         self._kite_client = None
         self._cached_mcx_contracts.clear()
+        self._mcx_candidates.clear()
         self.session.mark_active(resolved_token)
 
         try:
@@ -471,6 +473,7 @@ class KiteDataFeed:
                         "source": "KITE_INSTRUMENTS_MCX",
                     }
                     self._cached_mcx_contracts[base] = resolved
+                    self._mcx_candidates[base] = fut_candidates
                     self._instruments_cached_date = today_str
                     return resolved
             except Exception as exc:
@@ -488,6 +491,25 @@ class KiteDataFeed:
             "source": "DEFAULT_FALLBACK",
         }
         return fallback
+
+    def next_mcx_contract(self, symbol: str) -> dict[str, Any] | None:
+        """The contract after the active one (the one the engine rolls to), or None if Kite lists no later one.
+
+        Used to keep the next month's history stored so levels exist on the first day after a roll.
+        """
+        base = normalize_base_symbol(symbol)
+        active = self.resolve_active_mcx_contract(base)
+        for exp, inst in self._mcx_candidates.get(base, []):
+            if exp and exp > str(active.get("expiry", "")):
+                return {
+                    "symbol": base,
+                    "tradingsymbol": str(inst.get("tradingsymbol", base)).strip().upper(),
+                    "instrument_token": int(inst.get("instrument_token", 0)),
+                    "expiry": exp,
+                    "days_to_expiry": self._days_to_expiry(exp),
+                    "source": "KITE_INSTRUMENTS_MCX",
+                }
+        return None
 
     @staticmethod
     def _days_to_expiry(expiry: str) -> int | None:
