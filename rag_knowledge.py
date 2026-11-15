@@ -80,100 +80,86 @@ INSTITUTIONAL_MCX_CORPUS: Final[tuple[KnowledgeDocument, ...]] = (
     KnowledgeDocument(
         doc_id="vol_regime_breakout_expansion",
         category="VOLATILITY_REGIME",
-        title="MCX Crude Oil Breakout Expansion Regime (Asian & NYMEX Overlap)",
+        title="Breakout expansion regime",
         regime_tag="BREAKOUT_EXPANSION",
-        historical_win_rate=0.62,
-        avg_expectancy_r=0.78,
+        historical_win_rate=0.0,  # UNMEASURED: no statistic is claimed; see the live paper-trade journal
+        avg_expectancy_r=0.0,
         content=(
-            "During BREAKOUT_EXPANSION regimes on 5-minute MCX CRUDEOIL and CRUDEOILM charts, "
-            "when 14-period ATR expands above 12 points and price closes outside the Central Pivot Range "
-            "with volume > 1.5x session average, continuation to 2.4R targets succeeds 62% of the time."
+            "Qualitative note: in BREAKOUT_EXPANSION the 14-period ATR is expanding and price closes outside the Central Pivot Range on above-average volume. These are the engine's main continuation candidates. No win rate is claimed here; measured results per regime come from the paper-trade journal."
         ),
-        metadata={"optimal_stop_atr": 1.2, "target_rr": 2.4, "session": "09:15-23:00 IST"},
+        metadata={"measured": False},
     ),
     KnowledgeDocument(
         doc_id="vol_regime_trending",
         category="VOLATILITY_REGIME",
-        title="MCX Crude Oil Sustained Intraday Trending Structure",
+        title="Sustained intraday trending structure",
         regime_tag="TRENDING",
-        historical_win_rate=0.57,
-        avg_expectancy_r=0.64,
+        historical_win_rate=0.0,  # UNMEASURED: no statistic is claimed; see the live paper-trade journal
+        avg_expectancy_r=0.0,
         content=(
-            "In TRENDING regimes characterized by Higher Highs / Higher Lows (or Lower Highs / Lower Lows) "
-            "and sustained acceptance above/below Volume Profile Point of Control (POC), pullback entries "
-            "toward the 5-minute Value Area boundary yield 0.64R average expectancy."
+            "Qualitative note: TRENDING means higher highs and higher lows (or lower highs and lower lows) with acceptance above or below the Volume Profile Point of Control. Pullbacks toward the Value Area boundary are the usual entries. No win rate is claimed here; measured results come from the paper-trade journal."
         ),
-        metadata={"optimal_stop_atr": 1.2, "target_rr": 2.2, "session": "INTRADAY_TREND"},
+        metadata={"measured": False},
     ),
     KnowledgeDocument(
         doc_id="vol_regime_rotational_chop",
         category="VOLATILITY_REGIME",
-        title="MCX Crude Oil Rotational Chop & Inside-CPR Mean Reversion Hazard",
+        title="Rotational chop inside a wide CPR",
         regime_tag="ROTATIONAL_CHOP",
-        historical_win_rate=0.34,
-        avg_expectancy_r=-0.18,
+        historical_win_rate=0.0,  # UNMEASURED: no statistic is claimed; see the live paper-trade journal
+        avg_expectancy_r=0.0,
         content=(
-            "When MCX Crude Oil trades inside a wide Central Pivot Range (width > 0.45%) with flat "
-            "Volume Profile POC magnet behavior, directional breakout attempts experience a 66% failure "
-            "rate. Institutional risk rules mandate standing aside until price clears VAH or VAL."
+            "Qualitative note: when price rotates inside a wide Central Pivot Range around a flat POC, breakout attempts tend to fail, so the engine stands aside until price clears the Value Area High or Low. The failure rate is not stated because it has not been measured."
         ),
-        metadata={"optimal_stop_atr": 1.0, "target_rr": 1.2, "action": "VETO_BREAKOUT"},
+        metadata={"measured": False, "action": "VETO_BREAKOUT"},
     ),
     KnowledgeDocument(
         doc_id="cpr_compression_narrow_band",
         category="CPR_COMPRESSION",
-        title="Narrow CPR Compression (< 0.25% Width) High-Conviction Breakout Study",
+        title="Narrow CPR compression",
         regime_tag="BREAKOUT_EXPANSION",
-        historical_win_rate=0.64,
-        avg_expectancy_r=0.86,
+        historical_win_rate=0.0,  # UNMEASURED: no statistic is claimed; see the live paper-trade journal
+        avg_expectancy_r=0.0,
         content=(
-            "Historical 5-year MCX Crude Oil quantitative study: when daily/session Central Pivot Range "
-            "compression satisfies width_pct <= 0.25% or width_atr_ratio <= 0.65, the initial 5-minute "
-            "candle close above TC (or below BC) backed by POC alignment achieves a 64% win rate and +0.86R expectancy."
+            "Qualitative note: a narrow CPR relative to ATR often precedes a directional day. The engine flags compression using its configured thresholds; whether compression improves results is measured in the paper-trade journal, not asserted here."
         ),
-        metadata={"cpr_width_pct_threshold": 0.25, "cpr_atr_ratio_threshold": 0.65, "sample_size": 1420},
+        metadata={"measured": False},
     ),
     KnowledgeDocument(
         doc_id="cpr_compression_virgin_pivot_magnet",
         category="CPR_COMPRESSION",
-        title="Expanded CPR & Virgin CPR Rejection Dynamics on MCX Crude",
+        title="Wider CPR and the Top Central as support",
         regime_tag="TRENDING",
-        historical_win_rate=0.55,
-        avg_expectancy_r=0.52,
+        historical_win_rate=0.0,  # UNMEASURED: no statistic is claimed; see the live paper-trade journal
+        avg_expectancy_r=0.0,
         content=(
-            "When CPR width is moderate (0.25% to 0.60%) but price holds decisively above Top Central (TC) "
-            "and above Volume Profile POC, TC acts as institutional structural support with a 55% win rate "
-            "on trend-continuation entries."
+            "Qualitative note: with a moderate CPR width and price holding above the Top Central and the POC, the Top Central can act as support for trend continuation. No success rate is claimed."
         ),
-        metadata={"cpr_support_zone": "TC_TO_PIVOT", "min_expectancy_r": 0.35},
+        metadata={"measured": False},
     ),
     KnowledgeDocument(
         doc_id="opec_eia_inventory_pattern_draw",
         category="OPEC_INVENTORY_PATTERNS",
-        title="EIA Weekly Crude Inventory Draw & OPEC+ Supply Discipline Pattern",
+        title="EIA weekly crude inventory release",
         regime_tag="BREAKOUT_EXPANSION",
-        historical_win_rate=0.60,
-        avg_expectancy_r=0.71,
+        historical_win_rate=0.0,  # UNMEASURED: no statistic is claimed; see the live paper-trade journal
+        avg_expectancy_r=0.0,
         content=(
-            "Bullish EIA crude oil inventory draws combined with OPEC+ quota compliance create strong "
-            "NYMEX WTI parity tailwinds during the 18:30–22:30 IST window. Avoid entering within 10 minutes "
-            "prior to the 20:00 IST Wednesday release wick; enter on post-release 5m structure confirmation."
+            "Qualitative note: the EIA petroleum status report is released on Wednesdays at 10:30 New York time (20:00 or 21:00 IST depending on US daylight saving). Price can move sharply and fills are unreliable right at the print. The engine uses a short dead zone around the release and an event-scalp mode afterwards."
         ),
-        metadata={"release_time_ist": "20:00", "parity_driver": "NYMEX_WTI_AND_USDINR"},
+        metadata={"release_time_ny": "10:30"},
     ),
     KnowledgeDocument(
         doc_id="opec_eia_headline_whipsaw_guard",
         category="OPEC_INVENTORY_PATTERNS",
-        title="OPEC+ Unscheduled Headline & USD/INR Divergence Risk Guardrail",
+        title="OPEC+ headlines and USD/INR",
         regime_tag="TRENDING",
-        historical_win_rate=0.54,
-        avg_expectancy_r=0.49,
+        historical_win_rate=0.0,  # UNMEASURED: no statistic is claimed; see the live paper-trade journal
+        avg_expectancy_r=0.0,
         content=(
-            "MCX INR crude contracts reflect both NYMEX WTI (USD) and USD/INR spot movement. When WTI "
-            "breaks out in alignment with stable or rising USD/INR, MCX trend follow-through increases "
-            "by 14% compared to sessions with counter-trend INR appreciation."
+            "Qualitative note: MCX crude is priced in rupees, so it reflects both NYMEX WTI in dollars and USDINR. Unscheduled OPEC+ headlines can move WTI abruptly. The size of any effect is not stated because it has not been measured."
         ),
-        metadata={"fx_correlation": "POSITIVE_USDINR", "hedging_multiplier_crudeoilm": 10, "hedging_multiplier_crudeoil": 100},
+        metadata={"measured": False},
     ),
 )
 
@@ -434,20 +420,18 @@ class MCXRAGKnowledgeBase:
         )
 
         all_chunks = [*vol_chunks, *cpr_chunks, *opec_chunks]
-        weighted_win_rate = (
-            round(sum(c.historical_win_rate for c in all_chunks) / len(all_chunks), 4)
-            if all_chunks
-            else 0.55
-        )
-        weighted_expectancy_r = (
-            round(sum(c.avg_expectancy_r for c in all_chunks) / len(all_chunks), 4)
-            if all_chunks
-            else 0.50
-        )
+        weighted_win_rate = None  # no measured statistics in the corpus
+        weighted_expectancy_r = None
 
-        regime_dict = vol_chunks[0].to_dict() if vol_chunks else {}
-        cpr_dict = cpr_chunks[0].to_dict() if cpr_chunks else {}
-        opec_dict = opec_chunks[0].to_dict() if opec_chunks else {}
+        def _clean(c: Any) -> dict[str, Any]:
+            d = c.to_dict()
+            d.pop("historical_win_rate", None)
+            d.pop("avg_expectancy_r", None)
+            return d
+
+        regime_dict = _clean(vol_chunks[0]) if vol_chunks else {}
+        cpr_dict = _clean(cpr_chunks[0]) if cpr_chunks else {}
+        opec_dict = _clean(opec_chunks[0]) if opec_chunks else {}
 
         return {
             "vertex_region": self.location,
@@ -456,12 +440,13 @@ class MCXRAGKnowledgeBase:
             "historical_regime_match": regime_dict,
             "cpr_compression_study": cpr_dict,
             "opec_inventory_pattern": opec_dict,
-            "historical_analog_setups": [c.to_dict() for c in vol_chunks],
-            "cpr_compression_patterns": [c.to_dict() for c in cpr_chunks],
-            "verified_macro_inventory_data": [c.to_dict() for c in opec_chunks],
+            "historical_analog_setups": [_clean(c) for c in vol_chunks],
+            "cpr_compression_patterns": [_clean(c) for c in cpr_chunks],
+            "verified_macro_inventory_data": [_clean(c) for c in opec_chunks],
             "composite_historical_win_rate": weighted_win_rate,
             "composite_historical_expectancy_r": weighted_expectancy_r,
-            "retrieved_chunks": [c.to_dict() for c in all_chunks],
+            "retrieved_chunks": [_clean(c) for c in all_chunks],
+            "statistics_note": "No historical win rates or expectancies are claimed; the corpus is qualitative.",
         }
 
     def query_knowledge_base(

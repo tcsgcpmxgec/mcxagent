@@ -60,6 +60,7 @@ COPY --chown=appuser:appgroup daemon/ ./daemon/
 COPY --chown=appuser:appgroup engine/ ./engine/
 COPY --chown=appuser:appgroup services/ ./services/
 COPY --chown=appuser:appgroup scripts/ ./scripts/
+COPY --chown=appuser:appgroup research/ ./research/
 COPY --chown=appuser:appgroup templates/ ./templates/
 COPY --chown=appuser:appgroup tests/ ./tests/
 COPY --chown=appuser:appgroup data/ ./data/
