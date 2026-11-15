@@ -23,7 +23,7 @@ from pathlib import Path
 import time
 from typing import Any, Final
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -35,6 +35,8 @@ from broker_executor import BrokerExecutor, get_broker_executor
 from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
 from core.telemetry import get_recent_telemetry_events, log_structured_event
+from core.admin_auth import require_admin_key
+from core.history_probe import run_history_probe
 from data_feed import CandleFrame, KiteDataFeed, NoLiveDataError
 from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
 from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
@@ -964,6 +966,26 @@ async def telegram_webhook_handler(update: dict[str, Any]) -> dict[str, Any]:
     if runtime.telegram_bot is None:
         runtime.telegram_bot = TelegramSignalBot(redis_client=redis_client)
     return await runtime.telegram_bot.handle_webhook_update(update)
+
+
+@app.post("/api/admin/history-probe", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def history_probe_endpoint() -> dict[str, Any]:
+    """Report what 5-minute history Kite returns (rows, first/last timestamp, errors). Admin key required."""
+    runner = _ensure_engine_runner()
+    feed = runner.data_feed
+    kite_client = feed.kite
+    if kite_client is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"No active Kite session (state={feed.session.state.value}). Log in first.",
+        )
+    try:
+        contracts = {
+            sym: await asyncio.to_thread(feed.resolve_active_mcx_contract, sym) for sym in ("CRUDEOIL", "CRUDEOILM")
+        }
+    except NoLiveDataError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    return await asyncio.to_thread(run_history_probe, kite_client, contracts)
 
 
 @app.get("/api/connection/status", status_code=status.HTTP_200_OK)
