@@ -27,7 +27,9 @@ from typing import Any, Final, Sequence
 
 from agents.council_orchestrator import DeterministicAuditCouncilOrchestrator
 from core.contracts import normalize_base_symbol
+from core.feed import LiveFeed
 from core.journal import DecisionJournal
+from core.narrator import why_no_trade
 from core.freshness import (
     STATUS_MARKET_CLOSED,
     STATUS_NO_LIVE_DATA,
@@ -264,6 +266,8 @@ class LiveEngineRunner:
         self._last_alerted_bar: dict[str, tuple[str, str]] = {}
         self._last_paper_bar: dict[str, str] = {}
         self.news_feed = NewsFeed()
+        self.feed = LiveFeed(clock=lambda: self._clock().astimezone(IST_TZ))
+        self.journal.add_listener(self.feed.on_journal)
         # Last observed connection facts per symbol (read by /api/connection/status; no network calls).
         self._connection: dict[str, dict[str, Any]] = {}
 
@@ -549,6 +553,11 @@ class LiveEngineRunner:
             "news_flag": quant_metrics.get("news_veto_reason"),
         }
         self.state.last_reports[base_symbol] = report.to_dict()
+        try:
+            self.feed.observe(base_symbol, ltp=ltp, view=report.view,
+                              why=why_no_trade(view=report.view, direction=direction))
+        except Exception as exc:  # noqa: BLE001 - the feed must never stop trading
+            logger.warning("Live feed observe failed for %s: %s", base_symbol, exc)
         self.journal.record(
             {
                 "event": "CYCLE_EVALUATED",
@@ -572,6 +581,11 @@ class LiveEngineRunner:
                         "plan_source", "plan_rejection", "baseline_stop_loss",
                         "baseline_target_price", "baseline_reward_risk",
                     )
+                },
+                "agents": {
+                    k: {"vote": (audit_result.get(k) or {}).get("vote"),
+                        "rationale": str((audit_result.get(k) or {}).get("rationale", ""))[:240]}
+                    for k in ("quant_audit", "risk_audit", "macro_audit", "execution_audit")
                 },
                 "council": {
                     "decision": decision,

@@ -43,6 +43,11 @@ class DecisionJournal:
         self._seq = 0
         self.dropped = 0
         self.enabled = writer is not None
+        self._listeners: list[Callable[[dict[str, Any]], None]] = []
+
+    def add_listener(self, fn: Callable[[dict[str, Any]], None]) -> None:
+        """Called with every entry, even when no bucket writer is configured. A listener may never break the engine."""
+        self._listeners.append(fn)
 
     @classmethod
     def for_bucket(cls, bucket: str, project_id: str | None = None) -> "DecisionJournal":
@@ -58,9 +63,14 @@ class DecisionJournal:
         return cls(writer=write)
 
     def record(self, entry: dict[str, Any]) -> None:
+        entry = {"journal_ts": self._clock().isoformat(), **entry}
+        for fn in self._listeners:
+            try:
+                fn(entry)
+            except Exception as exc:  # noqa: BLE001 - a feed bug must not stop trading
+                logger.warning("Journal listener failed (%s)", type(exc).__name__)
         if not self.enabled:
             return
-        entry = {"journal_ts": self._clock().isoformat(), **entry}
         line = json.dumps(entry, default=_default, separators=(",", ":"))
         with self._lock:
             self._buffer.append(line)

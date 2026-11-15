@@ -11,7 +11,8 @@ from typing import Any
 
 from core.events import event_state
 from core.freshness import IST_TZ, parse_timestamp
-from core.risk_limits import check_limits, kill_switch_on
+from core.narrator import why_no_trade
+from core.risk_limits import MAX_DAILY_LOSS_FRACTION, MAX_TRADES_PER_DAY, check_limits, kill_switch_on
 
 # Plain-English list of what the engine now does. Shown in the dashboard so changes are visible.
 WHATS_NEW: tuple[str, ...] = (
@@ -21,6 +22,7 @@ WHATS_NEW: tuple[str, ...] = (
     "News agent reads live headlines. A fresh high-impact headline blocks new council entries and tightens or exits open trades.",
     "Every rule signal is paper traded automatically, with costs, slippage and a margin cap, so win rates are measured, not assumed.",
     "Daily limits: max 6 trades, stop at -4% for the day, stop after 3 losses in a row, 15 min pause after a loss, one position at a time.",
+    "Two live feeds: the Agent feed shows what the agents decide and every trade opened, managed or closed; the Market feed shows price moves, level breaks, news flags and EIA changes.",
     "Data is stored every day. A pre-market brief (US markets, news, levels) and a post-market review run automatically.",
     "Nothing is simulated: no live Kite data means no signal.",
 )
@@ -62,14 +64,8 @@ def symbol_view(symbol: str, rep: dict[str, Any]) -> dict[str, Any]:
     """What the engine saw on its last pass for one contract, and why it did or did not trade."""
     v = rep.get("view") or {}
     ok = rep.get("status", "OK") == "OK"
-    if not ok:
-        why = f"{rep.get('status')}: {rep.get('status_reason') or ''}".strip()
-    elif v.get("plan_rejection"):
-        why = f"No trade: {v['plan_rejection']}"
-    elif rep.get("direction") in ("LONG", "SHORT") or v.get("signal") in ("LONG", "SHORT"):
-        why = v.get("paper_note") or "Signal"
-    else:
-        why = "No setup: " + ("trend is neutral" if v.get("trend_bias") == "NEUTRAL" else "gate not passed")
+    why = why_no_trade(view=v, status=rep.get("status", "OK"), status_reason=rep.get("status_reason") or "",
+                       direction=str(rep.get("direction") or "NO_TRADE"))
     return {
         "symbol": symbol, "ok": ok, "why": why, "ltp": rep.get("ltp") if ok else None, "updated_at": rep.get("timestamp"),
         "regime": v.get("regime"), "trend": v.get("trend_bias"), "signal": v.get("signal"),
@@ -95,6 +91,7 @@ def build_today(
     baseline_capital_inr: float,
     market_open: bool,
     runner: dict[str, Any] | None = None,
+    connection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     ist = now.astimezone(IST_TZ)
     ev = event_state(now)
@@ -133,8 +130,32 @@ def build_today(
     else:
         headline = {"level": "go", "text": "Live and trading (paper). Waiting for a valid setup."}
 
+    ticks = [float((v or {}).get("tick_age_s")) for v in (connection or {}).get("symbols", {}).values() if (v or {}).get("tick_age_s") is not None]
+    fresh = bool(ticks) and max(ticks) <= 90
+    gates = [
+        {"id": "data", "label": "Live Kite data", "ok": kite.get("session_state") == "ACTIVE" and (fresh or not market_open),
+         "detail": kite.get("session_state") if kite.get("session_state") != "ACTIVE" else ("fresh ticks" if fresh else "no fresh tick yet")},
+        {"id": "market", "label": "Market open", "ok": bool(market_open), "detail": "open" if market_open else "closed"},
+        {"id": "engine", "label": "Engine cycling", "ok": not stalled and bool(market_open) or (not market_open and bool(runner.get("running"))),
+         "detail": "stalled" if stalled else ("running" if runner.get("running") else "stopped")},
+        {"id": "event", "label": "Not in the EIA print window", "ok": ev.mode != "EVENT_DEAD_ZONE", "detail": ev.mode.replace("EVENT_", "").lower()},
+        {"id": "limits", "label": "Daily limits and kill switch", "ok": limit.allowed or bool(open_positions) and "already open" in limit.reason,
+         "detail": "kill switch ON" if kill_switch_on() else (limit.reason or "within limits")},
+    ]
+    permission_closed = [g for g in gates if not g["ok"]]
+    if open_positions:
+        state = "IN A TRADE"
+    elif any(g["id"] in ("data", "market", "engine") for g in permission_closed):
+        state = "NOT OBSERVING"
+    elif permission_closed:
+        state = "OBSERVING ONLY"
+    else:
+        state = "TRADING"
+
     return {
         "as_of": ist.isoformat(),
+        "state": state,
+        "gates": gates,
         "headline": headline,
         "event": {"mode": ev.mode, "reason": ev.reason},
         "feeds": {
@@ -143,7 +164,8 @@ def build_today(
         },
         "news": {"status": news.get("status"), "flagged": (news.get("recent_high_impact") or [])[:3],
                  "latest": (news.get("latest") or [])[:3]},
-        "limits": {"allowed": limit.allowed, "reason": limit.reason, "trades_today": len(todays)},
+        "limits": {"allowed": limit.allowed, "reason": limit.reason, "trades_today": len(todays), "max_trades": MAX_TRADES_PER_DAY,
+                   "day_net_inr": round(net, 2), "loss_limit_inr": round(MAX_DAILY_LOSS_FRACTION * baseline_capital_inr, 2)},
         "today": {"trades": len(todays), "gross_inr": round(gross, 2), "costs_inr": round(costs, 2), "net_inr": round(net, 2)},
         "open_positions": [position_view(p) for p in open_positions],
         "closed_today": [

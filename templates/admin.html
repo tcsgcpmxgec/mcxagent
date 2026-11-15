@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCX Engine Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class', theme: { extend: { colors: { slate950: '#070b14' } } } };</script>
+</head>
+<body class="bg-slate950 text-slate-100 min-h-screen font-sans antialiased">
+  <header class="border-b border-slate-800 bg-slate-900/80 sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold text-white">Engine admin</h1>
+        <p class="text-xs text-slate-400">Technical status, and what to do about anything that is not OK</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="load(false)" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg">Refresh</button>
+        <a href="/" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold px-3 py-2 rounded-lg">Trading page</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <section id="summary" class="rounded-xl border border-slate-700 bg-slate-900/80 p-5">
+      <div class="flex flex-wrap items-center gap-3">
+        <span id="overall" class="px-3 py-1.5 rounded-lg text-sm font-bold font-mono bg-slate-800 text-slate-300">--</span>
+        <div id="overall-text" class="text-base font-semibold text-white">Loading...</div>
+      </div>
+      <div id="asof" class="text-[11px] font-mono text-slate-500 mt-2"></div>
+      <div id="msg" class="text-xs font-mono mt-2"></div>
+    </section>
+
+    <section id="todo" class="hidden rounded-xl border border-amber-500/40 bg-amber-500/5 p-5">
+      <h2 class="text-sm font-semibold text-white mb-2">Action required</h2>
+      <ul id="todo-list" class="space-y-1.5 text-sm text-slate-200 list-disc pl-5"></ul>
+    </section>
+
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <h2 class="text-sm font-semibold text-white mb-3">All checks</h2>
+      <div id="rows" class="divide-y divide-slate-800/70"></div>
+    </section>
+  </main>
+
+  <script>
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const DOT = { OK: 'bg-emerald-400', WARN: 'bg-amber-400', FAIL: 'bg-rose-500', INFO: 'bg-slate-500' };
+    const BADGE = {
+      OK: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40', WARN: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
+      FAIL: 'bg-rose-500/20 text-rose-300 border border-rose-500/40',
+    };
+
+    function adminKey(force) {
+      let key = '';
+      try { key = sessionStorage.getItem('adminKey') || ''; } catch (e) {}
+      if (!key || force) {
+        key = window.prompt('Admin key') || '';
+        try { if (key) sessionStorage.setItem('adminKey', key); } catch (e) {}
+      }
+      return key;
+    }
+
+    function say(text, bad) {
+      const el = document.getElementById('msg');
+      el.textContent = text || '';
+      el.className = 'text-xs font-mono mt-2 ' + (bad ? 'text-rose-300' : 'text-slate-400');
+    }
+
+    async function load(keepMessage) {
+      if (!keepMessage) say('');
+      try {
+        const res = await fetch('/api/admin/status', { headers: { 'X-Admin-Key': adminKey(false) } });
+        if (res.status === 401 || res.status === 403) {
+          try { sessionStorage.removeItem('adminKey'); } catch (e) {}
+          document.getElementById('overall').textContent = 'LOCKED';
+          document.getElementById('overall-text').textContent = 'Admin key missing or wrong. Press Refresh to enter it again.';
+          return;
+        }
+        if (!res.ok) { say('Status failed: HTTP ' + res.status, true); return; }
+        render(await res.json());
+      } catch (err) {
+        say('Status failed: ' + err, true);
+      }
+    }
+
+    function actionButton(row) {
+      const b = row.button;
+      if (!b) return '';
+      const cls = 'mt-2 inline-block bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg';
+      if (b.link) return '<a class="' + cls + '" href="' + esc(b.link) + '" target="_blank" rel="noopener">' + esc(b.label) + '</a>';
+      return '<button class="' + cls + '" data-post="' + esc(b.post) + '" data-label="' + esc(b.label) + '">' + esc(b.label) + '</button>';
+    }
+
+    function render(d) {
+      const o = document.getElementById('overall');
+      o.textContent = d.overall;
+      o.className = 'px-3 py-1.5 rounded-lg text-sm font-bold font-mono ' + (BADGE[d.overall] || '');
+      const c = d.counts;
+      document.getElementById('overall-text').textContent =
+        d.overall === 'OK' ? 'Everything is in order.' : (c.FAIL ? c.FAIL + ' failing, ' : '') + (c.WARN ? c.WARN + ' need attention' : '');
+      document.getElementById('asof').textContent = 'as of ' + d.as_of.replace('T', ' ').slice(0, 19) + ' IST';
+
+      const need = d.rows.filter((r) => r.status === 'FAIL' || r.status === 'WARN');
+      document.getElementById('todo').classList.toggle('hidden', !need.length);
+      document.getElementById('todo-list').innerHTML = need.map((r) =>
+        '<li><b>' + esc(r.label) + ':</b> ' + esc(r.action || r.detail) + '</li>').join('');
+
+      document.getElementById('rows').innerHTML = d.rows.map((r) => `
+        <div class="py-3 flex gap-3">
+          <span class="mt-1.5 inline-block h-2.5 w-2.5 rounded-full shrink-0 ${DOT[r.status] || 'bg-slate-500'}"></span>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-baseline gap-x-2"><span class="text-sm font-semibold text-white">${esc(r.label)}</span>
+              <span class="text-[10px] font-mono text-slate-500">${esc(r.status)}</span></div>
+            <div class="text-xs font-mono text-slate-300 mt-0.5 break-words">${esc(r.detail)}</div>
+            ${r.action ? '<div class="text-xs text-amber-200 mt-1">Do: ' + esc(r.action) + '</div>' : ''}
+            ${actionButton(r)}
+          </div>
+        </div>`).join('');
+
+      document.querySelectorAll('button[data-post]').forEach((btn) => btn.addEventListener('click', () => run(btn)));
+    }
+
+    async function run(btn) {
+      const label = btn.dataset.label;
+      btn.disabled = true;
+      say(label + '...');
+      try {
+        const res = await fetch(btn.dataset.post, { method: 'POST', headers: { 'X-Admin-Key': adminKey(false) } });
+        let body = '';
+        try { body = JSON.stringify(await res.json()); } catch (e) {}
+        if (res.status === 401 || res.status === 403) {
+          try { sessionStorage.removeItem('adminKey'); } catch (e) {}
+          say(label + ': admin key rejected. Press Refresh to enter it again.', true);
+        } else if (!res.ok) {
+          say(label + ' failed (HTTP ' + res.status + '): ' + body.slice(0, 220), true);
+        } else {
+          say(label + ' done. ' + body.slice(0, 160));
+          await load(true);
+        }
+      } catch (err) {
+        say(label + ' failed: ' + err, true);
+      }
+      btn.disabled = false;
+    }
+
+    load();
+    // Auto-refresh only while unlocked; never re-prompt for the key on a timer.
+    setInterval(() => { let k = ''; try { k = sessionStorage.getItem('adminKey') || ''; } catch (e) {} if (k) load(true); }, 30000);
+  </script>
+</body>
+</html>

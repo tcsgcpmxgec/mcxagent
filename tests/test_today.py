@@ -26,7 +26,7 @@ def call(**kw):
     args = dict(now=now, kite={"session_state": "ACTIVE", "token_expires_at": "x"},
                 redis_backend="MEMORYSTORE", news={"status": "OK", "recent_high_impact": [], "latest": []},
                 open_positions=[], closed_trades=[], baseline_capital_inr=20000.0, market_open=True,
-                runner=fresh_runner(now))
+                runner=fresh_runner(now), connection={"symbols": {"CRUDEOIL": {"tick_age_s": 4.0}, "CRUDEOILM": {"tick_age_s": 5.0}}})
     args.update(kw)
     return build_today(**args)
 
@@ -83,6 +83,25 @@ class TodayTests(unittest.TestCase):
         self.assertFalse(syms["CRUDEOILM"]["ok"])
         self.assertIn("STALE_DATA", syms["CRUDEOILM"]["why"])
         self.assertIsNone(syms["CRUDEOILM"]["ltp"])
+
+    def test_state_is_exactly_one_of_four_and_gates_explain_it(self):
+        self.assertEqual(call()["state"], "TRADING")
+        self.assertEqual(call(open_positions=[pos()])["state"], "IN A TRADE")
+        self.assertEqual(call(kite={"session_state": "EXPIRED"})["state"], "NOT OBSERVING")
+        self.assertEqual(call(market_open=False)["state"], "NOT OBSERVING")
+        stale = call(connection={"symbols": {"CRUDEOIL": {"tick_age_s": 400.0}}})
+        self.assertEqual(stale["state"], "NOT OBSERVING")
+        self.assertFalse(next(g for g in stale["gates"] if g["id"] == "data")["ok"])
+        self.assertEqual(call(now=datetime(2026, 11, 18, 15, 29, tzinfo=timezone.utc))["state"], "OBSERVING ONLY")  # EIA dead zone
+        self.assertTrue(all(g["ok"] for g in call()["gates"]))
+
+    def test_limits_pause_is_observing_only_with_numbers(self):
+        now = datetime(2026, 11, 16, 5, 0, tzinfo=timezone.utc)
+        loss = [{"closed_at": (now - timedelta(minutes=60 * (i + 1))).isoformat(), "symbol": "CRUDEOILM", "side": "LONG",
+                 "realized_pnl_inr": -300.0, "gross_pnl_inr": -280.0, "costs_inr": 20.0} for i in range(3)]
+        r = call(closed_trades=loss, now=now, runner=fresh_runner(now))
+        self.assertEqual(r["state"], "OBSERVING ONLY")
+        self.assertEqual((r["limits"]["trades_today"], r["limits"]["max_trades"], r["limits"]["loss_limit_inr"]), (3, 6, 800.0))
 
     def test_open_trade_headline_is_not_reported_as_a_pause(self):
         r = call(open_positions=[pos()])
