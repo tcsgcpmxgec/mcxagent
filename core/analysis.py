@@ -167,15 +167,22 @@ def shadow_outcomes(
                 continue
             seen.add(key)
             r, why = simulate_exit(side, float(p["entry"]), float(p["stop"]), float(p["target"]), after)
-            rows.append({"kind": block_kind(str(p.get("blocked") or "")), "side": side, "r": r, "pnl": 0.0, "exit": why})
+            rows.append({"kind": block_kind(str(p.get("blocked") or "")), "side": side, "r": r, "pnl": 0.0, "exit": why,
+                         "patterns": list(p.get("patterns") or [])})
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in rows:
         groups[r["kind"]].append(r)
+    by_pattern: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        for name in r["patterns"] or ["(no pattern)"]:
+            by_pattern[name.split(" of ")[0] if name.startswith("break & retest") else name].append(r)
     return {
         "n_plans": len(rows),
         "by_block_reason": {k: _bucket_stats(v) for k, v in sorted(groups.items())},
+        "by_pattern": {k: _bucket_stats(v) for k, v in sorted(by_pattern.items())},
         "note": "Gross, unmanaged, stop-first, overlapping plans. Compare 'qualified' with each blocked reason: "
-                "a filter that blocks plans which would have lost (negative avg_r) is helping.",
+                "a filter that blocks plans which would have lost (negative avg_r) is helping. by_pattern: plans on a side "
+                "that had that pattern at the signal bar (a plan with two patterns counts in both).",
     }
 
 

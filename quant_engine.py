@@ -22,6 +22,7 @@ from core import engine_config, features
 from core.candles import candle_features, check_entry
 from core.levels import build_levels, nearest_levels, session_vwap
 from core.measured_prob import MeasuredRates, setup_key
+from core.price_action import confirmation_block, price_action_read
 from core.trend import fast_trend
 from core.sessions import InsufficientHistoryError, prepare_session_window, session_date
 from core.trade_plan import PlanRejection, plan_fixed, plan_trade
@@ -89,6 +90,8 @@ class VectorizedQuantSnapshot:
     candle_upper_wick_pct: float | None = None
     candle_lower_wick_pct: float | None = None
     probability_basis: str = "assumed"
+    pa_bullish: list[str] | None = None   # price-action patterns on the latest closed bar
+    pa_bearish: list[str] | None = None
     candidate_plans: dict[str, Any] | None = None  # what a LONG / SHORT would look like now, taken or not
 
     def to_dict(self) -> dict[str, Any]:
@@ -521,6 +524,8 @@ class QuantEngine:
                 else:
                     stop_loss, target_price, rr_ratio = plan.stop, plan.target, plan.reward_risk
                     plan_source = _PLAN_SOURCE.get(cfg.plan_mode, "STRUCTURE")
+            pa = price_action_read(records, levels, latest_atr)
+            extras["pa_bullish"], extras["pa_bearish"] = pa["bullish"], pa["bearish"]
             candidates: dict[str, Any] = {}
             for side in ("LONG", "SHORT"):
                 cp = _build_plan(cfg, side, latest_close, latest_atr, levels)
@@ -540,8 +545,13 @@ class QuantEngine:
                     )
                     if not ok_c:
                         note = f"candle filter: {why_c}"
+                if not note and cfg.price_action == "confirm":
+                    pa_why = confirmation_block(side, pa, cfg.pa_min_confirmations)
+                    if pa_why:
+                        note = f"price action: {pa_why}"
                 candidates[side] = {"entry": cp.entry, "stop": cp.stop, "target": cp.target, "reward_risk": cp.reward_risk,
-                                    "risk_points": cp.risk, "blocked": note}
+                                    "risk_points": cp.risk, "blocked": note,
+                                    "patterns": list(pa["bullish"] if side == "LONG" else pa["bearish"])}
             extras["candidate_plans"] = candidates
             cf = candle_features(last_bar)
             extras.update({"candle_close_pos": cf["close_pos"], "candle_upper_wick_pct": cf["upper_wick_pct"],
@@ -554,6 +564,10 @@ class QuantEngine:
                 )
                 if not ok:
                     plan_rejection = f"candle filter: {why}"
+            if cfg.price_action == "confirm" and trend_bias != "NEUTRAL" and not plan_rejection:
+                pa_why = confirmation_block(direction, pa, cfg.pa_min_confirmations)
+                if pa_why:
+                    plan_rejection = f"price action: {pa_why}"
 
         win_prob = 0.45
         if trend_bias != "NEUTRAL":

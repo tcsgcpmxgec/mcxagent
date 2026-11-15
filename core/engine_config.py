@@ -15,6 +15,7 @@ from typing import Iterator
 PLAN_MODES = ("levels", "points", "atr")
 TREND_MODES = ("fast", "half")
 PROB_MODES = ("measured", "assumed")
+PA_MODES = ("off", "confirm")
 
 
 def _f(name: str, default: float) -> float:
@@ -51,6 +52,8 @@ class EngineConfig:
     trend_mode: str = "fast"         # fast: swing structure + VWAP side/slope + opening range | half: old half-window test
     candle_filter: bool = True       # close position, wick rejection at the nearest level
     max_extension_atr: float = 2.0   # skip entries stretched more than this many ATR from VWAP (0 = off)
+    price_action: str = "off"        # off: patterns are shown and logged only | confirm: an entry needs a confirming pattern
+    pa_min_confirmations: int = 1
     # Probability
     prob_mode: str = "measured"      # measured: counted from paper trades | assumed: old guessed number
     min_trades_for_prob: int = 30
@@ -73,6 +76,8 @@ def from_env() -> EngineConfig:
         trend_mode=_s("ENGINE_TREND_MODE", "fast", TREND_MODES),
         candle_filter=_b("ENGINE_CANDLE_FILTER", True),
         max_extension_atr=_f("ENGINE_MAX_EXTENSION_ATR", 2.0),
+        price_action=_s("ENGINE_PRICE_ACTION", "off", PA_MODES),
+        pa_min_confirmations=int(_f("ENGINE_PA_MIN", 1)),
         prob_mode=_s("ENGINE_PROB_MODE", "measured", PROB_MODES),
         min_trades_for_prob=int(_f("ENGINE_MIN_TRADES_FOR_PROB", 30)),
         max_risk_fraction=_f("MAX_RISK_FRACTION", 0.02),
