@@ -13,12 +13,17 @@ import os
 from typing import Any, Final
 
 from agents.council_orchestrator import compute_dynamic_position_sizing
+from core.contracts import get_contract_specs
+from core.costs import max_lots_by_margin
 from core.risk_limits import check_limits
 from core.trade_manager import decide
 from core.trade_plan import MIN_REWARD_RISK
 
 # ASSUMPTION: one rupee per side against us on market-style fills (the CRUDEOIL tick is Rs 1).
 PAPER_SLIPPAGE_POINTS: Final[float] = float(os.getenv("PAPER_SLIPPAGE_POINTS", "1.0"))
+# ASSUMPTION: stops, managed exits and the end-of-day flatten are market orders and fill this far against us.
+# Targets are limit orders and get none. Costs (core.costs) are deducted on every close.
+PAPER_EXIT_SLIPPAGE_POINTS: Final[float] = float(os.getenv("PAPER_EXIT_SLIPPAGE_POINTS", str(PAPER_SLIPPAGE_POINTS)))
 STRATEGY_TAG: Final[str] = "auto_rule"
 
 FEATURE_KEYS: Final[tuple[str, ...]] = (
@@ -95,7 +100,12 @@ def evaluate_entry(
     )
     if not sizing["passes_risk_cap"] or sizing.get("symbol_mismatch") or sizing["dynamic_lots"] < 1:
         return PaperDecision(False, "1 lot does not fit the risk cap")
-    return EntryPlan(signal, entry, stop, target, int(sizing["dynamic_lots"]), base_slip, ev.mode)
+    multiplier = float(get_contract_specs(symbol)["pnl_multiplier"])
+    margin_lots = max_lots_by_margin(price=entry, multiplier=multiplier, equity=equity)
+    if margin_lots < 1:
+        return PaperDecision(False, "1 lot does not fit the margin limit")
+    lots = min(int(sizing["dynamic_lots"]), margin_lots)
+    return EntryPlan(signal, entry, stop, target, lots, base_slip, ev.mode)
 
 
 def try_open(
@@ -143,7 +153,9 @@ def try_open(
 
 
 def close_triggered(*, redis_client: Any, journal: Any, symbol: str, ltp: float) -> list[str]:
-    closed = redis_client.evaluate_and_close_triggered_positions(symbol=symbol, current_price=ltp)
+    closed = redis_client.evaluate_and_close_triggered_positions(
+        symbol=symbol, current_price=ltp, exit_slippage_points=PAPER_EXIT_SLIPPAGE_POINTS, apply_costs=True,
+    )
     for c in closed:
         journal.record({"event": "PAPER_CLOSED", **c.to_dict()})
     return [c.trade_id for c in closed]
@@ -152,7 +164,9 @@ def close_triggered(*, redis_client: Any, journal: Any, symbol: str, ltp: float)
 def flatten_all(*, redis_client: Any, journal: Any, symbol: str, ltp: float, reason: str) -> list[str]:
     ids = []
     for pos in redis_client.list_open_positions(symbol=symbol):
-        c = redis_client.close_paper_position(pos.trade_id, ltp, exit_reason=reason)
+        c = redis_client.close_paper_position(
+            pos.trade_id, ltp, exit_reason=reason, exit_slippage_points=PAPER_EXIT_SLIPPAGE_POINTS, apply_costs=True,
+        )
         journal.record({"event": "PAPER_CLOSED", **c.to_dict()})
         ids.append(c.trade_id)
     return ids
@@ -184,7 +198,10 @@ def manage_open(
             redis_client.update_position(pos, stop_loss=Decimal(str(act.new_stop)).quantize(Decimal("0.01")),
                                          management_log=f"{pos.management_log}|{act.reason}"[:500])
         elif act.action == "EXIT":
-            c = redis_client.close_paper_position(pos.trade_id, ltp, exit_reason="MANAGED_EXIT")
+            c = redis_client.close_paper_position(
+                pos.trade_id, ltp, exit_reason="MANAGED_EXIT",
+                exit_slippage_points=PAPER_EXIT_SLIPPAGE_POINTS, apply_costs=True,
+            )
             journal.record({"event": "PAPER_CLOSED", **c.to_dict(), "managed_reason": act.reason})
         journal.record(rec)
         out.append(rec)

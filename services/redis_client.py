@@ -213,6 +213,8 @@ class ClosedPaperTrade:
     opened_at: str
     closed_at: str
     expectancy_r: float
+    gross_pnl_inr: Decimal = Decimal("0.00")
+    costs_inr: Decimal = Decimal("0.00")
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -585,8 +587,15 @@ class MemorystoreRedisClient:
         self,
         symbol: str,
         current_price: float | Decimal,
+        *,
+        exit_slippage_points: float = 0.0,
+        apply_costs: bool = False,
     ) -> list[ClosedPaperTrade]:
-        """Automatically close any open positions for `symbol` whose `stop_loss` or `target_price` was hit by `current_price`."""
+        """Automatically close any open positions for `symbol` whose `stop_loss` or `target_price` was hit by `current_price`.
+
+        Stops fill with `exit_slippage_points` against us (a stop is a market order); targets fill at the
+        price seen (a limit order), so they get no slippage.
+        """
         price_dec = Decimal(str(current_price)).quantize(Decimal("0.01"))
         open_positions = self.list_open_positions(symbol=symbol)
         closed_trades: list[ClosedPaperTrade] = []
@@ -609,6 +618,8 @@ class MemorystoreRedisClient:
                     pos.trade_id,
                     price_dec,
                     exit_reason=exit_reason,
+                    exit_slippage_points=exit_slippage_points if exit_reason == "STOP_LOSS" else 0.0,
+                    apply_costs=apply_costs,
                 )
                 closed_trades.append(closed)
 
@@ -642,23 +653,40 @@ class MemorystoreRedisClient:
         exit_price: float | Decimal,
         *,
         exit_reason: str = "TARGET_OR_STOP",
+        exit_slippage_points: float = 0.0,
+        apply_costs: bool = False,
     ) -> ClosedPaperTrade:
-        """Close an active paper position, update the ₹20,000 capital ledger, and return the closed trade."""
+        """Close an active paper position, update the ₹20,000 capital ledger, and return the closed trade.
+
+        `exit_slippage_points` fills the exit that many points worse than `exit_price`; `apply_costs`
+        deducts brokerage/taxes/exchange charges (core.costs) from the realized P&L. Both default off.
+        """
         resolved_id = trade_id.trade_id if isinstance(trade_id, PaperPosition) else str(trade_id)
         raw_pos = self.client.hget(self._positions_hash_key(), resolved_id)
         if not raw_pos:
             raise KeyError(f"Open paper position '{resolved_id}' not found in Memorystore.")
 
         pos = PaperPosition.from_dict(json.loads(raw_pos))
-        exit_dec = Decimal(str(exit_price)).quantize(Decimal("0.01"))
+        raw_exit = Decimal(str(exit_price))
+        slip = Decimal(str(exit_slippage_points))
+        raw_exit = raw_exit - slip if pos.side == "LONG" else raw_exit + slip
+        exit_dec = raw_exit.quantize(Decimal("0.01"))
 
         signed_points = self._compute_signed_points(pos.side, pos.entry_price, exit_dec)
-        realized_pnl_inr = (
-            signed_points * pos.point_multiplier * Decimal(pos.lots)
-        ).quantize(Decimal("0.01"))
+        gross_pnl_inr = (signed_points * pos.point_multiplier * Decimal(pos.lots)).quantize(Decimal("0.01"))
+        costs_inr = Decimal("0.00")
+        if apply_costs:
+            from core.costs import round_trip_cost_inr
+
+            costs_inr = Decimal(str(round_trip_cost_inr(
+                side=pos.side, entry=float(pos.entry_price), exit=float(exit_dec),
+                multiplier=float(pos.point_multiplier), lots=pos.lots,
+            ))).quantize(Decimal("0.01"))
+        realized_pnl_inr = (gross_pnl_inr - costs_inr).quantize(Decimal("0.01"))
 
         risk_points = abs(pos.entry_price - (pos.initial_stop or pos.stop_loss))
-        realized_r = float(signed_points / risk_points) if risk_points > 0 else 0.0
+        risk_inr = risk_points * pos.point_multiplier * Decimal(pos.lots)
+        realized_r = float(realized_pnl_inr / risk_inr) if risk_inr > 0 else 0.0
 
         cap_key = self._capital_key()
         cap_state = self.client.hgetall(cap_key)
@@ -696,6 +724,8 @@ class MemorystoreRedisClient:
             opened_at=pos.opened_at,
             closed_at=closed_at,
             expectancy_r=pos.expectancy_r,
+            gross_pnl_inr=gross_pnl_inr,
+            costs_inr=costs_inr,
         )
 
         self.client.hdel(self._positions_hash_key(), resolved_id)
