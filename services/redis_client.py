@@ -277,6 +277,11 @@ class MemorystoreRedisClient:
                 self._client = _InMemoryRedisStore()
         return self._client
 
+    @property
+    def backend(self) -> str:
+        """MEMORYSTORE when a real Redis answered PING, else IN_MEMORY_FALLBACK (state is lost on restart)."""
+        return "IN_MEMORY_FALLBACK" if isinstance(self.client, _InMemoryRedisStore) else "MEMORYSTORE"
+
     @staticmethod
     def _tick_list_key(symbol: str) -> str:
         base = normalize_base_symbol(symbol)

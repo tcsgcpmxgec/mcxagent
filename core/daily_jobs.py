@@ -133,7 +133,7 @@ def prior_mcx_close(store: HistoryStore, contracts: dict[str, Any]) -> datetime 
 
 
 def pre_market_brief(*, now: datetime, session: dict[str, Any], contracts: dict[str, Any],
-                     levels: dict[str, Any], news: dict[str, Any], global_view: dict[str, Any] | None = None,
+                     levels: dict[str, Any], news: dict[str, Any], global_view: dict[str, Any] | None = None, redis_backend: str | None = None,
                      connection: dict[str, Any] | None = None) -> dict[str, Any]:
     ev = event_state(now)
     today = now.astimezone(IST_TZ)
@@ -147,6 +147,8 @@ def pre_market_brief(*, now: datetime, session: dict[str, Any], contracts: dict[
                                 ("News feed unavailable", checklist["news_feed_ok"])) if not ok]
     if checklist["kill_switch_on"]:
         warnings.append("Trading kill switch is ON: no new entries")
+    if redis_backend and redis_backend != "MEMORYSTORE":
+        warnings.append("Redis is the in-memory fallback, not Memorystore: ledger and risk limits reset on every restart")
     if global_view is not None:
         missing = [k for k in ("WTI", "USDINR") if k in global_view.get("unavailable", [])]
         if missing:
