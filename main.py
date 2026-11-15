@@ -663,6 +663,12 @@ async def get_live_feed(limit: int = 60, since: int = 0) -> dict[str, Any]:
     return runner.feed.recent(limit=max(1, min(limit, 200)), since_id=max(0, since))
 
 
+@app.get("/api/v1/drivers")
+async def get_drivers() -> dict[str, Any]:
+    """Outside drivers of crude (WTI, Brent, USDINR, dollar, VIX, US futures), measured, from the background monitor."""
+    return _ensure_engine_runner().drivers.latest()
+
+
 def _gather_admin_status(runner: LiveEngineRunner, rc: MemorystoreRedisClient, news_status: str) -> dict[str, Any]:
     """Blocking collection of everything the admin page shows. Run in a thread."""
     from datetime import timedelta

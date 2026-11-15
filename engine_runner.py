@@ -45,6 +45,7 @@ from core.news import NewsFeed
 from core.sessions import InsufficientHistoryError
 from data_feed import KiteDataFeed, NoLiveDataError
 from core import engine_config
+from core.drivers import DriversMonitor
 from core.measured_prob import MeasuredRates
 from quant_engine import QuantEngine
 from rag_knowledge import MCXRAGKnowledgeBase
@@ -269,6 +270,7 @@ class LiveEngineRunner:
         self._last_alerted_bar: dict[str, tuple[str, str]] = {}
         self._last_paper_bar: dict[str, str] = {}
         self.news_feed = NewsFeed()
+        self.drivers = DriversMonitor()
         self.feed = LiveFeed(clock=lambda: self._clock().astimezone(IST_TZ))
         self.journal.add_listener(self.feed.on_journal)
         # Last observed connection facts per symbol (read by /api/connection/status; no network calls).
@@ -580,6 +582,7 @@ class LiveEngineRunner:
                 "paper_note": paper_note,
                 "event_mode": event_state(self._clock()).mode,
                 "news": news.to_journal(),
+                "drivers": self.drivers.compact(),
                 "quant": {
                     k: quant_metrics.get(k)
                     for k in (
@@ -721,6 +724,7 @@ class LiveEngineRunner:
         self._stop_event.clear()
         self.state.running = True
         self.state.started_at = datetime.now(timezone.utc).isoformat()
+        self.drivers.start()
         self._task = asyncio.create_task(self._monitoring_loop(), name="mcx-live-engine-runner")
         self._monitor_task = asyncio.create_task(self._position_monitor_loop(), name="mcx-position-monitor")
         return self._task
