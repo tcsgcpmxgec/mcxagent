@@ -117,3 +117,35 @@ class ManageOpenTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PointsTrailTests(unittest.TestCase):
+    def setUp(self):
+        import core.trade_manager as tm
+        self.tm = tm
+        self._old = tm.TRAIL_MODE
+        tm.TRAIL_MODE = "points"
+
+    def tearDown(self):
+        self.tm.TRAIL_MODE = self._old
+
+    def test_breakeven_after_8_points_on_a_30_point_stop(self):
+        a = decide(P(entry=6000.0, stop=5970.0, peak=6008.0), ltp=6007.0, now=ist(10, 20))
+        self.assertEqual((a.action, a.new_stop), ("MOVE_STOP", 6002.0))
+
+    def test_trail_12_points_behind_after_20(self):
+        a = decide(P(entry=6000.0, stop=5970.0, peak=6030.0, stop_now=6002.0), ltp=6028.0, now=ist(10, 30))
+        self.assertEqual((a.action, a.new_stop), ("MOVE_STOP", 6018.0))
+
+    def test_giveback_exit(self):
+        a = decide(P(entry=6000.0, stop=5970.0, peak=6030.0, stop_now=6018.0), ltp=6014.0, now=ist(10, 40))
+        self.assertEqual(a.action, "EXIT")
+        self.assertIn("gave back", a.reason)
+
+    def test_short_side_mirrors(self):
+        a = decide(P(side="SHORT", entry=6000.0, stop=6030.0, peak=5992.0), ltp=5993.0, now=ist(10, 20))
+        self.assertEqual((a.action, a.new_stop), ("MOVE_STOP", 5998.0))
+
+    def test_default_mode_unchanged(self):
+        self.tm.TRAIL_MODE = "r"
+        self.assertEqual(decide(P(entry=6000.0, stop=5970.0, peak=6008.0), ltp=6007.0, now=ist(10, 20)).action, "HOLD")
