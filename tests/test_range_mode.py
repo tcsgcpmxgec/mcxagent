@@ -60,3 +60,12 @@ class HourOutlookTests(unittest.TestCase):
     def test_too_little_history_gives_none(self):
         from core.hour_outlook import hour_outlook
         self.assertIsNone(hour_outlook([bar(1, 2, 0, 1)] * 20, 1.0))
+
+
+class ChainingTests(unittest.TestCase):
+    def test_zone_never_wider_than_cluster_gap(self):
+        lv = [Level(8300 + 3 * i, "PRIOR_HIGH") for i in range(20)]  # a staircase 3 pts apart
+        zones = significant_zones(lv, [], atr=10.0)
+        self.assertGreater(len(zones), 3)
+        for z in zones:
+            self.assertLessEqual(z.high - z.low, 0.5 * 10.0 + 1e-9)

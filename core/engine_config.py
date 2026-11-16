@@ -62,7 +62,7 @@ class EngineConfig:
     range_target_points: float = 12.0
     range_min_stop_points: float = 8.0
     range_max_stop_points: float = 25.0
-    range_min_rr: float = 1.0
+    range_min_rr: float = 0.6
     # Probability
     prob_mode: str = "measured"      # measured: counted from paper trades | assumed: old guessed number
     min_trades_for_prob: int = 30
@@ -94,7 +94,7 @@ def from_env() -> EngineConfig:
         range_target_points=_f("ENGINE_RANGE_TARGET_POINTS", 12.0),
         range_min_stop_points=_f("ENGINE_RANGE_MIN_STOP_POINTS", 8.0),
         range_max_stop_points=_f("ENGINE_RANGE_MAX_STOP_POINTS", 25.0),
-        range_min_rr=_f("ENGINE_RANGE_MIN_RR", 1.0),
+        range_min_rr=_f("ENGINE_RANGE_MIN_RR", 0.6),
         prob_mode=_s("ENGINE_PROB_MODE", "measured", PROB_MODES),
         min_trades_for_prob=int(_f("ENGINE_MIN_TRADES_FOR_PROB", 30)),
         max_risk_fraction=_f("MAX_RISK_FRACTION", 0.02),

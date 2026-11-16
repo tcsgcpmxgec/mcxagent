@@ -1,6 +1,6 @@
 """Range mode: when the trend read is NEUTRAL, trade the bounce off the nearest *significant* level.
 
-Plain arithmetic, no I/O. Levels closer together than CLUSTER_ATR x ATR are merged, so a handful of
+Plain arithmetic, no I/O. Levels within CLUSTER_ATR x ATR of the zone's first level are merged (no chaining, so a zone is never wider than that), so a handful of
 2-3 point micro swings become one level. A swing level counts only if it is a cluster of >= 2 swings or
 shares a cluster with a structural level (prior day, pivots, value area, VWAP, session / opening range).
 """
@@ -44,7 +44,7 @@ def significant_zones(levels: list[Level], session: list[dict[str, Any]], atr: f
     zones: list[Zone] = []
     group: list[tuple[float, bool]] = []
     for p in pts:
-        if group and p[0] - group[-1][0] > gap:
+        if group and p[0] - group[0][0] > gap:
             zones.append(_zone(group))
             group = []
         group.append(p)
