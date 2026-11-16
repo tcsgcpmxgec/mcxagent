@@ -582,6 +582,7 @@ class QuantEngine:
                     near_atr=cfg.range_near_atr, buffer_atr=cfg.range_buffer_atr,
                     target_points=cfg.range_target_points, min_stop_points=cfg.range_min_stop_points,
                     max_stop_points=cfg.range_max_stop_points, min_rr=cfg.range_min_rr,
+                    min_reward_points=cfg.range_min_reward_points,
                     max_extension_atr=cfg.max_extension_atr,
                 )
                 if r_plan is not None:

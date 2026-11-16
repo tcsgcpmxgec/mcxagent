@@ -62,6 +62,7 @@ def range_setup(
     close: float, bar: dict[str, Any], atr: float, levels: list[Level], session: list[dict[str, Any]], *,
     vwap: float | None, near_atr: float, buffer_atr: float, target_points: float,
     min_stop_points: float, max_stop_points: float, min_rr: float, max_extension_atr: float,
+    min_reward_points: float = 0.0,
 ) -> tuple[str | None, Any, str]:
     """(side, TradePlan, "") for a valid bounce, else (None, None, reason)."""
     if atr <= 0:
@@ -94,6 +95,8 @@ def range_setup(
     if max_stop_points > 0 and risk > max_stop_points:
         return None, None, f"range: stop {risk:.0f} pts is over the {max_stop_points:.0f} pt cap"
     reward = min(target_points, room)
+    if reward < min_reward_points:
+        return None, None, f"range: only {reward:.0f} pts of room to the next zone (round-trip cost needs at least {min_reward_points:.0f})"
     plan = plan_fixed(side, close, risk, reward, min_rr=min_rr, label="RANGE_BOUNCE")
     if isinstance(plan, PlanRejection):
         return None, None, f"range: {plan.reason}"

@@ -69,3 +69,21 @@ class ChainingTests(unittest.TestCase):
         self.assertGreater(len(zones), 3)
         for z in zones:
             self.assertLessEqual(z.high - z.low, 0.5 * 10.0 + 1e-9)
+
+
+class RangeEntryReachesPaperTraderTests(unittest.TestCase):
+    def test_range_plan_is_not_rejected_by_the_trend_min_rr(self):
+        from datetime import datetime
+        from core.freshness import IST_TZ
+        from core.paper_trader import EntryPlan, evaluate_entry
+        quant = {"signal": "LONG", "plan_rejection": "", "passes_expectancy_gate": True, "plan_source": "RANGE_BOUNCE",
+                 "entry_price": 8300.0, "stop_loss": 8288.0, "target_price": 8316.0, "atr_14": 12.0,
+                 "regime": "ROTATIONAL_CHOP", "trend_bias": "NEUTRAL"}  # 1.33R: fine for a range plan (0.6 minimum), below the 1.5 trend minimum
+        now = datetime(2026, 11, 16, 14, 0, tzinfo=IST_TZ)
+        plan = evaluate_entry(quant=quant, ltp=8300.0, now=now, symbol="CRUDEOILM", equity=20000.0, baseline=20000.0,
+                              closed_trades=[], open_positions=0)
+        self.assertIsInstance(plan, EntryPlan, getattr(plan, "reason", ""))
+        quant["plan_source"] = "POINTS"
+        plan2 = evaluate_entry(quant=quant, ltp=8300.0, now=now, symbol="CRUDEOILM", equity=20000.0, baseline=20000.0,
+                               closed_trades=[], open_positions=0)
+        self.assertFalse(isinstance(plan2, EntryPlan))

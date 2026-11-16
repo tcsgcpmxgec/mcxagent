@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import random
 import sys
@@ -28,7 +28,7 @@ from typing import Any
 
 import pandas as pd
 
-from core import analysis
+from core import analysis, quant_stats
 from core.contracts import get_contract_specs
 from core.costs import round_trip_cost_inr
 from core.freshness import IST_TZ
@@ -380,18 +380,21 @@ def range_configs() -> list[tuple[str, engine_config.EngineConfig]]:
 
 
 def live_configs() -> list[tuple[str, engine_config.EngineConfig]]:
-    """Fifth fixed list: the settings deployed on 2026-11-16 and their nearest alternatives (fixed before any result).
-    The replay uses the plan's stop and target only; the live points trail (breakeven +8, trail 12) is not simulated."""
-    base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY, level_mode="zones")
-    live = replace(base, plan_mode="points", stop_points=30, target_points=50, min_rr=1.5,
-                   range_mode="on", range_target_points=50, range_max_stop_points=30)
+    """Fifth fixed list: which CONCEPT wins, without point limits (fixed before any result).
+    Stops and targets come from the market (zones, ATR), not from a number of points; the fixed-points concept
+    is row L5 for comparison only. Risk per trade is 3% as deployed. The replay uses each plan's stop and target;
+    the live points trail (breakeven +8, trail 12, give-back) is not simulated."""
+    base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY, level_mode="zones", max_risk_fraction=0.03)
+    levels = replace(base, plan_mode="levels")
+    free_range = dict(range_mode="on", range_target_points=100.0, range_max_stop_points=0.0, range_min_rr=1.0)
+    atr = replace(base, plan_mode="atr", atr_stop_mult=1.5, atr_target_rr=1.5)
     return [
-        ("L1 LIVE: zones, 30 stop / 50 target + range bounce", live),
-        ("L2 = L1, trend trades only (range off)", replace(live, range_mode="off")),
-        ("L3 = L1, 30 stop / 25 target", replace(live, target_points=25, min_rr=0.8, range_target_points=25)),
-        ("L4 = L1, 20 stop / 30 target", replace(live, stop_points=20, target_points=30, range_max_stop_points=20, range_target_points=30)),
-        ("L5 zones, stop beyond zone / target next zone + range", replace(base, range_mode="on", range_target_points=50, range_max_stop_points=30)),
-        ("L6 reference: raw swing levels, upgraded engine", replace(base, level_mode="raw")),
+        ("L1 zones: stop beyond zone, target next zone (trend only)", levels),
+        ("L2 = L1 + range bounce when trend is neutral (market-sized)", replace(levels, **free_range)),
+        ("L3 volatility: 1.5 ATR stop, 1.5R target (trend only)", atr),
+        ("L4 = L3 + range bounce when trend is neutral", replace(atr, **free_range)),
+        ("L5 fixed points 30 stop / 50 target (point-limit concept)", replace(base, plan_mode="points", stop_points=30, target_points=50, min_rr=1.5)),
+        ("L6 reference: raw swing levels, upgraded engine", replace(base, level_mode="raw", plan_mode="levels")),
     ]
 
 
@@ -442,7 +445,11 @@ def sweep_one(frames: list[tuple[str, Any]], symbol: str, cfg: engine_config.Eng
     fit, check = [t["r"] for t in sig[:cut]], [t["r"] for t in sig[cut:]]
     wins = [t["r"] for t in sig if t["r"] > 0]
     base_r = _avg(rand)
-    return {"n": len(sig), "win_rate": round(len(wins) / len(sig), 4) if sig else 0.0, "avg_r": _avg([t["r"] for t in sig]),
+    all_r = [t["r"] for t in sig]
+    folds = quant_stats.walk_forward(all_r)
+    ci_lo, ci_hi = quant_stats.bootstrap_ci(all_r)
+    verdict = quant_stats.verdict(len(sig), _avg(all_r), folds, ci_lo, base_r)
+    return {"folds": folds, "ci90_low": ci_lo, "ci90_high": ci_hi, "verdict": verdict, "n": len(sig), "win_rate": round(len(wins) / len(sig), 4) if sig else 0.0, "avg_r": _avg([t["r"] for t in sig]),
             "fit_avg_r": _avg(fit), "check_avg_r": _avg(check), "n_check": len(check),
             "random_side_avg_r": base_r, "edge_vs_random": round(_avg([t["r"] for t in sig]) - base_r, 4),
             "holds": bool(len(check) >= 15 and _avg(fit) > 0 and _avg(check) > 0 and _avg(check) > base_r)}
@@ -456,6 +463,7 @@ def run_sweep(frames: list[tuple[str, Any]], symbol: str, max_bars: int | None =
         print(f"{label:48s} n={row['n']:4d} win={row['win_rate']:.2f} avgR={row['avg_r']:+.3f} "
               f"fit={row['fit_avg_r']:+.3f} check={row['check_avg_r']:+.3f} random={row['random_side_avg_r']:+.3f} "
               f"edge={row['edge_vs_random']:+.3f} {'HOLDS' if row['holds'] else 'no'}", flush=True)
+        print(f"    folds avgR: {[f['avg_r'] for f in row['folds']]}  90% interval for avgR: [{row['ci90_low']:+.3f}, {row['ci90_high']:+.3f}]  => {row['verdict']}", flush=True)
     return rows
 
 
@@ -471,7 +479,10 @@ def _sweep(store: Any, keys: list[str], a: Any) -> int:  # pragma: no cover - ne
     print("Sweep: fixed list; trades fit on the first 60%, checked on the last 40%; baseline = random side (3 seeds). Costs included.\n")
     rows = run_sweep(frames, a.symbol, a.max_bars, getattr(a, "sweep_set", "main"))
     with open(a.out, "w") as f:
-        json.dump({"rows": rows, "keys": [k for k, _ in frames]}, f, indent=2, default=str)
+        json.dump({"rows": rows, "keys": [k for k, _ in frames], "set": getattr(a, "sweep_set", "main"),
+                   "symbol": a.symbol, "run_at": datetime.now(timezone.utc).isoformat(),
+                   "protocol": "fixed config list; 3 time-ordered folds; bootstrap 90% interval; random-side baseline; costs included; "
+                               f"ADOPT needs >= {quant_stats.MIN_TRADES} trades"}, f, indent=2, default=str)
     print(f"\nWritten: {a.out}")
     return 0
 

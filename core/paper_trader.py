@@ -94,8 +94,10 @@ def evaluate_entry(
     if not geometry_ok or risk <= 0:
         return PaperDecision(False, "live price is outside the planned stop/target")
     cfg = engine_config.get()
-    if reward / risk < cfg.min_rr:
-        return PaperDecision(False, f"reward:risk {reward / risk:.2f} at live price below {cfg.min_rr}")
+    # A range bounce is sized for a high hit rate, so it has its own minimum (the plan builder already applied it).
+    min_rr = cfg.range_min_rr if quant.get("plan_source") == "RANGE_BOUNCE" else cfg.min_rr
+    if reward / risk < min_rr:
+        return PaperDecision(False, f"reward:risk {reward / risk:.2f} at live price below {min_rr}")
 
     sizing = compute_dynamic_position_sizing(
         current_equity_inr=equity, risk_points=risk, requested_symbol=symbol,

@@ -66,3 +66,44 @@ class NewsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StaleNewsTests(unittest.TestCase):
+    def _feed(self, behaviours):
+        calls = iter(behaviours)
+
+        def fetch(url):
+            b = next(calls)
+            if isinstance(b, Exception):
+                raise b
+            return b
+
+        return NewsFeed(fetch=fetch, clock=lambda: NOW)
+
+    def _good(self):
+        return rss([("OPEC announces surprise output cut", "https://x/1", "Reuters", rfc(NOW - timedelta(minutes=10)))])
+
+    def test_one_failed_fetch_keeps_recent_headlines(self):
+        import core.news as news
+        feed = self._feed([self._good(), TimeoutError("slow")])
+        self.assertEqual(feed.context().status, "OK")
+        feed._fetched_at = 0.0  # force a refetch
+        ctx = feed.context()
+        self.assertEqual(ctx.status, "OK")
+        self.assertTrue(ctx.veto_reason)  # the earlier high-impact headline still counts
+
+    def test_failure_with_no_history_is_unavailable(self):
+        feed = self._feed([TimeoutError("down")])
+        self.assertEqual(feed.context().status, "UNAVAILABLE")
+
+    def test_failure_after_the_stale_window_is_unavailable(self):
+        import core.news as news
+        old = news.STALE_OK_SECONDS
+        news.STALE_OK_SECONDS = 0
+        try:
+            feed = self._feed([self._good(), TimeoutError("slow")])
+            feed.context()
+            feed._fetched_at = 0.0
+            self.assertEqual(feed.context().status, "UNAVAILABLE")
+        finally:
+            news.STALE_OK_SECONDS = old
