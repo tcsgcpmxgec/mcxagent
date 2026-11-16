@@ -54,7 +54,7 @@ def plan_fixed(direction: str, price: float, risk: float, reward: float, *, min_
 def plan_trade(
     direction: str, price: float, atr: float, levels: list[Level], *,
     min_stop_atr: float = MIN_STOP_ATR, max_stop_atr: float = MAX_STOP_ATR, min_rr: float = MIN_REWARD_RISK,
-    min_stop_points: float = 0.0, max_stop_points: float = 0.0,
+    min_stop_points: float = 0.0, max_stop_points: float = 0.0, min_reward_points: float = 0.0,
 ) -> TradePlan | PlanRejection:
     if atr <= 0:
         return PlanRejection("ATR is not positive")
@@ -83,6 +83,8 @@ def plan_trade(
         return PlanRejection(f"structural stop is {risk:.0f} points away (max {max_stop_points:.0f})")
 
     reward = abs(target_lv.price - price)
+    if min_reward_points > 0 and reward < min_reward_points:
+        return PlanRejection(f"no room: nearest {target_lv.kind} is {reward:.0f} pts away (min {min_reward_points:.0f})")
     rr = reward / risk
     if rr < min_rr:
         return PlanRejection(

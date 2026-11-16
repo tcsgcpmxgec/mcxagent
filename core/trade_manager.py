@@ -31,6 +31,23 @@ TRAIL_START_POINTS: Final[float] = float(os.getenv("TRAIL_START_POINTS", "20")) 
 TRAIL_GAP_POINTS: Final[float] = float(os.getenv("TRAIL_GAP_POINTS", "12"))            # stay 12 points behind the best price
 GIVEBACK_MIN_POINTS: Final[float] = float(os.getenv("GIVEBACK_MIN_POINTS", "20"))      # after +20 points ...
 GIVEBACK_FRACTION: Final[float] = float(os.getenv("GIVEBACK_FRACTION", "0.5"))         # ... exit if half the best gain is gone
+# mtf mode (TRAIL_MODE=mtf): distances in ATR of 15-minute candles, stored as the position's atr_at_entry.
+MTF_BE_ATR: Final[float] = 1.0
+MTF_TRAIL_ATR: Final[float] = 1.5
+MTF_TRAIL_NEAR_ATR: Final[float] = 0.75
+
+
+def _expected(pos: Any) -> float | None:
+    log = str(getattr(pos, "management_log", "") or "")
+    if "EXPECTED:" not in log:
+        return None
+    raw = log.split("EXPECTED:", 1)[1].split("|", 1)[0].strip()
+    try:
+        return float(raw) if raw else None
+    except ValueError:
+        return None
+
+
 # Event-scalp mode (EIA window): take profit sooner, trail closer, give up on stale trades faster.
 SCALP_BREAKEVEN_AT_R: Final[float] = float(os.getenv("SCALP_BREAKEVEN_AT_R", "0.75"))
 SCALP_TRAIL_START_R: Final[float] = float(os.getenv("SCALP_TRAIL_START_R", "1.0"))
@@ -102,6 +119,25 @@ def decide(
 
     best_stop = stop
     why = ""
+    if TRAIL_MODE == "mtf":
+        # Market-based management for ENGINE_STRATEGY=mtf (research/mtf_study.py mode D1), no fixed target:
+        # after +1 ATR15 the stop goes to breakeven (+lock); then it trails 1.5 ATR15 behind the best price, tightened to
+        # 0.75 ATR15 once the expected zone has been reached. No stale or give-back exit; day-end flatten still applies.
+        atr15 = float(pos.atr_at_entry) if pos.atr_at_entry else 0.0
+        gain = (peak - entry) * sign
+        if atr15 <= 0 or gain < MTF_BE_ATR * atr15:
+            return ManagerAction("HOLD", f"{(ltp - entry) * sign:+.0f} pts (best {gain:+.0f}); trail starts at +{MTF_BE_ATR * atr15:.0f}")
+        expected = _expected(pos)
+        reached = expected is not None and (peak - expected) * sign >= 0
+        gap = (MTF_TRAIL_NEAR_ATR if reached else MTF_TRAIL_ATR) * atr15
+        cand = entry + sign * BREAKEVEN_LOCK_POINTS
+        trail = peak - sign * gap
+        if _tighter(side, trail, cand):
+            cand = trail
+        if _tighter(side, cand, best_stop):
+            what = "expected zone reached; " if reached else ""
+            return ManagerAction("MOVE_STOP", f"{what}trailing {gap:.0f} pts behind best price {peak:.2f}", round(cand, 2))
+        return ManagerAction("HOLD", f"{(ltp - entry) * sign:+.0f} pts (best {gain:+.0f})")
     if TRAIL_MODE == "points" and ev.mode != MODE_SCALP:
         peak_pts = (peak - entry) * sign
         now_pts = (ltp - entry) * sign

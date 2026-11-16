@@ -31,7 +31,7 @@ FEATURE_KEYS: Final[tuple[str, ...]] = (
     "regime", "trend_bias", "signal", "atr_14", "cpr_is_compressed", "cpr_width_pct",
     "nearest_support", "nearest_support_kind", "nearest_resistance", "nearest_resistance_kind",
     "volatility_state", "volatility_ratio", "plan_source", "win_probability", "expectancy_r",
-    "trend_detail", "candle_close_pos", "candle_upper_wick_pct", "candle_lower_wick_pct", "probability_basis", "pa_bullish", "pa_bearish", "range_setup", "hour_outlook",
+    "trend_detail", "candle_close_pos", "candle_upper_wick_pct", "candle_lower_wick_pct", "probability_basis", "pa_bullish", "pa_bearish", "range_setup", "reversal_setup", "mtf_reason", "mtf_expected", "mtf_atr15", "hour_outlook",
 )
 
 
@@ -80,7 +80,8 @@ def evaluate_entry(
         return PaperDecision(False, f"{ev.reason}: no new entries in the dead zone")
     scalp = ev.mode == MODE_SCALP
 
-    limit = check_limits(now=now, closed_trades=closed_trades, open_positions=open_positions, baseline_capital_inr=baseline)
+    limit = check_limits(now=now, closed_trades=closed_trades, open_positions=open_positions, baseline_capital_inr=baseline,
+                         side=signal, cooldown_same_side=engine_config.get().cooldown_same_side)
     if not limit.allowed:
         return PaperDecision(False, limit.reason)
 
@@ -95,7 +96,7 @@ def evaluate_entry(
         return PaperDecision(False, "live price is outside the planned stop/target")
     cfg = engine_config.get()
     # A range bounce is sized for a high hit rate, so it has its own minimum (the plan builder already applied it).
-    min_rr = cfg.range_min_rr if quant.get("plan_source") == "RANGE_BOUNCE" else cfg.min_rr
+    min_rr = cfg.range_min_rr if quant.get("plan_source") in ("RANGE_BOUNCE", "LEVEL_BOUNCE") else cfg.min_rr
     if reward / risk < min_rr:
         return PaperDecision(False, f"reward:risk {reward / risk:.2f} at live price below {min_rr}")
 
@@ -141,9 +142,12 @@ def try_open(
     pos = redis_client.open_paper_position(
         symbol=symbol, entry_price=entry, stop_loss=stop, target_price=target, side=signal,
         lots=int(sizing["dynamic_lots"]), expectancy_r=float(quant.get("expectancy_r", 0.0)),
-        strategy_tag=f"{STRATEGY_TAG}|{quant.get('regime')}|{signal}", atr=float(quant.get("atr_14") or 0.0) or None,
+        strategy_tag=f"{STRATEGY_TAG}|{quant.get('regime')}|{signal}",
+        atr=float(quant.get("mtf_atr15") or quant.get("atr_14") or 0.0) or None,
     )
-    pos = redis_client.update_position(pos, management_log=f"NEWS_AT_OPEN:{quant.get('news_veto_reason') or ''}")
+    expected = quant.get("mtf_expected")
+    pos = redis_client.update_position(
+        pos, management_log=f"NEWS_AT_OPEN:{quant.get('news_veto_reason') or ''}|EXPECTED:{expected if expected else ''}")
     journal.record({
         "event": "PAPER_OPENED", "trade_id": pos.trade_id, "symbol": symbol, "bar_ts": bar_ts,
         "side": signal, "entry": entry, "ltp": ltp, "stop": stop, "target": target,
@@ -155,6 +159,29 @@ def try_open(
         "council_approved": bool((council or {}).get("approved")) if council is not None else None,
     })
     return PaperDecision(True, "opened", pos.trade_id)
+
+
+def close_on_opposite_signal(*, redis_client: Any, journal: Any, symbol: str, quant: dict[str, Any], ltp: float) -> list[str]:
+    """ENGINE_FLIP_ON_SIGNAL: a valid signal against an open position closes it as a managed exit, so the new side can
+    open on the same cycle. Only a signal that passed every engine rule counts."""
+    if not engine_config.get().flip_on_signal:
+        return []
+    signal = str(quant.get("signal", "NO_TRADE"))
+    if signal not in ("LONG", "SHORT") or quant.get("plan_rejection") or not quant.get("passes_expectancy_gate"):
+        return []
+    ids = []
+    for pos in redis_client.list_open_positions(symbol=symbol):
+        if pos.side == signal:
+            continue
+        c = redis_client.close_paper_position(
+            pos.trade_id, ltp, exit_reason="MANAGED_EXIT", exit_slippage_points=PAPER_EXIT_SLIPPAGE_POINTS, apply_costs=True,
+        )
+        reason = f"opposite {signal} signal ({quant.get('plan_source')})"
+        journal.record({"event": "PAPER_CLOSED", **c.to_dict(), "managed_reason": reason})
+        journal.record({"event": "TRADE_MANAGED", "trade_id": pos.trade_id, "symbol": symbol, "ltp": ltp,
+                        "action": "EXIT", "reason": reason, "old_stop": float(pos.stop_loss), "new_stop": None})
+        ids.append(c.trade_id)
+    return ids
 
 
 def close_triggered(*, redis_client: Any, journal: Any, symbol: str, ltp: float) -> list[str]:
