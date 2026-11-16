@@ -113,7 +113,8 @@ def run(cfg: CmvConfig, m1: Series, m2: Series | None, next_m1: Series | None, m
         inr = pts * mult * p.lots - cost
         rec.append({"opened": f"{p.opened_at:%Y-%m-%d %H:%M}", "closed": f"{t:%Y-%m-%d %H:%M}", "side": p.side,
                     "entry": p.entry, "exit": round(px, 2), "lots": p.lots, "pts": round(pts, 1),
-                    "net_inr": round(inr, 0), "exit_reason": why})
+                    "net_inr": round(inr, 0), "exit_reason": why,
+                    "risk_pts": round(abs(p.entry - getattr(p, "initial_stop", p.stop)), 1)})
         return inr
 
     for r in m1.rows5:  # the clock: every stored 5-minute bar of the original M1
@@ -208,6 +209,7 @@ def run(cfg: CmvConfig, m1: Series, m2: Series | None, next_m1: Series | None, m
             entry = c + sgn * SLIP
             stop = entry - sgn * (abs(c - dec.stop))
             pos = decision.OpenTrade(dec.side, entry, stop, entry, dec.lots, float(dec.context["atr"]), t_end)
+            pos.initial_stop = stop  # the stop may trail later; R is measured against this one
         elif dec.action == "BLOCK" and "curve" in dec.reason and pos is None:
             sgn = 1 if dec.side == "LONG" else -1
             a = float(dec.context["atr"])
