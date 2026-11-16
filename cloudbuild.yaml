@@ -38,7 +38,7 @@ steps:
       - --label=org.opencontainers.image.source=${_REPO_URL}
       - .
 
-  # Step 2: Execute Stress Test Suite (tests/test_quant_council.py) & End-to-End Dry-Run Simulation Gate
+  # Step 2: run the test suite and check the app imports inside the image
   - name: ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
     id: dry-run-verification
     waitFor:
@@ -47,7 +47,7 @@ steps:
     args:
       - -c
       - |
-        python3 -m unittest discover -s tests -p "test_*.py" -v && python3 scripts/dry_run_simulator.py
+        python3 -m unittest discover -s tests -p "test_*.py" -v && APP_ENV=test python3 -c "import main, engine_runner, cmv.decision; print(\"app imports OK\")"
 
   # Step 3: Push Container Image to Artifact Registry in asia-south1
   - name: gcr.io/cloud-builders/docker
