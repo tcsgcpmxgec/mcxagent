@@ -84,6 +84,18 @@ def on_bar(*, now: datetime, bars: list[Bar], days: list[Bar], spreads: list[flo
     if mom.trend == "NONE":
         return Decision("NONE", reason=f"no trend: {mom.reason}", context=ctx)
     side = "LONG" if mom.trend == "UP" else "SHORT"
+    if cfg.vol_filter_min > 0:
+        rng = [d.h - d.l for d in days]
+        if len(rng) < cfg.vol_long_days:
+            return Decision("NONE", side, f"volatility filter: {len(rng)} sessions of history, need {cfg.vol_long_days}",
+                            context=ctx)
+        recent = sum(rng[-cfg.vol_short_days:]) / cfg.vol_short_days
+        base_rng = sorted(rng[-cfg.vol_long_days:])[cfg.vol_long_days // 2]
+        ratio = recent / base_rng if base_rng > 0 else 0.0
+        ctx["vol_ratio"] = round(ratio, 2)
+        if ratio < cfg.vol_filter_min:
+            return Decision("NONE", side, f"volatility filter: {cfg.vol_short_days}-day range {recent:.0f} is "
+                            f"{ratio:.2f}x the {cfg.vol_long_days}-day median (need {cfg.vol_filter_min:g}x)", context=ctx)
     if not mom.breakout:
         return Decision("NONE", side, f"trend {mom.trend}, waiting for a {cfg.breakout_n}-bar breakout: {mom.reason}",
                         context=ctx)

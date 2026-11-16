@@ -29,6 +29,11 @@ class CmvConfig:
     ma_fast: int = 20                # bars of the working timeframe
     ma_slow: int = 60
     breakout_n: int = 8              # close beyond the high/low of the previous N bars
+    entry_mode: str = "breakout"     # breakout | pullback (research): dip to MA fast within pullback_band x ATR, close back
+    pullback_band: float = 0.25
+    vol_filter_min: float = 0.0      # research, 0 = off: enter only if the avg range of the last vol_short_days sessions
+    vol_short_days: int = 5          # is at least vol_filter_min x the median range of the last vol_long_days sessions
+    vol_long_days: int = 60
     daily_bias: bool = True          # also require the daily trend (close vs fast/slow daily averages) to agree
     daily_fast: int = 5              # 5/20 chosen on 62 sessions (both halves positive, lowest drawdown); 20/60 lagged the
     daily_slow: int = 20             # November fall and blocked every short breakout

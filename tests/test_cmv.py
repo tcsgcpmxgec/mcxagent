@@ -307,3 +307,32 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(w["position"]["stop"], 8650.0)
         self.assertTrue(any("trail" in x for x in w["position"]["exits"]))
         self.assertTrue(any("23:15" in x for x in w["position"]["exits"]))
+
+
+class ResearchEntryTests(unittest.TestCase):
+    cfg = replace(CFG, daily_bias=False, curve_filter=False)
+
+    def test_pullback_needs_a_dip_to_the_fast_average_and_a_close_back_up(self):
+        closes = [8000.0 + 10 * i for i in range(80)]
+        b = bars(closes)
+        ma20 = sum(closes[-20:]) / 20
+        dip = Bar(b[-1].start, ma20 + 5, ma20 + 40, ma20 - 1, ma20 + 30, 15)   # low touches MA20, green, closes above
+        m = momentum.evaluate(b[:-1] + [dip], [], replace(self.cfg, entry_mode="pullback"))
+        self.assertTrue(m.breakout, m.reason)
+        self.assertIn("pullback", m.reason)
+        no_dip = Bar(b[-1].start, closes[-1], closes[-1] + 5, closes[-1] - 5, closes[-1] + 2, 15)  # far above MA20
+        self.assertFalse(momentum.evaluate(b[:-1] + [no_dip], [], replace(self.cfg, entry_mode="pullback")).breakout)
+
+    def test_volatility_filter_blocks_quiet_periods(self):
+        closes = [8000.0 + 10 * i for i in range(80)]
+        quiet = [Bar(datetime(2026, 8, 1, tzinfo=IST_TZ) + timedelta(days=i), 8000, 8000 + (100 if i < 55 else 40), 8000, 8000, 1440)
+                 for i in range(60)]
+        cfg = replace(self.cfg, vol_filter_min=1.0)
+        d = decision.on_bar(now=NOW, bars=bars(closes), days=quiet, spreads=[], m1_closes=[], days_between=None,
+                            position=None, capital=20000.0, max_risk_fraction=0.05, cfg=cfg)
+        self.assertEqual(d.action, "NONE")
+        self.assertIn("volatility filter", d.reason)
+        busy = quiet[:55] + [Bar(q.start, q.o, q.o + 150, q.l, q.c, 1440) for q in quiet[55:]]
+        d2 = decision.on_bar(now=NOW, bars=bars(closes), days=busy, spreads=[], m1_closes=[], days_between=None,
+                             position=None, capital=20000.0, max_risk_fraction=0.05, cfg=cfg)
+        self.assertEqual(d2.action, "ENTER")

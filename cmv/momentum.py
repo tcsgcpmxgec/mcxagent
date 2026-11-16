@@ -59,9 +59,16 @@ def evaluate(bars: list[Bar], days: list[Bar], cfg: CmvConfig) -> Momentum:
     hi, lo = max(b.h for b in prev), min(b.l for b in prev)
     last = bars[-1]
     breakout = (st == "UP" and last.c > hi) or (st == "DOWN" and last.c < lo)
+    if cfg.entry_mode == "pullback" and a > 0:
+        # trend already confirmed; the bar dipped to the fast average and closed back in the trend direction
+        band = cfg.pullback_band * a
+        breakout = ((st == "UP" and last.l <= f + band and last.c > last.o and last.c > f)
+                    or (st == "DOWN" and last.h >= f - band and last.c < last.o and last.c < f))
     db = daily_bias(days, cfg)
+    trig = (f"pullback to MA{cfg.ma_fast}{' and rejection' if breakout else ''}" if cfg.entry_mode == "pullback"
+            else f"{cfg.breakout_n}-bar range {lo:.0f}-{hi:.0f}{' broken' if breakout else ''}")
     base = (f"{cfg.timeframe_min}m close {last.c:.0f}, MA{cfg.ma_fast} {f:.0f}, MA{cfg.ma_slow} {s:.0f} -> {st}; "
-            f"{cfg.breakout_n}-bar range {lo:.0f}-{hi:.0f}{' broken' if breakout else ''}; daily {db}")
+            f"{trig}; daily {db}")
     if st != "NONE" and db == "UNAVAILABLE":
         return Momentum("NONE", breakout, strength, base + " (not enough daily history: fail closed)", f, s, db)
     if st != "NONE" and db not in ("OFF", st):
