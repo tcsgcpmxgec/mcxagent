@@ -59,7 +59,7 @@ class EngineConfig:
     range_mode: str = "off"          # off | on
     range_near_atr: float = 0.5
     range_buffer_atr: float = 0.3
-    range_target_points: float = 20.0
+    range_target_points: float = 12.0
     range_min_stop_points: float = 8.0
     range_max_stop_points: float = 25.0
     range_min_rr: float = 1.0
@@ -91,7 +91,7 @@ def from_env() -> EngineConfig:
         range_mode=_s("ENGINE_RANGE_MODE", "off", ("off", "on")),
         range_near_atr=_f("ENGINE_RANGE_NEAR_ATR", 0.5),
         range_buffer_atr=_f("ENGINE_RANGE_BUFFER_ATR", 0.3),
-        range_target_points=_f("ENGINE_RANGE_TARGET_POINTS", 20.0),
+        range_target_points=_f("ENGINE_RANGE_TARGET_POINTS", 12.0),
         range_min_stop_points=_f("ENGINE_RANGE_MIN_STOP_POINTS", 8.0),
         range_max_stop_points=_f("ENGINE_RANGE_MAX_STOP_POINTS", 25.0),
         range_min_rr=_f("ENGINE_RANGE_MIN_RR", 1.0),

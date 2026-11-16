@@ -21,8 +21,9 @@ from typing import Any, Final
 from core.contracts import get_contract_specs, normalize_base_symbol
 from core import engine_config, features
 from core.candles import candle_features, check_entry
-from core.levels import build_levels, nearest_levels, session_vwap
+from core.levels import Level, build_levels, nearest_levels, session_vwap
 from core.measured_prob import MeasuredRates, setup_key
+from core.hour_outlook import describe as describe_outlook, hour_outlook
 from core.range_mode import range_setup, zone_levels
 from core.price_action import confirmation_block, price_action_read
 from core.trend import fast_trend
@@ -94,6 +95,7 @@ class VectorizedQuantSnapshot:
     candle_upper_wick_pct: float | None = None
     candle_lower_wick_pct: float | None = None
     probability_basis: str = "assumed"
+    hour_outlook: str = ""   # measured typical 1-hour range and where price sits in it
     range_setup: str = ""   # range-mode verdict (bounce plan or why not)
     pa_bullish: list[str] | None = None   # price-action patterns on the latest closed bar
     pa_bearish: list[str] | None = None
@@ -569,6 +571,10 @@ class QuantEngine:
             cf = candle_features(last_bar)
             extras.update({"candle_close_pos": cf["close_pos"], "candle_upper_wick_pct": cf["upper_wick_pct"],
                            "candle_lower_wick_pct": cf["lower_wick_pct"]})
+            outlook = hour_outlook(records, latest_close)
+            extras["hour_outlook"] = describe_outlook(outlook)
+            if outlook is not None and cfg.range_mode == "on":
+                levels = levels + [Level(outlook["low"], "HOUR_BAND_LOW"), Level(outlook["high"], "HOUR_BAND_HIGH")]
             if (cfg.range_mode == "on" and trend_bias == "NEUTRAL" and not zero_volume_fail_safe
                     and not extreme_volatility_fail_safe):
                 r_side, r_plan, r_why = range_setup(

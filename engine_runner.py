@@ -105,7 +105,7 @@ VIEW_KEYS: Final[tuple[str, ...]] = (
     "regime", "trend_bias", "signal", "atr_14", "poc_price", "stop_loss", "target_price", "reward_to_risk_ratio",
     "win_probability", "expectancy_r", "passes_expectancy_gate", "nearest_support", "nearest_support_kind",
     "nearest_resistance", "nearest_resistance_kind", "volatility_state", "volatility_ratio", "plan_source", "plan_rejection",
-    "trend_detail", "probability_basis", "candidate_plans", "candle_close_pos", "pa_bullish", "pa_bearish", "range_setup",
+    "trend_detail", "probability_basis", "candidate_plans", "candle_close_pos", "pa_bullish", "pa_bearish", "range_setup", "hour_outlook",
 )
 
 
@@ -591,7 +591,7 @@ class LiveEngineRunner:
                         "plan_source", "plan_rejection", "baseline_stop_loss",
                         "baseline_target_price", "baseline_reward_risk",
                         "trend_detail", "probability_basis", "candidate_plans",
-                        "candle_close_pos", "candle_upper_wick_pct", "candle_lower_wick_pct", "pa_bullish", "pa_bearish", "range_setup",
+                        "candle_close_pos", "candle_upper_wick_pct", "candle_lower_wick_pct", "pa_bullish", "pa_bearish", "range_setup", "hour_outlook",
                     )
                 },
                 "agents": {

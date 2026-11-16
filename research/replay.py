@@ -373,7 +373,8 @@ def range_configs() -> list[tuple[str, engine_config.EngineConfig]]:
         ("R2 + merged level zones (trend trades only)", zones),
         ("R3 = R2 + range bounce when trend is neutral", rng),
         ("R4 = R3, 15 pt target", replace(rng, range_target_points=15)),
-        ("R5 = R3, 30 pt target", replace(rng, range_target_points=30)),
+        ("R4b = R3, 10 pt target", replace(rng, range_target_points=10)),
+        ("R5 = R3, 20 pt target", replace(rng, range_target_points=20)),
         ("R6 = R3, needs a candle pattern too", replace(rng, price_action="confirm")),
     ]
 

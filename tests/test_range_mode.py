@@ -45,3 +45,18 @@ class RangeModeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HourOutlookTests(unittest.TestCase):
+    def test_band_and_position(self):
+        from core.hour_outlook import hour_outlook, describe
+        recs = [bar(8300 + (i % 6), 8300 + (i % 6) + 4, 8300 + (i % 6) - 4, 8300 + (i % 6)) for i in range(120)]
+        o = hour_outlook(recs, 8296.0)
+        self.assertIsNotNone(o)
+        self.assertGreater(o["median_range"], 0)
+        self.assertLess(o["low"], o["high"])
+        self.assertIn("next hour usually spans", describe(o))
+
+    def test_too_little_history_gives_none(self):
+        from core.hour_outlook import hour_outlook
+        self.assertIsNone(hour_outlook([bar(1, 2, 0, 1)] * 20, 1.0))
