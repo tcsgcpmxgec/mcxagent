@@ -106,5 +106,78 @@ class SweepSetTests(unittest.TestCase):
         self.assertTrue(all(c.min_trades_for_prob == RULE_ONLY for _, c in cfgs))
 
 
+class MinRewardPointsTests(unittest.TestCase):
+    def test_short_needs_20_points_to_support(self):
+        from core.levels import Level
+        from core.trade_plan import PlanRejection, plan_trade
+        lv = [Level(8320, "ZONE"), Level(8288, "ZONE")]  # support 12 pts below 8300
+        r = plan_trade("SHORT", 8300.0, 15.0, lv, min_rr=0.0, min_stop_points=20, max_stop_points=35, min_reward_points=20)
+        self.assertIsInstance(r, PlanRejection)
+        self.assertIn("12 pts", r.reason)
+        lv = [Level(8320, "ZONE"), Level(8270, "ZONE")]  # 30 pts of room
+        p = plan_trade("SHORT", 8300.0, 15.0, lv, min_rr=0.0, min_stop_points=20, max_stop_points=35, min_reward_points=20)
+        self.assertNotIsInstance(p, PlanRejection)
+        self.assertEqual(p.target, 8270.0)
+        self.assertGreaterEqual(p.stop - p.entry, 20.0)
+
+    def test_off_by_default(self):
+        self.assertEqual(engine_config.EngineConfig().min_reward_points, 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class LocationAndFlipTests(unittest.TestCase):
+    def test_cooldown_same_side_only(self):
+        from datetime import timedelta
+        from core.risk_limits import check_limits
+        now = datetime(2026, 11, 16, 15, 25, tzinfo=IST_TZ)
+        loss = [{"closed_at": (now - timedelta(minutes=2)).isoformat(), "realized_pnl_inr": -350.0, "side": "SHORT"}]
+        kw = dict(now=now, closed_trades=loss, open_positions=0, baseline_capital_inr=20000)
+        self.assertFalse(check_limits(**kw, side="LONG").allowed)                       # default: both sides wait
+        self.assertTrue(check_limits(**kw, side="LONG", cooldown_same_side=True).allowed)
+        self.assertFalse(check_limits(**kw, side="SHORT", cooldown_same_side=True).allowed)
+
+    def test_new_switches_default_off(self):
+        c = engine_config.EngineConfig()
+        self.assertEqual((c.min_room_points, c.bounce_mode, c.flip_on_signal, c.cooldown_same_side), (0.0, "off", False, False))
+
+    def test_room_check_rejects_sell_into_support(self):
+        from quant_engine import QuantEngine
+        from core.range_mode import Zone
+        cfg = replace(engine_config.EngineConfig(), plan_mode="points", stop_points=30, target_points=50,
+                      candle_filter=False, min_trades_for_prob=10**9, reversal_mode="on", min_room_points=20.0)
+        with mock.patch("quant_engine.structure_shift", return_value=("SHORT", "x")):
+            with engine_config.use(cfg):
+                df = synthetic_frame()
+                e = QuantEngine()
+                base = e.evaluate_frame(df, symbol="CRUDEOIL", now=datetime(2026, 11, 16, 14, 0, tzinfo=IST_TZ), interval_minutes=5)
+                z = Zone(base.latest_close - 8, base.latest_close - 5, 3, True)  # support zone 5 pts below
+                with mock.patch("quant_engine.significant_zones", return_value=[z]):
+                    s = e.evaluate_frame(df, symbol="CRUDEOIL", now=datetime(2026, 11, 16, 14, 0, tzinfo=IST_TZ), interval_minutes=5)
+        self.assertEqual(s.signal, "NO_TRADE")
+        self.assertIn("no room: support zone 5 pts", s.plan_rejection)
+
+    def test_close_on_opposite_signal(self):
+        from core import paper_trader
+        pos = mock.Mock(side="SHORT", trade_id="t1", stop_loss=8330)
+        rc = mock.Mock()
+        rc.list_open_positions.return_value = [pos]
+        rc.close_paper_position.return_value = mock.Mock(trade_id="t1", to_dict=lambda: {"trade_id": "t1"})
+        j = mock.Mock()
+        q = {"signal": "LONG", "plan_rejection": "", "passes_expectancy_gate": True, "plan_source": "REVERSAL"}
+        with engine_config.use(replace(engine_config.EngineConfig(), flip_on_signal=False)):
+            self.assertEqual(paper_trader.close_on_opposite_signal(redis_client=rc, journal=j, symbol="CRUDEOILM", quant=q, ltp=8320.0), [])
+        with engine_config.use(replace(engine_config.EngineConfig(), flip_on_signal=True)):
+            self.assertEqual(paper_trader.close_on_opposite_signal(redis_client=rc, journal=j, symbol="CRUDEOILM", quant=q, ltp=8320.0), ["t1"])
+            same = dict(q, signal="SHORT")
+            self.assertEqual(paper_trader.close_on_opposite_signal(redis_client=rc, journal=j, symbol="CRUDEOILM", quant=same, ltp=8320.0), ["t1"][:0])
+
+    def test_location_set_is_fixed_and_replay_runs_with_flip(self):
+        from research.replay import replay, sweep_configs
+        from tests.test_replay import trending_history
+        cfgs = sweep_configs("location")
+        self.assertEqual(len(cfgs), 5)
+        rep = replay(trending_history(days=4), "CRUDEOILM", cfg=cfgs[3][1])
+        self.assertIn("equity", rep)

@@ -37,6 +37,8 @@ def check_limits(
     closed_trades: list[dict[str, Any]],
     open_positions: int,
     baseline_capital_inr: float,
+    side: str | None = None,
+    cooldown_same_side: bool = False,
 ) -> LimitCheck:
     if kill_switch_on():
         return LimitCheck(False, "kill switch is on")
@@ -45,10 +47,12 @@ def check_limits(
 
     today = now.astimezone(IST_TZ).date()
     todays: list[tuple[datetime, float]] = []
-    for t in closed_trades:
+    last_side = ""
+    for t in sorted(closed_trades, key=lambda x: str(x.get("closed_at") or "")):
         closed_at = parse_timestamp(t.get("closed_at"))
         if closed_at is not None and closed_at.astimezone(IST_TZ).date() == today:
             todays.append((closed_at, float(t.get("realized_pnl_inr", 0.0))))
+            last_side = str(t.get("side") or "")
     todays.sort(key=lambda x: x[0])
 
     if len(todays) >= MAX_TRADES_PER_DAY:
@@ -65,7 +69,9 @@ def check_limits(
             break
     if streak >= MAX_CONSECUTIVE_LOSSES:
         return LimitCheck(False, f"{streak} consecutive losses today")
-    if todays and todays[-1][1] < 0:
+    # Optional: the cooldown guards against re-entering the side that just lost, not against the opposite side.
+    opposite = bool(cooldown_same_side and side and last_side and side != last_side)
+    if todays and todays[-1][1] < 0 and not opposite:
         wait_until = todays[-1][0] + timedelta(minutes=COOLDOWN_MINUTES_AFTER_LOSS)
         if now < wait_until:
             return LimitCheck(False, f"cooldown after loss until {wait_until.astimezone(IST_TZ):%H:%M} IST")

@@ -24,8 +24,9 @@ from core.candles import candle_features, check_entry
 from core.levels import Level, build_levels, nearest_levels, session_vwap
 from core.measured_prob import MeasuredRates, setup_key
 from core.hour_outlook import describe as describe_outlook, hour_outlook
-from core.range_mode import range_setup, zone_levels
+from core.range_mode import range_setup, significant_zones, zone_levels
 from core.reversal import structure_shift
+from core import mtf as mtf_rules
 from core.price_action import confirmation_block, price_action_read
 from core.trend import fast_trend
 from core.sessions import InsufficientHistoryError, prepare_session_window, session_date
@@ -99,6 +100,9 @@ class VectorizedQuantSnapshot:
     hour_outlook: str = ""   # measured typical 1-hour range and where price sits in it
     range_setup: str = ""   # range-mode verdict (bounce plan or why not)
     reversal_setup: str = ""   # structure-shift verdict (core.reversal), when ENGINE_REVERSAL_MODE=on
+    mtf_reason: str = ""       # ENGINE_STRATEGY=mtf: the reason card (or why no trade)
+    mtf_expected: float | None = None  # expected-profit zone (not a target)
+    mtf_atr15: float | None = None
     pa_bullish: list[str] | None = None   # price-action patterns on the latest closed bar
     pa_bearish: list[str] | None = None
     candidate_plans: dict[str, Any] | None = None  # what a LONG / SHORT would look like now, taken or not
@@ -355,10 +359,11 @@ def _build_plan(cfg: Any, direction: str, price: float, atr: float, levels: list
         return plan_fixed(direction, price, risk, risk * cfg.atr_target_rr, min_rr=cfg.min_rr, label="VOLATILITY")
     return plan_trade(
         direction, price, atr, levels, min_stop_atr=cfg.min_stop_atr, max_stop_atr=cfg.max_stop_atr, min_rr=cfg.min_rr,
-        min_stop_points=cfg.min_stop_points, max_stop_points=cfg.max_stop_points,
+        min_stop_points=cfg.min_stop_points, max_stop_points=cfg.max_stop_points, min_reward_points=cfg.min_reward_points,
     )
 
 
+MTF_FAR_TARGET_POINTS: Final[float] = 1000.0  # placeholder; mtf trades have no fixed target
 _PLAN_SOURCE: Final[dict[str, str]] = {"levels": "STRUCTURE", "points": "FIXED_POINTS", "atr": "VOLATILITY"}
 
 
@@ -413,6 +418,7 @@ class QuantEngine:
         active_symbol = normalize_base_symbol(symbol) if symbol else self.symbol
         frame = ensure_canonical_frame(df)
         records = frame.to_dict(orient="records")
+        all_rows = records  # several sessions; the mtf strategy needs 1h/2h/3h structure over days
         cpr_ref: tuple[float, float, float] | None = None
         window = None
         if now is not None:
@@ -622,6 +628,39 @@ class QuantEngine:
                 pa_why = confirmation_block(direction, pa, cfg.pa_min_confirmations)
                 if pa_why:
                     plan_rejection = f"price action: {pa_why}"
+            if (cfg.min_room_points > 0 and (trend_bias != "NEUTRAL" or reversal_ok) and not range_ok
+                    and not plan_rejection):
+                # Location: a sell needs room to the next support zone, a buy to the next resistance zone.
+                zs = significant_zones(levels, current_rows, latest_atr)
+                if direction == "SHORT":
+                    ahead = [z for z in zs if z.high < latest_close]
+                    room = latest_close - max(z.high for z in ahead) if ahead else None
+                else:
+                    ahead = [z for z in zs if z.low > latest_close]
+                    room = min(z.low for z in ahead) - latest_close if ahead else None
+                if room is not None and room < cfg.min_room_points:
+                    kind = "support" if direction == "SHORT" else "resistance"
+                    plan_rejection = f"no room: {kind} zone {room:.0f} pts away (min {cfg.min_room_points:.0f})"
+            if (cfg.bounce_mode == "any" and trend_bias != "NEUTRAL" and plan_rejection.startswith("no room")
+                    and not reversal_ok
+                    and not zero_volume_fail_safe and not extreme_volatility_fail_safe):
+                # The trend entry is not valid here; trade the level instead (buy support / sell resistance on a
+                # confirming candle), whatever the trend label says.
+                b_side, b_plan, b_why = range_setup(
+                    latest_close, last_bar, latest_atr, levels, current_rows, vwap=session_vwap(current_rows),
+                    near_atr=cfg.range_near_atr, buffer_atr=cfg.range_buffer_atr,
+                    target_points=cfg.range_target_points, min_stop_points=cfg.range_min_stop_points,
+                    max_stop_points=cfg.range_max_stop_points, min_rr=cfg.range_min_rr,
+                    min_reward_points=cfg.range_min_reward_points, max_extension_atr=cfg.max_extension_atr,
+                )
+                if b_plan is not None:
+                    range_ok, direction = True, b_side
+                    stop_loss, target_price, rr_ratio = b_plan.stop, b_plan.target, b_plan.reward_risk
+                    extras["range_setup"] = (f"{b_side} level bounce ({plan_rejection}), risk {b_plan.risk:.0f} pts, "
+                                             f"target {b_plan.reward:.0f} pts")
+                    plan_source, plan_rejection = "LEVEL_BOUNCE", ""
+                else:
+                    extras["range_setup"] = b_why
 
         win_prob = 0.45
         if trend_bias != "NEUTRAL":
@@ -658,6 +697,27 @@ class QuantEngine:
             and (trend_bias != "NEUTRAL" or range_ok or reversal_ok)
             and not plan_rejection
         )
+        if cfg.strategy == "mtf" and now is not None:
+            # Only the multi-timeframe structure decides; the classic entries above are shown but never traded.
+            rows = all_rows
+            if any("contract" in r for r in rows):
+                newest = rows[-1].get("contract")
+                rows = [r for r in rows if r.get("contract") == newest]
+            md = mtf_rules.decide(rows, now)
+            extras["mtf_reason"], extras["mtf_expected"], extras["mtf_atr15"] = md.reason, md.expected, md.atr15 or None
+            if md.side is not None and not zero_volume_fail_safe and not extreme_volatility_fail_safe:
+                direction = md.side
+                sgn = 1.0 if md.side == "LONG" else -1.0
+                stop_loss = md.stop
+                # No fixed target: a far placeholder keeps the order geometry valid; the trade manager exits.
+                target_price = round(md.entry + sgn * MTF_FAR_TARGET_POINTS, 4)
+                rr_ratio = round(MTF_FAR_TARGET_POINTS / max(abs(md.entry - md.stop), 1e-4), 4)
+                plan_source, plan_rejection = f"MTF_{md.setup}", ""
+                passes_gate = True
+            else:
+                plan_source = "MTF"
+                plan_rejection = md.reason
+                passes_gate = False
         signal = direction if passes_gate else "NO_TRADE"
 
         return VectorizedQuantSnapshot(

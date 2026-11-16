@@ -125,7 +125,7 @@ def _replay(
         pnl = round(gross - costs, 2)
         risk_inr = abs(p.entry_price - p.initial_stop) * multiplier * p.lots
         equity += pnl
-        closed.append({"closed_at": when.isoformat(), "realized_pnl_inr": pnl})
+        closed.append({"closed_at": when.isoformat(), "realized_pnl_inr": pnl, "side": p.side})
         if p.setup:
             rates.add(p.setup, pnl / risk_inr if risk_inr else 0.0)
         entries.append({"event": "PAPER_CLOSED", "journal_ts": when.isoformat(), "trade_id": p.trade_id,
@@ -133,6 +133,18 @@ def _replay(
                         "gross_pnl_inr": gross, "costs_inr": costs,
                         "exit_reason": reason, "managed_reason": managed})
         pos = None
+
+    def snapshot(i: int, end: datetime) -> dict[str, Any] | None:
+        if snap_cache is not None and i in snap_cache:
+            return snap_cache[i]
+        window = df.iloc[max(0, i - WINDOW_BARS): i + 1]
+        try:
+            q = quant_engine.evaluate_frame(window, symbol=symbol, now=end, interval_minutes=INTERVAL_MIN).to_dict()
+        except Exception:  # includes InsufficientHistoryError
+            q = None
+        if snap_cache is not None:
+            snap_cache[i] = q
+        return q
 
     for i in range(n):
         row = df.iloc[i]
@@ -162,22 +174,19 @@ def _replay(
                         tighter = act.new_stop > p.stop_loss if p.side == "LONG" else act.new_stop < p.stop_loss
                         if tighter:
                             p.stop_loss = float(act.new_stop)
-            continue
+            if pos is None or not cfg.flip_on_signal or i < 120 or minutes >= FLATTEN_AT_MINUTES - 5:
+                continue
+            # ENGINE_FLIP_ON_SIGNAL: a valid opposite signal closes the open trade at the close, then may open the new side.
+            q_flip = snapshot(i, end)
+            if (q_flip is None or q_flip.get("signal") not in ("LONG", "SHORT") or q_flip.get("signal") == pos.side
+                    or q_flip.get("plan_rejection") or not q_flip.get("passes_expectancy_gate")):
+                continue
+            close(pos, cl - exit_slip if pos.side == "LONG" else cl + exit_slip, end, "MANAGED_EXIT",
+                  f"opposite {q_flip.get('signal')} signal")
 
         if i < 120 or minutes >= FLATTEN_AT_MINUTES - 5:  # warm-up; no new entries near the close
             continue
-        if snap_cache is not None and i in snap_cache:
-            q = snap_cache[i]
-        else:
-            window = df.iloc[max(0, i - WINDOW_BARS): i + 1]
-            try:
-                q = quant_engine.evaluate_frame(window, symbol=symbol, now=end, interval_minutes=INTERVAL_MIN).to_dict()
-            except InsufficientHistoryError:
-                q = None
-            except Exception:
-                q = None
-            if snap_cache is not None:
-                snap_cache[i] = q
+        q = snapshot(i, end)
         if q is None:
             continue
         if q.get("signal") not in ("LONG", "SHORT"):
@@ -415,6 +424,50 @@ def reversal_configs() -> list[tuple[str, engine_config.EngineConfig]]:
     ]
 
 
+def structure_configs() -> list[tuple[str, engine_config.EngineConfig]]:
+    """Seventh fixed list (2026-11-16, owner's rule): stop beyond the nearest resistance/support zone (never tighter
+    than 20 points, rejected over 35), target at the immediate opposing zone, no fixed 50-point target.
+    Fixed before looking at any result. Run once per trade-management setting (BE_AT_POINTS is read from env)."""
+    live = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY, level_mode="zones", max_risk_fraction=0.03,
+                   plan_mode="points", stop_points=30, target_points=50, min_rr=1.5, max_extension_atr=4.0,
+                   range_mode="on", range_target_points=50, range_max_stop_points=30, reversal_mode="on")
+    struct = replace(live, plan_mode="levels", min_stop_points=20.0, max_stop_points=35.0, min_rr=1.0)
+    return [
+        ("X1 live now: points 30/50 + reversal", live),
+        ("X2 structure stop 20-35, target next zone, min 1.0R, + reversal", struct),
+        ("X3 = X2 with min 1.5R", replace(struct, min_rr=1.5)),
+        ("X4 = X2 without reversal", replace(struct, reversal_mode="off")),
+    ]
+
+
+def reward_configs() -> list[tuple[str, engine_config.EngineConfig]]:
+    """Eighth fixed list (2026-11-16, owner's rule): take the trade when the immediate support (sell) or resistance
+    (buy) is at least 20 points away; stop beyond the opposite zone, 20-35 points. No reward:risk minimum."""
+    x2 = dict(structure_configs())["X2 structure stop 20-35, target next zone, min 1.0R, + reversal"]
+    return [("X5 structure stop 20-35, target next zone if >= 20 pts, + reversal", replace(x2, min_rr=0.0, min_reward_points=20.0))]
+
+
+def location_configs() -> list[tuple[str, engine_config.EngineConfig]]:
+    """Ninth fixed list (2026-11-16, owner's rules after the live session), fixed before looking at any result:
+    C  no sell within 20 pts of a support zone / no buy within 20 pts of a resistance zone; instead trade the bounce
+       at the level in any trend (confirming candle, stop beyond the zone 20-35 pts, target the next zone >= 20 pts)
+    A  a valid opposite signal closes the open trade (managed exit) and opens the new side
+    B  the cooldown after a loss blocks only the side that lost
+    The bounce settings are shared with the NEUTRAL range bounce, so Z3/Z4 change that too."""
+    live = dict(structure_configs())["X1 live now: points 30/50 + reversal"]
+    room = replace(live, min_room_points=20.0)
+    bounce = replace(room, bounce_mode="any", range_min_stop_points=20.0, range_max_stop_points=35.0,
+                     range_target_points=100.0, range_min_reward_points=20.0, range_min_rr=0.5)
+    ab = dict(flip_on_signal=True, cooldown_same_side=True)
+    return [
+        ("Z1 live now: points 30/50 + reversal", live),
+        ("Z2 = Z1 + 20-pt room check (skip only)", room),
+        ("Z3 = Z2 + bounce at the level in any trend (C)", bounce),
+        ("Z4 = Z3 + exit on opposite signal + same-side cooldown (A+B+C)", replace(bounce, **ab)),
+        ("Z5 = Z1 + exit on opposite signal + same-side cooldown (A+B)", replace(live, **ab)),
+    ]
+
+
 def sweep_configs(which: str = "main") -> list[tuple[str, engine_config.EngineConfig]]:
     """Fixed in advance, before looking at any result. Rule-only gate so plan and trend are compared like for like."""
     if which == "scalp":
@@ -427,6 +480,12 @@ def sweep_configs(which: str = "main") -> list[tuple[str, engine_config.EngineCo
         return live_configs()
     if which == "reversal":
         return reversal_configs()
+    if which == "structure":
+        return structure_configs()
+    if which == "reward":
+        return reward_configs()
+    if which == "location":
+        return location_configs()
     base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY)
     legacy = replace(engine_config.legacy(), prob_mode="measured", min_trades_for_prob=RULE_ONLY)
     return [
@@ -538,7 +597,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real
     ap.add_argument("--all", action="store_true", help="replay every stored contract and combine the trades")
     ap.add_argument("--diagnose", action="store_true", help="same signals with friction off, flipped side and random side")
     ap.add_argument("--sweep", action="store_true", help="compare the legacy engine and the upgraded settings (fixed list)")
-    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp", "pa", "range", "live", "reversal"), help="which fixed list --sweep runs")
+    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp", "pa", "range", "live", "reversal", "structure", "reward", "location"), help="which fixed list --sweep runs")
     ap.add_argument("--continuous", action="store_true", help="use the stored continuous series instead of per-contract files")
     ap.add_argument("--out", default="replay_report.json")
     a = ap.parse_args(argv)

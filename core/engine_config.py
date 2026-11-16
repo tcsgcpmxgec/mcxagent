@@ -48,6 +48,7 @@ class EngineConfig:
     min_stop_points: float = 0.0     # absolute floor in crude points, all modes (0 = off)
     max_stop_points: float = 0.0     # absolute cap in crude points, all modes (0 = off)
     min_rr: float = 1.5
+    min_reward_points: float = 0.0   # levels mode: the immediate opposing zone must be at least this far (0 = off)
     # Trend / entry
     trend_mode: str = "fast"         # fast: swing structure + VWAP side/slope + opening range | half: old half-window test
     candle_filter: bool = True       # close position, wick rejection at the nearest level
@@ -66,6 +67,14 @@ class EngineConfig:
     range_min_reward_points: float = 15.0   # ~2x the round-trip cost (7-8 pts): a smaller target cannot win net
     # Reversal (core.reversal): a fresh break of session structure against a lagging trend read
     reversal_mode: str = "off"       # off | on
+    # Location (owner's rule, 2026-11-16): never sell into support or buy into resistance
+    min_room_points: float = 0.0     # trend/reversal entry needs this much room to the next significant zone (0 = off)
+    bounce_mode: str = "off"         # off | any: when the trend entry is not valid, trade the bounce at the level in ANY trend
+    # Position handling
+    flip_on_signal: bool = False     # a valid opposite signal closes the open trade (managed exit) and opens the new side
+    cooldown_same_side: bool = False # the cooldown after a loss blocks only the side that lost
+    # Strategy: classic = trend/levels engine above; mtf = multi-timeframe structure only (core.mtf), no fixed target
+    strategy: str = "classic"
     # Probability
     prob_mode: str = "measured"      # measured: counted from paper trades | assumed: old guessed number
     min_trades_for_prob: int = 30
@@ -85,6 +94,7 @@ def from_env() -> EngineConfig:
         min_stop_points=_f("ENGINE_MIN_STOP_POINTS", 0.0),
         max_stop_points=_f("ENGINE_MAX_STOP_POINTS", 0.0),
         min_rr=_f("ENGINE_MIN_RR", 1.5),
+        min_reward_points=_f("ENGINE_MIN_REWARD_POINTS", 0.0),
         trend_mode=_s("ENGINE_TREND_MODE", "fast", TREND_MODES),
         candle_filter=_b("ENGINE_CANDLE_FILTER", True),
         max_extension_atr=_f("ENGINE_MAX_EXTENSION_ATR", 2.0),
@@ -100,6 +110,11 @@ def from_env() -> EngineConfig:
         range_min_rr=_f("ENGINE_RANGE_MIN_RR", 0.6),
         range_min_reward_points=_f("ENGINE_RANGE_MIN_REWARD_POINTS", 15.0),
         reversal_mode=_s("ENGINE_REVERSAL_MODE", "off", ("off", "on")),
+        min_room_points=_f("ENGINE_MIN_ROOM_POINTS", 0.0),
+        bounce_mode=_s("ENGINE_BOUNCE_MODE", "off", ("off", "any")),
+        flip_on_signal=_b("ENGINE_FLIP_ON_SIGNAL", False),
+        cooldown_same_side=_b("ENGINE_COOLDOWN_SAME_SIDE", False),
+        strategy=_s("ENGINE_STRATEGY", "classic", ("classic", "mtf")),
         prob_mode=_s("ENGINE_PROB_MODE", "measured", PROB_MODES),
         min_trades_for_prob=int(_f("ENGINE_MIN_TRADES_FOR_PROB", 30)),
         max_risk_fraction=_f("MAX_RISK_FRACTION", 0.02),
