@@ -51,6 +51,22 @@ class NewsTests(unittest.TestCase):
         feed.context(); feed.context()
         self.assertEqual(len(calls), 1)
 
+    def test_falls_back_to_bing_and_backs_off_after_a_429(self):
+        import core.news as news
+        calls = []
+        def fetch(url):
+            calls.append("google" if "google" in url else "bing")
+            if "google" in url:
+                raise OSError("HTTP Error 429: Too Many Requests")
+            return rss([("Oil jumps", "https://x/2", "Reuters", rfc(NOW - timedelta(minutes=5)))])
+        feed = NewsFeed(fetch=fetch, clock=lambda: NOW)
+        self.assertEqual(feed.context().status, "OK")
+        self.assertEqual((calls, feed.source), (["google", "bing"], "bing"))
+        feed._fetched_at = 0.0  # force the next refresh
+        feed.context()
+        self.assertEqual(calls[2:], ["bing"])  # google is skipped during the back-off
+        self.assertGreater(news.RATE_LIMIT_BACKOFF_S, 0)
+
     def test_term_flagging(self):
         self.assertTrue(flag_terms("Missile attack hits pipeline"))
         self.assertFalse(flag_terms("Oil prices edge higher"))

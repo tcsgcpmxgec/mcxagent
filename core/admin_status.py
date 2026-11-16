@@ -86,8 +86,11 @@ def build_status(
 
     rows.append(_row("redis", "Ledger store (Redis)", "OK" if redis_backend == "MEMORYSTORE" else "FAIL",
                      redis_backend, "In-memory fallback: ledger and daily limits reset on restart. Fix REDIS_HOST and the VPC connection."))
-    rows.append(_row("news", "News feed", "OK" if news_status == "OK" else "FAIL", news_status,
-                     "Headline veto is off while the feed is down. Check the service's outbound access."))
+    rows.append(_row("news", "News feed (display only)", "OK" if news_status == "OK" else "INFO",
+                     "headlines on the dashboard" if news_status == "OK" else f"{news_status}: no headlines shown",
+                     "" if news_status == "OK" else
+                     "News is not a trading rule; trading is unaffected. Google News sometimes rate-limits Cloud Run "
+                     "(HTTP 429); the Bing fallback and a 30-minute back-off are tried automatically."))
 
     crow = []
     for sym, c in (contracts or {}).items():
