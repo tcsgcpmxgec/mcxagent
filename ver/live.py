@@ -114,7 +114,7 @@ class VerRunner:
                 pos = paper_trader.open_position(
                     redis_client=rc, journal=self.o.journal, symbol=sym, side=side, ltp=ltp, stop_points=NO_STOP_POINTS,
                     lots=self.cfg.lots, atr=0.0, bar_ts=bars[-1].t.isoformat(), reason=f"VER: {why}",
-                    context={**ctx, "engine": "VER"}, strategy_tag=f"{TAG}|5m|{side}")
+                    context={**ctx, "engine": "VER"}, strategy_tag=f"{TAG}|5m|{side}|{ctx.get('session')}")
                 action = "ENTER"
                 rep["last_decision"] = {"action": "ENTER", "side": side, "reason": why, "time": now.astimezone(IST_TZ).strftime("%H:%M:%S"),
                                         "trade_id": pos.trade_id}

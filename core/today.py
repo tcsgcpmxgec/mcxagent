@@ -169,7 +169,8 @@ def build_today(
         "today": {"trades": len(todays), "gross_inr": round(gross, 2), "costs_inr": round(costs, 2), "net_inr": round(net, 2)},
         "open_positions": [position_view(p) for p in open_positions],
         "closed_today": [
-            {"engine": str(t.get("setup") or "cmv").split("|")[0].upper(), "symbol": t.get("symbol"), "side": t.get("side"), "lots": t.get("lots"), "entry": t.get("entry_price"), "exit": t.get("exit_price"),
+            {"engine": "-".join(x for x in (str(t.get("setup") or "cmv").split("|")[0].upper(),
+                                            (str(t.get("setup") or "").split("|") + ["", "", "", ""])[3]) if x), "symbol": t.get("symbol"), "side": t.get("side"), "lots": t.get("lots"), "entry": t.get("entry_price"), "exit": t.get("exit_price"),
              "reason": t.get("exit_reason"), "r": t.get("realized_r_multiple"), "points": t.get("realized_points"),
              "gross_inr": t.get("gross_pnl_inr", t.get("realized_pnl_inr")), "costs_inr": t.get("costs_inr", 0.0),
              "net_inr": t.get("realized_pnl_inr"), "closed_at": t.get("closed_at")}

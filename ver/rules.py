@@ -108,6 +108,12 @@ def live_rsi(last: Bar5, price: float) -> float:
     return 100.0 if lo == 0 else 100 - 100 / (1 + g / lo)
 
 
+def session_of(t: datetime) -> str:
+    """LONDON 12:30-18:00 IST, US from 18:00 IST, else ASIA (label only; the window setting decides trading)."""
+    m = t.astimezone(IST_TZ).hour * 60 + t.astimezone(IST_TZ).minute
+    return "US" if m >= 18 * 60 else "LONDON" if m >= 12 * 60 + 30 else "ASIA"
+
+
 def eia_time(d: Any) -> time | None:
     if d.weekday() != 2:
         return None
@@ -121,7 +127,8 @@ def entry_signal(bars: list[Bar5], cfg: VerConfig) -> tuple[str | None, str, dic
     x = bars[-1]
     end = x.end
     ctx = {"close": x.c, "vwap": round(x.vwap, 2), "ema": round(x.ema, 2), "rsi": round(x.rsi, 1),
-           "bias": "LONG" if x.c > x.vwap else "SHORT" if x.c < x.vwap else "NONE", "bar": x.t.strftime("%H:%M")}
+           "bias": "LONG" if x.c > x.vwap else "SHORT" if x.c < x.vwap else "NONE", "bar": x.t.strftime("%H:%M"),
+           "session": session_of(end)}
     if not (_hm(cfg.start) <= end.time() <= _hm(cfg.last_entry)):
         return None, f"outside the entry window {cfg.start}-{cfg.last_entry}", ctx
     eia = eia_time(end.date())

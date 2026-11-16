@@ -32,7 +32,8 @@ class VerRuleTests(unittest.TestCase):
         t = datetime(2026, 11, 17, 18, 55, tzinfo=IST_TZ)
         buy = rules.Bar5(t, 8100, 8106, 8094, 8104, 10, vwap=8090.0, ema=8096.0, rsi=52.0)   # above VWAP, dipped to EMA, held
         side, why, ctx = rules.entry_signal(self.bars(buy), self.cfg)
-        self.assertEqual((side, ctx["bias"]), ("LONG", "LONG"), why)
+        self.assertEqual((side, ctx["bias"], ctx["session"]), ("LONG", "LONG", "US"), why)
+        self.assertEqual(rules.session_of(datetime(2026, 11, 17, 13, 0, tzinfo=IST_TZ)), "LONDON")
         sell = rules.Bar5(t, 8100, 8106, 8094, 8095, 10, vwap=8110.0, ema=8100.0, rsi=45.0)  # below VWAP, rose to EMA, held
         self.assertEqual(rules.entry_signal(self.bars(sell), self.cfg)[0], "SHORT")
         hot = rules.Bar5(t, 8100, 8106, 8094, 8104, 10, vwap=8090.0, ema=8096.0, rsi=68.0)   # RSI overextended
