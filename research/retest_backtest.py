@@ -93,8 +93,22 @@ def _retest(w: list[dict[str, float]], levels: list[Level], atr: float) -> tuple
     return (best[1], best[2], best[3], best[4]) if best else None
 
 
-def signals(df: pd.DataFrame) -> list[dict[str, Any]]:
-    """Every first-time break & retest trigger, with ATR, VWAP and the retest extreme at that bar."""
+def _profile(df: pd.DataFrame, i: int) -> dict[str, float] | None:
+    """POC / value area from the trailing 700 bars, exactly as the engine's window does (24 bins)."""
+    from quant_engine import compute_vectorized_volume_profile_poc
+    frame = df.iloc[max(0, i - 699):i + 1][["timestamp", "open", "high", "low", "close", "volume"]]
+    try:
+        return compute_vectorized_volume_profile_poc(frame, num_bins=24)
+    except Exception:
+        return None
+
+
+def signals(df: pd.DataFrame, with_profile: bool = False) -> list[dict[str, Any]]:
+    """Every first-time break & retest trigger, with ATR, VWAP and the retest extreme at that bar.
+
+    Extra fields for layered tests: `immediate` (no other level lies between the retested level and price), `room` (points to the
+    next level ahead in the trade direction), `range12` (last hour's high-low), `atr_rel` (ATR / median ATR of ~3 days) and,
+    with `with_profile`, the POC position. POC/VAH/VAL also join the level list when `with_profile` is set."""
     rows = df[["timestamp", "open", "high", "low", "close", "volume", "day"]].to_dict("records")
     n = len(rows)
     atr = [0.0] * n
@@ -110,6 +124,7 @@ def signals(df: pd.DataFrame) -> list[dict[str, Any]]:
     prior = {d: day_hlc[days[k - 1]] for k, d in enumerate(days) if k > 0}
     out: list[dict[str, Any]] = []
     fired: set[tuple[Any, float, int]] = set()
+    prof: dict[str, float] | None = None
     cum_pv = cum_v = 0.0
     last_day = None
     for i in range(n):
@@ -128,6 +143,12 @@ def signals(df: pd.DataFrame) -> list[dict[str, Any]]:
         levels = [Level(ph, "PRIOR_HIGH"), Level(pl, "PRIOR_LOW"), Level(pc, "PRIOR_CLOSE"), Level(vwap, "VWAP")]
         levels += [Level(v, k) for k, v in pivot_levels(ph, pl, pc).items()]
         levels += swing_points(win)
+        if with_profile:
+            if i % 12 == 0 or prof is None:
+                prof = _profile(df, i)
+            if prof:
+                levels += [Level(float(prof["poc_price"]), "POC"), Level(float(prof["value_area_high"]), "VAH"),
+                           Level(float(prof["value_area_low"]), "VAL")]
         hit = _retest(win, levels, atr[i])
         if not hit:
             continue
@@ -136,8 +157,18 @@ def signals(df: pd.DataFrame) -> list[dict[str, Any]]:
         if key in fired:
             continue
         fired.add(key)
+        close = r["close"]
+        others = [lv.price for lv in levels if abs(lv.price - L) > 0.1 * atr[i]]
+        between = [x for x in others if (L < x < close if side == 1 else close < x < L)]
+        ahead = [x for x in others if (x > close if side == 1 else x < close)]
+        room = (min(ahead) - close) if (ahead and side == 1) else (close - max(ahead)) if ahead else 3 * atr[i]
+        hist = atr[max(0, i - 864):i + 1]
         out.append({"i": i, "side": "LONG" if side == 1 else "SHORT", "level": L, "kind": kind, "extreme": extreme,
-                    "atr": atr[i], "vwap": vwap, "ext_atr": abs(r["close"] - vwap) / atr[i] if atr[i] else 0.0})
+                    "atr": atr[i], "vwap": vwap, "ext_atr": abs(close - vwap) / atr[i] if atr[i] else 0.0,
+                    "immediate": not between, "room": room,
+                    "range12": max(x["high"] for x in rows[max(0, i - 11):i + 1]) - min(x["low"] for x in rows[max(0, i - 11):i + 1]),
+                    "atr_rel": atr[i] / st.median(hist) if hist else 1.0,
+                    "poc_side": (None if not prof else ("above" if close > prof["poc_price"] else "below"))})
     return out
 
 
