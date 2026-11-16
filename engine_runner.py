@@ -1,17 +1,14 @@
-"""Automated Live-Monitoring & Decision Support Engine Runner (`engine_runner.py`).
+"""Live loop of the Curve + Momentum + Volatility engine (cmv). The only thing that opens, sizes or closes a trade.
 
-Implements an asynchronous background monitoring loop for Cloud Run (`asia-south1`)
-anchored to the ₹20,000.00 capital baseline:
-1. Periodically polls live ticks (`fetch_live_tick`) and 5-minute intraday candles
-   (`fetch_intraday_candles`) from Zerodha Kite (`KiteDataFeed`). Live-only: no cached or seeded data.
-   A freshness gate blocks every signal unless data is live Kite data and recent.
-2. Updates Redis Memorystore tick buffers and marks open paper positions to market.
-3. Computes vectorized quantitative metrics (`QuantEngine`: CPR compression, 14-period ATR,
-   Volume Profile POC, and E >= 0.35R expectancy gate).
-4. Invokes the Vertex AI RAG-grounded `DeterministicAuditCouncilOrchestrator`
-   (`gemini-2.5-pro`, `temperature=0.0`, 4/4 unanimous consensus).
-5. Dispatches interactive Telegram alerts (`dispatch_council_alert`) with
-   ("✅ Execute via Broker", "❌ Dismiss") buttons when trade setups clear all gates.
+Every POLL seconds (default 5) for each symbol:
+  1. gates: market hours, Kite session (fail closed, logged)
+  2. contracts: M1 / M2 from today's Kite instruments dump with the roll rule (cmv.contracts); a roll is journaled
+  3. live prices: M1 and M2 over the Kite WebSocket, REST quote fallback, never older than the freshness limits
+  4. open position: daily-loss hard stop, 23:15 flatten, stop and ATR trail on the live price (cmv.decision.on_price)
+  5. when a working bar (15 min) has closed: M1/M2 candles from Kite -> cmv.decision.on_bar -> ENTER / EXIT / HOLD /
+     BLOCK / SKIP / NONE, journaled with the reason, trend, spread, curve, ATR and lots; the bar's M1, M2, spread and
+     curve signal are journaled too (CURVE_BAR) for the pre- and post-market analysis
+No LLM call is on this path.
 """
 
 from __future__ import annotations
@@ -19,772 +16,384 @@ from __future__ import annotations
 import argparse
 import asyncio
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import logging
 import os
 import time
 from typing import Any, Final, Sequence
 
-from agents.council_orchestrator import DeterministicAuditCouncilOrchestrator
+from cmv import decision
+from cmv.bars import Bar, closed, from_rows
+from cmv.config import CmvConfig
+from cmv.contracts import CurvePair, futures_from_dump, select
+from cmv.ticks import PriceStream
+from core import paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
+from core.freshness import IST_TZ
 from core.journal import DecisionJournal
-from core.narrator import why_no_trade
-from core.freshness import (
-    STATUS_MARKET_CLOSED,
-    STATUS_NO_LIVE_DATA,
-    STATUS_OK,
-    STATUS_SESSION_EXPIRED,
-    check_freshness,
-    interval_minutes,
-    parse_timestamp,
-)
-from core import paper_trader
-from core.events import MODE_NORMAL, event_state
 from core.news import NewsFeed
-from core.sessions import InsufficientHistoryError
 from data_feed import KiteDataFeed, NoLiveDataError
-from core import engine_config
-from core.measured_prob import MeasuredRates
-from quant_engine import QuantEngine
-from rag_knowledge import MCXRAGKnowledgeBase
 from services.redis_client import INITIAL_PAPER_CAPITAL_INR, MemorystoreRedisClient
-from telegram_webhook import dispatch_council_alert
 
 logger = logging.getLogger("mcxagent.engine_runner")
 
-IST_TZ: Final[timezone] = timezone(timedelta(hours=5, minutes=30))
-DEFAULT_MONITORED_SYMBOLS: Final[tuple[str, ...]] = ("CRUDEOIL", "CRUDEOILM")
-DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = float(
-    os.getenv("ENGINE_POLL_INTERVAL_SECONDS", "60.0")
-)
+DEFAULT_MONITORED_SYMBOLS: Final[tuple[str, ...]] = tuple(
+    s.strip() for s in os.getenv("ENGINE_SYMBOLS", "CRUDEOILM").split(",") if s.strip())
+DEFAULT_POLL_INTERVAL_SECONDS: Final[float] = float(os.getenv("ENGINE_POLL_INTERVAL_SECONDS", "5"))
+FLATTEN_AT_IST_MINUTES: Final[int] = int(os.getenv("FLATTEN_AT_IST_MINUTES", str(23 * 60 + 15)))
+PAPER_AUTO_TRADE: Final[bool] = os.getenv("PAPER_AUTO_TRADE", "true").strip().lower() in ("1", "true", "yes", "on")
+BAR_SETTLE_S: Final[float] = 5.0          # wait this long after a bar closes before asking Kite for it
+BAR_GIVE_UP_S: Final[float] = 120.0       # if the closed bar is still missing after this, skip the bar (logged)
+JOURNAL_FLUSH_S: Final[float] = 60.0
+CANDLE_DAYS: Final[int] = 12              # working-bar history requested from Kite (MA60 on 15m needs ~2 sessions)
+DAILY_DAYS: Final[int] = 90
 
-
-STATUS_INSUFFICIENT_HISTORY = "INSUFFICIENT_HISTORY"
-# ASSUMPTION: flatten paper positions at 23:15 IST (MCX closes 23:30 or 23:55 depending on US DST).
-FLATTEN_AT_IST_MINUTES = int(os.getenv("FLATTEN_AT_IST_MINUTES", str(23 * 60 + 15)))
-EVENT_POLL_SECONDS = float(os.getenv("EVENT_POLL_SECONDS", "15"))  # faster evaluation during EIA/event windows
-POSITION_POLL_SECONDS = float(os.getenv("POSITION_POLL_SECONDS", "5"))
-PAPER_AUTO_TRADE = os.getenv("PAPER_AUTO_TRADE", "true").strip().lower() in ("1", "true", "yes", "on")
+STATUS_MARKET_CLOSED = "MARKET_CLOSED"
+STATUS_SESSION_EXPIRED = "SESSION_EXPIRED"
+STATUS_NO_LIVE_DATA = "NO_LIVE_DATA"
 
 
 def _default_journal() -> DecisionJournal:
     bucket = (os.getenv("GCS_HISTORICAL_BUCKET") or "").strip()
     if not bucket or os.getenv("APP_ENV", "production").lower() == "test":
-        return DecisionJournal()  # disabled
+        return DecisionJournal()
     return DecisionJournal.for_bucket(bucket, os.getenv("GCP_PROJECT_ID") or None)
 
 
 def is_mcx_market_open(now_utc: datetime | None = None) -> bool:
-    """Return True if current IST time falls within MCX Crude Oil trading hours (Mon-Fri, 09:00-23:55 IST)."""
-    dt_utc = now_utc or datetime.now(timezone.utc)
-    dt_ist = dt_utc.astimezone(IST_TZ)
-    if dt_ist.weekday() >= 5:  # Saturday (5) or Sunday (6)
+    """Mon-Fri, 09:00-23:55 IST."""
+    ist = (now_utc or datetime.now(timezone.utc)).astimezone(IST_TZ)
+    if ist.weekday() >= 5:
         return False
-    minutes_of_day = dt_ist.hour * 60 + dt_ist.minute
-    return (9 * 60) <= minutes_of_day <= (23 * 60 + 55)
+    m = ist.hour * 60 + ist.minute
+    return 9 * 60 <= m <= 23 * 60 + 55
 
 
-@dataclass(slots=True)
-class LiveData:
-    """Result of the live-data gates. `ok` is False whenever no signal may be produced."""
-
-    ok: bool
-    status: str
-    reason: str = ""
-    tick: dict[str, Any] | None = None
-    ltp: float = 0.0
-    tick_source: str = "NONE"
-    tick_ts: Any = None
-    candle_df: Any = None
-    candle_source: str = "NONE"
-    last_candle_ts: Any = None
-
-
-VIEW_KEYS: Final[tuple[str, ...]] = (
-    "regime", "trend_bias", "signal", "atr_14", "poc_price", "stop_loss", "target_price", "reward_to_risk_ratio",
-    "win_probability", "expectancy_r", "passes_expectancy_gate", "nearest_support", "nearest_support_kind",
-    "nearest_resistance", "nearest_resistance_kind", "volatility_state", "volatility_ratio", "plan_source", "plan_rejection",
-    "trend_detail", "probability_basis", "candidate_plans", "candle_close_pos", "pa_bullish", "pa_bearish", "range_setup", "reversal_setup", "mtf_reason", "mtf_expected", "mtf_atr15", "hour_outlook",
-)
-
-
-@dataclass(slots=True)
-class SymbolCycleReport:
-    """Telemetry report for a single symbol evaluation in a monitoring cycle."""
-
-    symbol: str
-    timestamp: str
-    ltp: float
-    tick_source: str
-    candle_source: str
-    atr_14: float
-    cpr_width_pct: float
-    cpr_is_compressed: bool
-    poc_price: float
-    expectancy_r: float
-    passes_quant_gate: bool
-    council_decision: str
-    unanimous_consensus: bool
-    votes_for_approve: int
-    total_agents: int
-    direction: str
-    telegram_dispatched: bool
-    telegram_signal_id: str | None = None
-    rationale: str = ""
-    auto_closed_trades: list[str] = field(default_factory=list)
-    status: str = "OK"
-    status_reason: str = ""
-    view: dict[str, Any] = field(default_factory=dict)  # what the engine sees now (levels, plan, why no trade)
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-    @classmethod
-    def blocked(
-        cls,
-        symbol: str,
-        status: str,
-        reason: str,
-        *,
-        ltp: float = 0.0,
-        tick_source: str = "NONE",
-        candle_source: str = "NONE",
-    ) -> "SymbolCycleReport":
-        """A cycle that produced no signal because data was missing, stale or the market was closed."""
-        return cls(
-            symbol=symbol,
-            timestamp=datetime.now(timezone.utc).isoformat(),
-            ltp=ltp,
-            tick_source=tick_source,
-            candle_source=candle_source,
-            atr_14=0.0,
-            cpr_width_pct=0.0,
-            cpr_is_compressed=False,
-            poc_price=0.0,
-            expectancy_r=0.0,
-            passes_quant_gate=False,
-            council_decision="NO_DECISION",
-            unanimous_consensus=False,
-            votes_for_approve=0,
-            total_agents=0,
-            direction="NO_TRADE",
-            telegram_dispatched=False,
-            rationale=reason,
-            status=status,
-            status_reason=reason,
-        )
+def last_bar_end(now: datetime, minutes: int) -> datetime:
+    """End time of the newest working bar that has closed by `now` (bars anchored at 09:00 IST)."""
+    ist = now.astimezone(IST_TZ)
+    anchor = ist.replace(hour=9, minute=0, second=0, microsecond=0)
+    k = int((ist - anchor) // timedelta(minutes=minutes))
+    return anchor + timedelta(minutes=minutes * k)
 
 
 @dataclass(slots=True)
 class EngineRunnerState:
-    """Live state of the background `LiveEngineRunner` daemon."""
-
     running: bool = False
     cycle_count: int = 0
     started_at: str | None = None
     last_cycle_at: str | None = None
     last_cycle_duration_ms: float = 0.0
     poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS
-    monitored_symbols: list[str] = field(
-        default_factory=lambda: list(DEFAULT_MONITORED_SYMBOLS)
-    )
-    alerts_dispatched_count: int = 0
+    monitored_symbols: list[str] = field(default_factory=lambda: list(DEFAULT_MONITORED_SYMBOLS))
     last_reports: dict[str, dict[str, Any]] = field(default_factory=dict)
     last_error: str | None = None
+    engine: str = "cmv"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 class LiveEngineRunner:
-    """Asynchronous background monitoring loop orchestrating Kite feed, Quant, RAG Council, and Telegram."""
-
     def __init__(
         self,
         *,
         symbols: Sequence[str] = DEFAULT_MONITORED_SYMBOLS,
         poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS,
-        interval: str = "5minute",
         project_id: str | None = None,
         location: str = "asia-south1",
         data_feed: KiteDataFeed | None = None,
         redis_client: MemorystoreRedisClient | None = None,
-        council_orchestrator: DeterministicAuditCouncilOrchestrator | None = None,
-        dispatch_alerts: bool | None = None,
         journal: DecisionJournal | None = None,
         respect_market_hours: bool | None = None,
         clock: Any | None = None,
+        cfg: CmvConfig | None = None,
     ) -> None:
         self._clock = clock or (lambda: datetime.now(timezone.utc))
-        self.project_id = (
-            project_id
-            or os.getenv("GCP_PROJECT_ID")
-            or os.getenv("GOOGLE_CLOUD_PROJECT")
-            or "mcx01-514711"
-        )
+        self.project_id = project_id or os.getenv("GCP_PROJECT_ID") or os.getenv("GOOGLE_CLOUD_PROJECT") or "mcx01-514711"
         self.location = location
+        self.cfg = cfg or CmvConfig.from_env()
         self.symbols = [normalize_base_symbol(s) for s in symbols]
         self.poll_interval_seconds = max(float(poll_interval_seconds), 1.0)
-        self.interval = interval
-        # Telegram alerts stay OFF by default: win probability is still a fixed rule, not a measured value.
-        # Set ENGINE_ALERTS_ENABLED=true to turn them on. Decisions are journaled either way.
-        self.dispatch_alerts = (
-            dispatch_alerts
-            if dispatch_alerts is not None
-            else os.getenv("ENGINE_ALERTS_ENABLED", "false").lower() in ("1", "true", "yes")
-        )
         self.journal = journal or _default_journal()
-        self.respect_market_hours = (
-            respect_market_hours
-            if respect_market_hours is not None
-            else os.getenv("RESPECT_MCX_MARKET_HOURS", "true").lower() in ("1", "true", "yes")
-        )
-
+        self.respect_market_hours = (respect_market_hours if respect_market_hours is not None
+                                     else os.getenv("RESPECT_MCX_MARKET_HOURS", "true").lower() in ("1", "true", "yes"))
         self.data_feed = data_feed or KiteDataFeed(project_id=self.project_id)
         self.redis_client = redis_client or MemorystoreRedisClient()
         self.redis_client.initialize_paper_ledger(force_reset=False)
-
-        if council_orchestrator is not None:
-            self.council = council_orchestrator
-        else:
-            rag_kb = MCXRAGKnowledgeBase(
-                project_id=self.project_id,
-                location=self.location,
-            )
-            self.council = DeterministicAuditCouncilOrchestrator(
-                rag_knowledge=rag_kb,
-                project_id=self.project_id,
-                location=self.location,
-            )
-
-        self.state = EngineRunnerState(
-            running=False,
-            poll_interval_seconds=self.poll_interval_seconds,
-            monitored_symbols=list(self.symbols),
-        )
-        self._task: asyncio.Task[None] | None = None
-        self._stop_event = asyncio.Event()
-        # Deduplication key: symbol -> last alerted (latest_timestamp, direction)
-        self._last_alerted_bar: dict[str, tuple[str, str]] = {}
-        self._last_paper_bar: dict[str, str] = {}
-        self.news_feed = NewsFeed()
+        self.state = EngineRunnerState(poll_interval_seconds=self.poll_interval_seconds, monitored_symbols=list(self.symbols))
+        self.news_feed = NewsFeed()  # display only: news never opens, sizes or closes a trade
         self.feed = LiveFeed(clock=lambda: self._clock().astimezone(IST_TZ))
         self.journal.add_listener(self.feed.on_journal)
-        # Last observed connection facts per symbol (read by /api/connection/status; no network calls).
+        self.stream = PriceStream(self.data_feed, clock=lambda: self._clock().astimezone(IST_TZ))
+        self._task: asyncio.Task[None] | None = None
+        self._stop_event = asyncio.Event()
+        self._pairs: dict[str, tuple[date, CurvePair]] = {}
+        self._last_bar: dict[str, datetime] = {}
+        self._daily: dict[tuple[str, date], list[Bar]] = {}
         self._connection: dict[str, dict[str, Any]] = {}
+        self._last_blocked: dict[str, tuple[str, float]] = {}
+        self._last_flush = 0.0
 
-    def _record_blocked(
-        self,
-        symbol: str,
-        status: str,
-        reason: str,
-        *,
-        ltp: float = 0.0,
-        tick_source: str = "NONE",
-        candle_source: str = "NONE",
-        tick_ts: Any = None,
-        last_candle_ts: Any = None,
-    ) -> SymbolCycleReport:
-        """Record a no-signal cycle. WARNING for data problems; closed market is routine (INFO)."""
-        level = logging.INFO if status == STATUS_MARKET_CLOSED else logging.WARNING
-        logger.log(level, "No signal for %s: %s (%s)", symbol, status, reason)
-        conn = self._connection.setdefault(symbol, {})
-        conn.update(
-            {
-                "status": status,
-                "status_reason": reason,
-                "tick_source": tick_source,
-                "candle_source": candle_source,
-            }
-        )
-        if tick_ts is not None:
-            conn["tick_ts"] = str(tick_ts)
-        if last_candle_ts is not None:
-            conn["last_candle_ts"] = str(last_candle_ts)
-        report = SymbolCycleReport.blocked(
-            symbol, status, reason, ltp=round(ltp, 2), tick_source=tick_source, candle_source=candle_source
-        )
-        self.state.last_reports[symbol] = report.to_dict()
-        self.journal.record({"event": "CYCLE_BLOCKED", "symbol": symbol, "status": status, "reason": reason,
-                             "ltp": round(ltp, 2), "tick_ts": tick_ts, "last_candle_ts": last_candle_ts})
-        return report
+    # ------------------------------------------------------------------ helpers
+    def _blocked(self, sym: str, status: str, reason: str) -> dict[str, Any]:
+        rep = {"symbol": sym, "status": status, "status_reason": reason, "timestamp": self._clock().isoformat()}
+        self.state.last_reports[sym] = {**self.state.last_reports.get(sym, {}), **rep}
+        self._connection.setdefault(sym, {}).update({"status": status, "status_reason": reason})
+        prev = self._last_blocked.get(sym)
+        if status != STATUS_MARKET_CLOSED and (prev is None or prev[0] != status or time.monotonic() - prev[1] > 300):
+            self._last_blocked[sym] = (status, time.monotonic())
+            self.journal.record({"event": "CYCLE_BLOCKED", "symbol": sym, "status": status, "reason": reason})
+        return rep
 
-    def connection_status(self) -> dict[str, Any]:
-        """Connection health from the last cycle. Makes no network calls and exposes no secrets."""
+    def _pair(self, sym: str, today: date) -> CurvePair:
+        hit = self._pairs.get(sym)
+        if hit and hit[0] == today:
+            return hit[1]
+        pair = select(futures_from_dump(self.data_feed.mcx_instruments(), sym), today, self.cfg.roll_trading_days)
+        prev = hit[1] if hit else None
+        if prev is None or prev.m1.tradingsymbol != pair.m1.tradingsymbol:
+            self.journal.record({
+                "event": "CURVE_ROLL" if prev is not None or pair.rolled else "CURVE_CONTRACTS", "symbol": sym,
+                "m1": pair.m1.tradingsymbol, "m1_expiry": str(pair.m1.expiry),
+                "m2": pair.m2.tradingsymbol if pair.m2 else None, "m2_expiry": str(pair.m2.expiry) if pair.m2 else None,
+                "rolled": pair.rolled, "roll_trading_days": self.cfg.roll_trading_days,
+                "previous_m1": prev.m1.tradingsymbol if prev else None})
+        self._pairs[sym] = (today, pair)
+        return pair
+
+    def _candles(self, sym: str, token: int, interval: str, days: int) -> list[dict[str, Any]]:
+        now = self._clock().astimezone(IST_TZ)
+        df = self.data_feed.fetch_intraday_candles(sym, interval=interval, instrument_token=token,
+                                                   from_date=now - timedelta(days=days), to_date=now)
+        return df.to_dict(orient="records")
+
+    def _daily_bars(self, sym: str, token: int, today: date) -> list[Bar]:
+        key = (f"{sym}:{token}", today)
+        if key not in self._daily:
+            rows = self._candles(sym, token, "day", DAILY_DAYS)
+            self._daily = {k: v for k, v in self._daily.items() if k[1] == today}
+            self._daily[key] = [b for b in from_rows(rows, 24 * 60) if b.start.date() < today]  # closed sessions only
+        return self._daily[key]
+
+    def _flush(self, force: bool = False) -> None:
+        if force or time.monotonic() - self._last_flush >= JOURNAL_FLUSH_S:
+            self.journal.flush()
+            self._last_flush = time.monotonic()
+
+    # ------------------------------------------------------------------ one symbol
+    async def evaluate_symbol(self, sym: str) -> dict[str, Any]:
         now = self._clock()
-        symbols: dict[str, Any] = {}
-        for sym in self.symbols:
-            info = dict(self._connection.get(sym, {}))
-            tick_dt = parse_timestamp(info.get("tick_ts"))
-            info["tick_age_s"] = round((now - tick_dt).total_seconds(), 1) if tick_dt else None
-            contract = (getattr(self.data_feed, "_cached_mcx_contracts", {}) or {}).get(sym)
-            if contract:
-                info["active_contract"] = contract.get("tradingsymbol")
-                info["expiry"] = contract.get("expiry")
-                info["days_to_expiry"] = contract.get("days_to_expiry")
-            symbols[sym] = info
-        return {
-            **self.data_feed.session.snapshot(),
-            "market_open": is_mcx_market_open(now),
-            "respect_market_hours": self.respect_market_hours,
-            "cycle_count": self.state.cycle_count,
-            "symbols": symbols,
-        }
-
-    async def acquire_live_data(self, base_symbol: str) -> "LiveData":
-        """Run every gate (market hours, session, live tick, live candles, freshness). Fails closed.
-
-        Used by the engine loop AND the manual audit endpoint so both obey the same rules.
-        """
-        now = self._clock()
+        ist = now.astimezone(IST_TZ)
         if self.respect_market_hours and not is_mcx_market_open(now):
-            return LiveData(False, STATUS_MARKET_CLOSED, "outside MCX trading hours")
-        session = self.data_feed.session
-        if not session.is_active:
-            return LiveData(
-                False,
-                STATUS_SESSION_EXPIRED,
-                f"Kite session is {session.state.value}; log in again to resume signals",
-            )
+            return self._blocked(sym, STATUS_MARKET_CLOSED, "outside MCX trading hours")
+        if not self.data_feed.session.is_active:
+            return self._blocked(sym, STATUS_SESSION_EXPIRED,
+                                 f"Kite session is {self.data_feed.session.state.value}; log in to resume")
         try:
-            raw_tick = await asyncio.to_thread(self.data_feed.fetch_live_tick, base_symbol)
-        except NoLiveDataError as exc:
-            return LiveData(False, STATUS_NO_LIVE_DATA, str(exc))
-        tick: dict[str, Any] = (
-            raw_tick.to_dict() if hasattr(raw_tick, "to_dict") and callable(raw_tick.to_dict) else dict(raw_tick)
-        )
-        ltp = float(tick.get("ltp", tick.get("last_price", 0.0)))
-        tick_source = str(tick.get("source", "UNKNOWN"))
-        tick_ts = tick.get("timestamp")
+            pair = await asyncio.to_thread(self._pair, sym, ist.date())
+            legs = [(pair.m1.tradingsymbol, pair.m1.instrument_token)]
+            if pair.m2:
+                legs.append((pair.m2.tradingsymbol, pair.m2.instrument_token))
+            self.stream.ensure_subscribed([t for _, t in legs])
+            prices, source = await asyncio.to_thread(self.stream.prices, legs)
+        except (NoLiveDataError, ValueError) as exc:
+            return self._blocked(sym, STATUS_NO_LIVE_DATA, str(exc))
+        ltp = prices[pair.m1.tradingsymbol]
+        m2_ltp = prices.get(pair.m2.tradingsymbol) if pair.m2 else None
+        live_spread = round(ltp - m2_ltp, 2) if m2_ltp is not None else None
+        self._connection[sym] = {"status": "OK", "status_reason": "", "tick_source": source, "tick_ts": now.isoformat(),
+                                 "ws_state": self.stream.ws_state, "active_contract": pair.m1.tradingsymbol,
+                                 "expiry": str(pair.m1.expiry), "m2_contract": pair.m2.tradingsymbol if pair.m2 else None}
+        closed_ids = self._manage(sym, ltp, now)
+
+        rep = self.state.last_reports.get(sym, {})
+        bar_end = last_bar_end(now, self.cfg.timeframe_min)
+        due = self._last_bar.get(sym) != bar_end and (now - bar_end).total_seconds() >= BAR_SETTLE_S
+        if due and bar_end.astimezone(IST_TZ).hour * 60 + bar_end.astimezone(IST_TZ).minute > 9 * 60:
+            try:
+                rep = await asyncio.to_thread(self._decide_bar, sym, pair, ltp, now, bar_end)
+            except NoLiveDataError as exc:
+                if (now - bar_end).total_seconds() >= BAR_GIVE_UP_S:
+                    self._last_bar[sym] = bar_end
+                    self.journal.record({"event": "CMV_DECISION", "symbol": sym, "bar_end": bar_end.isoformat(),
+                                         "action": "NONE", "reason": f"bar not available from Kite: {exc}"})
+                return self._blocked(sym, STATUS_NO_LIVE_DATA, f"candles: {exc}")
+        rep = {**rep, "symbol": sym, "status": "OK", "status_reason": "", "ltp": ltp, "m2_ltp": m2_ltp,
+               "live_spread": live_spread, "price_source": source, "m1": pair.m1.tradingsymbol,
+               "m2": pair.m2.tradingsymbol if pair.m2 else None, "timestamp": now.isoformat(),
+               "auto_closed_trades": closed_ids}
+        self.state.last_reports[sym] = rep
         try:
-            candle_df = await asyncio.to_thread(
-                self.data_feed.fetch_intraday_candles, base_symbol, interval=self.interval
-            )
-        except NoLiveDataError as exc:
-            return LiveData(
-                False, STATUS_NO_LIVE_DATA, str(exc), tick=tick, ltp=ltp, tick_source=tick_source, tick_ts=tick_ts
-            )
-        candle_source = self.data_feed.last_data_source
-        last_candle_ts = None
-        if not candle_df.empty:
-            last_candle_ts = candle_df.to_dict(orient="records")[-1].get("timestamp")
-        fresh = check_freshness(
-            tick_ts=tick_ts,
-            tick_source=tick_source,
-            last_candle_ts=last_candle_ts,
-            candle_source=candle_source,
-            interval=self.interval,
-            now=now,
-        )
-        self._connection[base_symbol] = {
-            "tick_source": tick_source,
-            "candle_source": candle_source,
-            "tick_ts": str(tick_ts) if tick_ts else None,
-            "last_candle_ts": str(last_candle_ts) if last_candle_ts is not None else None,
-            "status": fresh.status,
-            "status_reason": fresh.reason,
-        }
-        return LiveData(
-            fresh.ok,
-            fresh.status,
-            fresh.reason,
-            tick=tick,
-            ltp=ltp,
-            tick_source=tick_source,
-            tick_ts=tick_ts,
-            candle_df=candle_df,
-            candle_source=candle_source,
-            last_candle_ts=last_candle_ts,
-        )
-
-    async def evaluate_symbol(
-        self,
-        symbol: str,
-        *,
-        force_alert: bool = False,
-    ) -> SymbolCycleReport:
-        """Poll live tick & intraday candles for `symbol`, run Quant + Council Audit, and alert on 4/4 approval."""
-        base_symbol = normalize_base_symbol(symbol)
-
-        live = await self.acquire_live_data(base_symbol)
-        if not live.ok:
-            return self._record_blocked(
-                base_symbol,
-                live.status,
-                live.reason,
-                ltp=live.ltp,
-                tick_source=live.tick_source,
-                candle_source=live.candle_source,
-                tick_ts=live.tick_ts,
-                last_candle_ts=live.last_candle_ts,
-            )
-        tick, ltp, tick_source, tick_ts = live.tick, live.ltp, live.tick_source, live.tick_ts
-        candle_df, candle_source = live.candle_df, live.candle_source
-
-        auto_closed_ids: list[str] = []
-        try:
-            self.redis_client.buffer_tick(
-                symbol=base_symbol,
-                ltp=ltp,
-                volume=int(tick.get("volume", 0)),
-                open_interest=int(tick.get("oi", 0)),
-            )
-            self.redis_client.update_mark_to_market(symbol=base_symbol, current_price=ltp)
-            auto_closed_ids = paper_trader.close_triggered(
-                redis_client=self.redis_client, journal=self.journal, symbol=base_symbol, ltp=ltp,
-            )
-            now_ist = self._clock().astimezone(IST_TZ)
-            if now_ist.hour * 60 + now_ist.minute >= FLATTEN_AT_IST_MINUTES:
-                auto_closed_ids += paper_trader.flatten_all(
-                    redis_client=self.redis_client, journal=self.journal, symbol=base_symbol,
-                    ltp=ltp, reason="END_OF_DAY_FLATTEN",
-                )
-        except Exception as exc:
-            logger.warning("Redis tick/MTM update failed for %s: %s", base_symbol, exc)
-
-        quant = QuantEngine(symbol=base_symbol)
-        try:
-            quant.rates = MeasuredRates.from_closed_trades(
-                [t if isinstance(t, dict) else t.to_dict() for t in self.redis_client.list_closed_trades(limit=500)],
-                min_trades=engine_config.get().min_trades_for_prob,
-            )
-        except Exception as exc:  # measured rates are optional; without them the gate uses pass/fail rules
-            logger.warning("Could not load measured win rates: %s", exc)
-        try:
-            snapshot = await asyncio.to_thread(
-                quant.evaluate_frame,
-                candle_df,
-                symbol=base_symbol,
-                now=self._clock(),
-                interval_minutes=interval_minutes(self.interval),
-            )
-        except InsufficientHistoryError as exc:
-            return self._record_blocked(
-                base_symbol, STATUS_INSUFFICIENT_HISTORY, str(exc),
-                ltp=ltp, tick_source=tick_source, candle_source=candle_source, tick_ts=tick_ts,
-            )
-        quant_metrics = snapshot.to_dict()
-        news = await asyncio.to_thread(self.news_feed.context)
-        quant_metrics["news_status"] = news.status
-        quant_metrics["news_veto_reason"] = news.veto_reason
-
-        # 3. Query live compounding equity (Initial Baseline + Realized P&L + Unrealized MTM P&L) and run DeterministicAuditCouncilOrchestrator
-        portfolio = self.redis_client.get_portfolio_summary()
-        current_equity = float(
-            portfolio.get("current_equity_inr", float(INITIAL_PAPER_CAPITAL_INR))
-        )
-
-        audit_result = await asyncio.to_thread(
-            self.council.audit,
-            quant_metrics,
-            symbol=base_symbol,
-            current_equity_inr=current_equity,
-            capital_inr=current_equity,
-        )
-
-        approved = bool(audit_result.get("approved", False))
-        unanimous = bool(audit_result.get("unanimous_consensus", False))
-        decision = str(audit_result.get("decision", "REJECT"))
-        direction = str(audit_result.get("direction", "NO_TRADE"))
-        bar_ts = str(quant_metrics.get("latest_timestamp", ""))
-
-        # 3b. Paper-trade every rule signal automatically (measurement); tag whether the council agreed.
-        paper_note = ""
-        if PAPER_AUTO_TRADE and self._last_paper_bar.get(base_symbol) != bar_ts:
-            now_ist = self._clock().astimezone(IST_TZ)
-            if now_ist.hour * 60 + now_ist.minute < FLATTEN_AT_IST_MINUTES - 5:
-                try:
-                    flipped = paper_trader.close_on_opposite_signal(
-                        redis_client=self.redis_client, journal=self.journal, symbol=base_symbol,
-                        quant=quant_metrics, ltp=ltp,
-                    )
-                    auto_closed_ids += flipped
-                    pd_ = paper_trader.try_open(
-                        redis_client=self.redis_client, journal=self.journal, quant=quant_metrics,
-                        ltp=ltp, now=self._clock(), symbol=base_symbol, bar_ts=bar_ts, council=audit_result,
-                    )
-                    paper_note = pd_.reason
-                    if pd_.opened:
-                        self._last_paper_bar[base_symbol] = bar_ts
-                except Exception as exc:
-                    paper_note = f"paper trade error: {type(exc).__name__}"
-                    logger.warning("Paper trade failed for %s: %s", base_symbol, exc)
-
-        # 4. Dispatch Telegram alert if all gates pass (and bar has not already been alerted across instances)
-        telegram_dispatched = False
-        telegram_signal_id: str | None = None
-        dedup_key = (bar_ts, direction)
-
-        if (
-            self.dispatch_alerts
-            and approved
-            and unanimous
-            and decision == "APPROVE"
-            and (
-                force_alert
-                or (
-                    self._last_alerted_bar.get(base_symbol) != dedup_key
-                    and self.redis_client.acquire_alert_dedup_lock(base_symbol, bar_ts, direction)
-                )
-            )
-        ):
-            alert_res = await dispatch_council_alert(
-                audit_result,
-                quant_metrics,
-                redis_client=self.redis_client,
-            )
-            telegram_dispatched = True
-            telegram_signal_id = str(alert_res.get("signal_id", ""))
-            self._last_alerted_bar[base_symbol] = dedup_key
-            self.state.alerts_dispatched_count += 1
-
-        report = SymbolCycleReport(
-            symbol=base_symbol,
-            timestamp=bar_ts or datetime.now(timezone.utc).isoformat(),
-            ltp=round(ltp, 2),
-            tick_source=tick_source,
-            candle_source=candle_source,
-            atr_14=float(quant_metrics.get("atr_14", 0.0)),
-            cpr_width_pct=float(quant_metrics.get("cpr_width_pct", 0.0)),
-            cpr_is_compressed=bool(quant_metrics.get("cpr_is_compressed", False)),
-            poc_price=float(quant_metrics.get("poc_price", 0.0)),
-            expectancy_r=float(quant_metrics.get("expectancy_r", 0.0)),
-            passes_quant_gate=bool(quant_metrics.get("passes_expectancy_gate", False)),
-            council_decision=decision,
-            unanimous_consensus=unanimous,
-            votes_for_approve=int(audit_result.get("votes_for_approve", 0)),
-            total_agents=int(audit_result.get("total_agents", 4)),
-            direction=direction,
-            telegram_dispatched=telegram_dispatched,
-            telegram_signal_id=telegram_signal_id,
-            rationale=str(audit_result.get("summary_rationale", "")),
-            auto_closed_trades=auto_closed_ids,
-        )
-        report.view = {
-            **{k: quant_metrics.get(k) for k in VIEW_KEYS},
-            "paper_note": paper_note,
-            "event_mode": event_state(self._clock()).mode,
-            "news_flag": quant_metrics.get("news_veto_reason"),
-        }
-        self.state.last_reports[base_symbol] = report.to_dict()
-        try:
-            self.feed.observe(base_symbol, ltp=ltp, view=report.view,
-                              why=why_no_trade(view=report.view, direction=direction))
+            self.feed.observe(sym, ltp=ltp, view=rep, why=str(rep.get("reason") or ""))
         except Exception as exc:  # noqa: BLE001 - the feed must never stop trading
-            logger.warning("Live feed observe failed for %s: %s", base_symbol, exc)
-        self.journal.record(
-            {
-                "event": "CYCLE_EVALUATED",
-                "symbol": base_symbol,
-                "status": "OK",
-                "ltp": round(ltp, 2),
-                "tick_ts": tick_ts,
-                "last_candle_ts": live.last_candle_ts,
-                "bar_ts": bar_ts,
-                "paper_note": paper_note,
-                "event_mode": event_state(self._clock()).mode,
-                "news": news.to_journal(),
-                "quant": {
-                    k: quant_metrics.get(k)
-                    for k in (
-                        "regime", "trend_bias", "signal", "atr_14", "cpr_width_pct", "cpr_is_compressed",
-                        "poc_price", "entry_price", "stop_loss", "target_price", "reward_to_risk_ratio",
-                        "win_probability", "expectancy_r", "passes_expectancy_gate",
-                        "nearest_support", "nearest_support_kind", "nearest_resistance",
-                        "nearest_resistance_kind", "volatility_state", "volatility_ratio",
-                        "plan_source", "plan_rejection", "baseline_stop_loss",
-                        "baseline_target_price", "baseline_reward_risk",
-                        "trend_detail", "probability_basis", "candidate_plans",
-                        "candle_close_pos", "candle_upper_wick_pct", "candle_lower_wick_pct", "pa_bullish", "pa_bearish", "range_setup", "reversal_setup", "mtf_reason", "mtf_expected", "mtf_atr15", "hour_outlook",
-                    )
-                },
-                "agents": {
-                    k: {"vote": (audit_result.get(k) or {}).get("vote"),
-                        "rationale": str((audit_result.get(k) or {}).get("rationale", ""))[:240]}
-                    for k in ("quant_audit", "risk_audit", "macro_audit", "execution_audit")
-                },
-                "council": {
-                    "decision": decision,
-                    "direction": direction,
-                    "approved": approved,
-                    "votes_for_approve": int(audit_result.get("votes_for_approve", 0)),
-                    "rationale": str(audit_result.get("summary_rationale", ""))[:600],
-                },
-                "alert_sent": telegram_dispatched,
-                "alerts_enabled": self.dispatch_alerts,
-                "would_alert": bool(approved and unanimous and decision == "APPROVE"),
-                "auto_closed_trades": auto_closed_ids,
-            }
-        )
-        return report
+            logger.warning("feed observe failed: %s", exc)
+        return rep
 
+    def _manage(self, sym: str, ltp: float, now: datetime) -> list[str]:
+        """Every live price: MTM, daily-loss hard stop, flatten time, stop and ATR trail."""
+        rc = self.redis_client
+        rc.update_mark_to_market(symbol=sym, current_price=ltp)
+        positions = rc.list_open_positions(symbol=sym)
+        if not positions:
+            return []
+        ist = now.astimezone(IST_TZ)
+        summary = rc.get_portfolio_summary()
+        unreal = sum(float(p.unrealized_pnl_inr) for p in positions)
+        loss = risk_limits.daily_loss_hit(closed_trades=rc.list_closed_trades(limit=200), unrealized_inr=unreal,
+                                          baseline_capital_inr=float(summary.get("baseline_capital_inr", 20000.0)), now=now)
+        if loss:
+            return paper_trader.flatten_all(redis_client=rc, journal=self.journal, symbol=sym, ltp=ltp, reason="DAILY_LOSS_LIMIT")
+        if ist.hour * 60 + ist.minute >= FLATTEN_AT_IST_MINUTES:
+            return paper_trader.flatten_all(redis_client=rc, journal=self.journal, symbol=sym, ltp=ltp,
+                                            reason="END_OF_DAY_FLATTEN")
+        out = []
+        for p in positions:
+            ot = decision.OpenTrade(p.side, float(p.entry_price), float(p.stop_loss),
+                                    float(p.peak_price or p.entry_price), p.lots, float(p.atr_at_entry or 0.0))
+            hit, why, new_stop = decision.on_price(ot, ltp, self.cfg)
+            if hit:
+                moved = float(p.stop_loss) != float(p.initial_stop or p.stop_loss)
+                c = paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp,
+                                                exit_reason="TRAILING_STOP" if moved else "STOP_LOSS", detail=why)
+                out.append(c.trade_id)
+            elif new_stop is not None:
+                paper_trader.move_stop(redis_client=rc, journal=self.journal, pos=p, new_stop=new_stop, ltp=ltp, reason=why)
+        return out
+
+    def _decide_bar(self, sym: str, pair: CurvePair, ltp: float, now: datetime, bar_end: datetime) -> dict[str, Any]:
+        cfg = self.cfg
+        ist_today = now.astimezone(IST_TZ).date()
+        interval = f"{cfg.timeframe_min}minute"
+        m1_rows = self._candles(sym, pair.m1.instrument_token, interval, CANDLE_DAYS)
+        bars = closed(from_rows(m1_rows, cfg.timeframe_min), now)
+        if not bars or bars[-1].end != bar_end:
+            raise NoLiveDataError(f"{pair.m1.tradingsymbol} {interval} bar ending {bar_end:%H:%M} not returned yet")
+        days = self._daily_bars(sym, pair.m1.instrument_token, ist_today)
+        spreads: list[float] = []
+        m1c: list[float] = []
+        dsp: list[float] = []
+        m2_close = None
+        if pair.m2:
+            m2 = {b.start: b for b in closed(from_rows(self._candles(sym, pair.m2.instrument_token, interval, CANDLE_DAYS),
+                                                         cfg.timeframe_min), now)}
+            for b in bars:
+                if b.start in m2:
+                    spreads.append(b.c - m2[b.start].c)
+                    m1c.append(b.c)
+            m2_close = m2[bars[-1].start].c if bars[-1].start in m2 else None
+            d2 = {x.start.date(): x.c for x in self._daily_bars(sym, pair.m2.instrument_token, ist_today)}
+            dsp = [x.c - d2[x.start.date()] for x in days if x.start.date() in d2]
+        rc = self.redis_client
+        positions = rc.list_open_positions(symbol=sym)
+        summary = rc.get_portfolio_summary()
+        baseline = float(summary.get("baseline_capital_inr", INITIAL_PAPER_CAPITAL_INR))
+        equity = float(summary.get("current_equity_inr", baseline))
+        closed_trades = rc.list_closed_trades(limit=200)
+        unreal = sum(float(p.unrealized_pnl_inr) for p in positions)
+        pos = None
+        if positions:
+            p = positions[0]
+            pos = decision.OpenTrade(p.side, float(p.entry_price), float(p.stop_loss), float(p.peak_price or p.entry_price),
+                                     p.lots, float(p.atr_at_entry or 0.0))
+        limits = "" if pos else risk_limits.entry_block(closed_trades=closed_trades, open_positions=len(positions),
+                                                        unrealized_inr=unreal, baseline_capital_inr=baseline, now=now)
+        if not PAPER_AUTO_TRADE and not limits:
+            limits = "PAPER_AUTO_TRADE is off"
+        dec = decision.on_bar(now=now, bars=bars, days=days, spreads=spreads, m1_closes=m1c,
+                              days_between=pair.days_between, position=pos, daily_spreads=dsp, capital=equity,
+                              max_risk_fraction=risk_limits.MAX_RISK_FRACTION, blocked_by_limits=limits, cfg=cfg)
+        self._last_bar[sym] = bar_end
+        bar_ts = bars[-1].start.isoformat()
+        self.journal.record({"event": "CURVE_BAR", "symbol": sym, "bar_start": bar_ts, "m1": pair.m1.tradingsymbol,
+                             "m2": pair.m2.tradingsymbol if pair.m2 else None, "m1_close": bars[-1].c, "m2_close": m2_close,
+                             "spread": round(bars[-1].c - m2_close, 2) if m2_close is not None else None,
+                             "curve": dec.context.get("curve"), "curve_value": dec.context.get("curve_value"),
+                             "spread_method": cfg.spread_method})
+        note = ""
+        if dec.action == "ENTER":
+            stop_points = abs(bars[-1].c - dec.stop)
+            pos_ = paper_trader.open_position(redis_client=rc, journal=self.journal, symbol=sym, side=dec.side, ltp=ltp,
+                                              stop_points=stop_points, lots=dec.lots, atr=float(dec.context["atr"]),
+                                              bar_ts=bar_ts, reason=dec.reason, context=dec.context)
+            note = f"opened {pos_.trade_id}"
+        elif dec.action == "EXIT":
+            for p in positions:
+                paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp, exit_reason="SIGNAL_EXIT",
+                                            detail=dec.reason)
+            note = "closed"
+        rec = {"event": "CMV_DECISION", "symbol": sym, "bar_start": bar_ts, "bar_end": bar_end.isoformat(),
+               "action": dec.action, "side": dec.side, "reason": dec.reason, "lots": dec.lots, "stop": dec.stop,
+               "ltp": ltp, "note": note, **{k: dec.context.get(k) for k in (
+                   "trend", "breakout", "strength", "daily", "spread", "curve", "curve_value", "curve_change",
+                   "spread_method", "atr", "sizing_reason")}}
+        self.journal.record(rec)
+        return {**rec, "m1_expiry": str(pair.m1.expiry), "rolled": pair.rolled}
+
+    # ------------------------------------------------------------------ loop
     async def run_single_cycle(self, *, force_alert: bool = False) -> dict[str, Any]:
-        """Execute one complete monitoring pass across all configured MCX Crude symbols."""
+        _ = force_alert  # kept for the API; the engine sends no alerts
         t0 = time.perf_counter()
-        reports: dict[str, dict[str, Any]] = {}
-
+        reports: dict[str, Any] = {}
         for sym in self.symbols:
             try:
-                rep = await self.evaluate_symbol(sym, force_alert=force_alert)
-                reports[sym] = rep.to_dict()
-            except Exception as exc:
-                logger.exception("Engine cycle error for symbol %s: %s", sym, exc)
-                self.state.last_error = f"{sym}: {exc}"
+                reports[sym] = await self.evaluate_symbol(sym)
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("cycle error for %s", sym)
+                self.state.last_error = f"{sym}: {type(exc).__name__}: {exc}"
                 reports[sym] = {"symbol": sym, "error": str(exc)}
-
-        await asyncio.to_thread(self.journal.flush)
-        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+        await asyncio.to_thread(self._flush)
         self.state.cycle_count += 1
         self.state.last_cycle_at = datetime.now(timezone.utc).isoformat()
-        self.state.last_cycle_duration_ms = elapsed_ms
-
-        return {
-            "cycle_count": self.state.cycle_count,
-            "executed_at": self.state.last_cycle_at,
-            "duration_ms": elapsed_ms,
-            "alerts_dispatched_count": self.state.alerts_dispatched_count,
-            "reports": reports,
-        }
+        self.state.last_cycle_duration_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+        return {"cycle_count": self.state.cycle_count, "executed_at": self.state.last_cycle_at,
+                "duration_ms": self.state.last_cycle_duration_ms, "reports": reports}
 
     async def _monitoring_loop(self) -> None:
-        """Continuous background monitoring loop."""
-        logger.info(
-            "LiveEngineRunner started (symbols=%s, poll_interval=%.1fs, respect_market_hours=%s).",
-            self.symbols,
-            self.poll_interval_seconds,
-            self.respect_market_hours,
-        )
+        logger.info("cmv engine started (symbols=%s, poll=%.1fs, config=%s)", self.symbols, self.poll_interval_seconds,
+                    self.cfg.to_dict())
+        self.journal.record({"event": "ENGINE_STARTED", "engine": "cmv", "config": self.cfg.to_dict(),
+                             "max_risk_fraction": risk_limits.MAX_RISK_FRACTION,
+                             "max_daily_loss_fraction": risk_limits.MAX_DAILY_LOSS_FRACTION})
         while not self._stop_event.is_set():
-            if not self.respect_market_hours or is_mcx_market_open():
-                await self.run_single_cycle(force_alert=False)
-            else:
-                logger.debug("Outside MCX trading hours (09:00-23:55 IST Mon-Fri); skipping background poll.")
-            wait_s = self.poll_interval_seconds
-            if event_state(self._clock()).mode != MODE_NORMAL:
-                wait_s = min(wait_s, EVENT_POLL_SECONDS)
+            await self.run_single_cycle()
             try:
-                await asyncio.wait_for(
-                    self._stop_event.wait(),
-                    timeout=wait_s,
-                )
+                await asyncio.wait_for(self._stop_event.wait(), timeout=self.poll_interval_seconds)
             except asyncio.TimeoutError:
                 continue
-
-        logger.info("LiveEngineRunner stopped cleanly.")
-
-    async def monitor_open_positions(self) -> int:
-        """Fast path: live price -> hard exits and trade management for open positions only (no candles)."""
-        positions = self.redis_client.list_open_positions()
-        if not positions:
-            return 0
-        if not self.data_feed.session.is_active:
-            return 0
-        now = self._clock()
-        news = await asyncio.to_thread(self.news_feed.context)
-        handled = 0
-        for sym in sorted({p.symbol for p in positions}):
-            try:
-                raw = await asyncio.to_thread(self.data_feed.fetch_live_tick, sym)
-            except NoLiveDataError as exc:
-                self.journal.record({"event": "MONITOR_NO_TICK", "symbol": sym, "reason": str(exc)})
-                continue
-            tick = raw.to_dict() if hasattr(raw, "to_dict") and callable(raw.to_dict) else dict(raw)
-            ltp = float(tick.get("ltp", tick.get("last_price", 0.0)))
-            ts = parse_timestamp(tick.get("timestamp"))
-            if ltp <= 0 or ts is None or (now - ts).total_seconds() > 90:
-                self.journal.record({"event": "MONITOR_STALE_TICK", "symbol": sym, "ltp": ltp})
-                continue
-            paper_trader.manage_open(
-                redis_client=self.redis_client, journal=self.journal, symbol=sym, ltp=ltp, now=now,
-                news_veto_reason=news.veto_reason,
-            )
-            now_ist = now.astimezone(IST_TZ)
-            if now_ist.hour * 60 + now_ist.minute >= FLATTEN_AT_IST_MINUTES:
-                paper_trader.flatten_all(redis_client=self.redis_client, journal=self.journal,
-                                         symbol=sym, ltp=ltp, reason="END_OF_DAY_FLATTEN")
-            handled += 1
-        return handled
-
-    async def _position_monitor_loop(self) -> None:
-        while not self._stop_event.is_set():
-            try:
-                if not self.respect_market_hours or is_mcx_market_open():
-                    await self.monitor_open_positions()
-            except Exception as exc:  # the monitor must never die
-                logger.warning("Position monitor error: %s", exc)
-            try:
-                await asyncio.wait_for(self._stop_event.wait(), timeout=POSITION_POLL_SECONDS)
-            except asyncio.TimeoutError:
-                continue
+        await asyncio.to_thread(self._flush, True)
 
     def start_background_loop(self) -> asyncio.Task[None]:
-        """Start the non-blocking background monitoring loop inside the running event loop."""
         if self._task is not None and not self._task.done():
             return self._task
-
-        self._stop_event.clear()
+        self._stop_event = asyncio.Event()
         self.state.running = True
         self.state.started_at = datetime.now(timezone.utc).isoformat()
-        self._task = asyncio.create_task(self._monitoring_loop(), name="mcx-live-engine-runner")
-        self._monitor_task = asyncio.create_task(self._position_monitor_loop(), name="mcx-position-monitor")
+        self._task = asyncio.create_task(self._monitoring_loop(), name="mcx-cmv-engine")
         return self._task
 
     async def stop_background_loop(self) -> None:
-        """Signal the background monitoring loop to stop and await completion."""
-        self.state.running = False
         self._stop_event.set()
-        mt = getattr(self, "_monitor_task", None)
-        if mt is not None and not mt.done():
-            mt.cancel()
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
+        if self._task is not None:
             try:
-                await self._task
-            except asyncio.CancelledError:
-                pass
-        self._task = None
+                await asyncio.wait_for(self._task, timeout=10)
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                self._task.cancel()
+        self.state.running = False
+
+    def connection_status(self) -> dict[str, Any]:
+        now = self._clock()
+        return {**self.data_feed.session.snapshot(), "market_open": is_mcx_market_open(now),
+                "respect_market_hours": self.respect_market_hours, "cycle_count": self.state.cycle_count,
+                "websocket": self.stream.ws_state, "symbols": {s: dict(self._connection.get(s, {})) for s in self.symbols}}
 
 
 async def _cli_main() -> None:  # pragma: no cover
-    parser = argparse.ArgumentParser(
-        description="MCX Crude Oil Automated Live-Monitoring & Decision Support Engine Runner"
-    )
-    parser.add_argument(
-        "--symbols",
-        nargs="+",
-        default=list(DEFAULT_MONITORED_SYMBOLS),
-        help="MCX symbols to monitor (default: CRUDEOIL CRUDEOILM)",
-    )
-    parser.add_argument(
-        "--interval-seconds",
-        type=float,
-        default=DEFAULT_POLL_INTERVAL_SECONDS,
-        help="Polling interval in seconds (default: 60)",
-    )
-    parser.add_argument(
-        "--once",
-        action="store_true",
-        help="Run a single monitoring cycle and exit.",
-    )
-    args = parser.parse_args()
-
-    runner = LiveEngineRunner(
-        symbols=args.symbols,
-        poll_interval_seconds=args.interval_seconds,
-    )
-    if args.once:
-        summary = await runner.run_single_cycle(force_alert=True)
-        import json
-
-        print(json.dumps(summary, indent=2))
-        return
-
-    task = runner.start_background_loop()
-    try:
-        await task
-    except KeyboardInterrupt:
-        await runner.stop_background_loop()
+    ap = argparse.ArgumentParser(description="Run one cmv engine cycle")
+    ap.parse_args()
+    runner = LiveEngineRunner()
+    print(await runner.run_single_cycle())
 
 
 if __name__ == "__main__":  # pragma: no cover

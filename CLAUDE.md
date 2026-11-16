@@ -16,33 +16,29 @@ History + decision journal live in GCS bucket `mcx01-514711-mcx-history` (`journ
 - Do not put secrets in chat or files. The admin key and Kite API secret were exposed earlier; rotation is pending.
 - Honest reporting: say plainly when something is untested or a result is too small to trust.
 
-## Engine order today (see quant_engine.py, engine_runner.py, core/paper_trader.py)
-closed 5-minute bars -> fast trend (core/trend.py) -> levels (core/levels.py), merged into zones when ENGINE_LEVEL_MODE=zones
--> plan (stop/target by ENGINE_PLAN_MODE: levels | points | atr) or range bounce when trend is NEUTRAL (core/range_mode.py,
-ENGINE_RANGE_MODE=on) -> candle filter (core/candles.py, includes a VWAP "stretched" rule, ENGINE_MAX_EXTENSION_ATR)
--> price-action patterns (core/price_action.py, gate off unless ENGINE_PRICE_ACTION=confirm) -> paper trader sizing and limits
--> council runs (agents/council_orchestrator.py) but does NOT gate paper entries; it tags and controls alerts.
-Open trades are managed every 5 s (core/trade_manager.py; TRAIL_MODE=points: breakeven +8, trail 12 pts after +20, give-back exit).
+## Engine today (2026-11-17, branch cmv-engine): Curve + Momentum + Volatility, see README.md
+One rule set in cmv/decision.py, used by engine_runner.py (live) and research/cmv_backtest.py (backtest).
+The old quant engine, trend/levels/range/candle/price-action/mtf rules, trade manager and the AI council were deleted
+(git history keeps them). No LLM call on the decision path. Risk limits: MAX_RISK_FRACTION, MAX_DAILY_LOSS_FRACTION,
+one position, kill switch (cooldown, max trades/day and consecutive-loss limits were removed on the owner's instruction).
 
-## Known problems (2026-11-16)
-- VWAP "stretched" rule blocked every long entry in a 70-point trend day; it repeats what the plan geometry already protects.
-- The trend read stayed BULLISH through a 30-point reversal; nothing takes a short on a structure shift against a lagging trend.
-- Council Quant Analyst rejects any NEUTRAL/chop trade, so range trades are never council-approved.
-- Rules are repeated in several places (trend not neutral, expectancy, reward:risk, risk cap). Plan: one clean order, each rule once.
-- CRUDEOIL and CRUDEOILM are analysed twice with identical results; one is enough.
-- News feed (Google News RSS) fails intermittently; core/news.py now keeps headlines for 30 min after a failed fetch.
-- Stored history is 5-minute only, about 6 months. Costs are about 7-8 points per round trip and are unverified against Kite calculators.
+## Known limits (2026-11-17)
+- Curve evidence is thin: stored M1+M2 overlap only 19 Oct - 11 Nov 2026 (about 17 sessions). The daily job now stores
+  M1, M2 and M3 so the curve history grows every day. Momentum alone: 62 liquid sessions.
+- At Rs 20,000 the margin assumption (core/costs.py) caps every trade at 1 lot, so vol sizing only matters once capital
+  grows. CRUDEOIL (x100) never fits the risk cap at this capital.
+- MAX_RISK_FRACTION defaults to 0.02 in code; with 2 ATR stops that is usually under 1 lot. Live env sets 0.05.
+- KiteTicker cannot restart inside one process: after a new daily login the engine runs on REST quotes until a restart.
+- Costs are about 7-8 points per round trip and are unverified against Kite calculators.
 
 ## Useful commands
-Tests: `python3 -m pytest -q`
-Backtest sets (slow; run in the background): `nohup python3 -m research.replay --symbol CRUDEOILM --bucket mcx01-514711-mcx-history --project mcx01-514711 --sweep --sweep-set live --out live.json > live.out 2>&1 &`
-(sets: main, scalp, pa, range, live). Add `TRAIL_MODE=points` in front to include the points trail.
+Tests: `python3 -m unittest discover -s tests -t .` (pytest is not installed in Cloud Shell)
+Backtest: see README.md (research/cmv_backtest.py; --variants for the fine-tuning runs).
 Deploy: `gcloud builds submit --config cloudbuild.yaml --project mcx01-514711 --region asia-south1 .` then
 `gcloud run services update mcxagent-quant-council --project mcx01-514711 --region asia-south1 --update-env-vars KEY=VALUE`
-Journal: `gsutil -m cp "gs://mcx01-514711-mcx-history/journal/YYYY-MM-DD/*.jsonl" ~/j/` (CYCLE_EVALUATED has quant, agents, council, paper_note).
+Journal: `gsutil -m cp "gs://mcx01-514711-mcx-history/journal/YYYY-MM-DD/*.jsonl" ~/j/` (CMV_DECISION, CURVE_BAR, PAPER_*).
 
 ## Open work, in the owner's priority order
-1. Score every rejected plan in the day's journal against later prices; decide stretch-rule and entry changes from that.
-2. Replace the VWAP stretch rule; add a reversal (structure shift) setup; unify duplicated rules; make the council an active, fast, deterministic gate that understands range trades.
-3. Faster entries: armed setups checked every 2-5 s; later 1-minute bars (needs daily storage first).
-4. Dashboard: backtest report panel and a watchdog (live vs backtest). 5. Proxy history from open-source WTI x USDINR (kept separate from real MCX data).
+1. Live paper test of the CMV engine; compare with the backtest on the watchdog panel; daily post-market curve report.
+2. Re-run research/cmv_backtest.py as M1/M2/M3 history accumulates; choose the spread method on that evidence.
+3. Backfill continuous daily history from Kite for a longer daily-bias test.

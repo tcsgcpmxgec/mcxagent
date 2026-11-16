@@ -1,7 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from agents.council_orchestrator import MacroRAGStrategistAgent
 from core.news import NewsFeed, build_context, flag_terms, parse_rss
 
 NOW = datetime(2026, 11, 16, 9, 0, tzinfo=timezone.utc)
@@ -51,13 +50,6 @@ class NewsTests(unittest.TestCase):
         feed = NewsFeed(fetch=fetch, clock=lambda: NOW)
         feed.context(); feed.context()
         self.assertEqual(len(calls), 1)
-
-    def test_macro_agent_vetoes_on_news(self):
-        q = {"signal": "LONG", "news_veto_reason": "high-impact headline: X"}
-        v = MacroRAGStrategistAgent().evaluate(q, {})
-        self.assertFalse(v.approved)
-        self.assertIn("high-impact headline", v.rationale)
-        self.assertTrue(MacroRAGStrategistAgent().evaluate({"signal": "LONG"}, {}).approved)
 
     def test_term_flagging(self):
         self.assertTrue(flag_terms("Missile attack hits pipeline"))

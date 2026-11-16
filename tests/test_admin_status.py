@@ -16,7 +16,10 @@ def args(**kw):
         contracts={"CRUDEOIL": {"tradingsymbol": "CRUDEOIL26DECFUT", "days_to_expiry": 33, "next_tradingsymbol": "CRUDEOIL27JANFUT"}},
         history={"bucket": "b", "files": 4, "missing": []}, reports={"pre_today": True, "post_prev": True},
         journal_enabled=True, kill_switch=False,
-        limits={"max_trades": 6, "max_loss_pct": 4.0, "max_losses": 3, "cooldown_min": 15, "max_open": 1},
+        limits={"max_risk_pct": 5.0, "max_loss_pct": 4.0, "max_open": 1},
+        engine={"timeframe_min": 15, "ma_fast": 20, "ma_slow": 60, "breakout_n": 8, "daily_bias": True, "daily_fast": 5,
+                "daily_slow": 20, "curve_filter": True, "spread_method": "carrymom", "stop_atr": 2.0, "trail_atr": 3.0,
+                "vol_sizing": True, "roll_trading_days": 5},
         costs={"brokerage": 20, "ctt": 0.0001, "margin": 0.12, "exit_slip": 1.0}, closed_trades=0,
         admin_key_configured=True, plain_env_secrets=[], market_open=True,
     )
@@ -32,7 +35,7 @@ class AdminStatusTests(unittest.TestCase):
     def test_healthy_system_only_flags_assumptions(self):
         r = args()
         self.assertEqual(r["overall"], "WARN")
-        self.assertEqual(set(r["needs_action"]), {"costs"})  # win probability is measured per setup by default
+        self.assertEqual(set(r["needs_action"]), {"costs"})  
         self.assertEqual(r["counts"]["FAIL"], 0)
 
     def test_expired_kite_is_a_failure_with_a_connect_action(self):
@@ -71,18 +74,11 @@ class AdminStatusTests(unittest.TestCase):
         early = datetime(2026, 11, 16, 7, 0, tzinfo=IST_TZ)
         self.assertEqual(row(args(now=early, reports={"pre_today": False, "post_prev": True}), "pre")["status"], "INFO")
 
-    def test_assumed_win_probability_ok_only_after_enough_trades(self):
-        from dataclasses import replace
-
-        from core import engine_config
-
-        with engine_config.use(replace(engine_config.get(), prob_mode="assumed")):
-            self.assertEqual(row(args(closed_trades=30), "winprob")["status"], "OK")
-            self.assertEqual(row(args(closed_trades=29), "winprob")["status"], "WARN")
-
-    def test_measured_mode_is_info_and_settings_row_present(self):
-        self.assertEqual(row(args(closed_trades=3), "winprob")["status"], "INFO")
-        self.assertIn("trend fast", row(args(), "settings")["detail"])
+    def test_engine_settings_and_limits_rows(self):
+        self.assertIn("curve carrymom", row(args(), "settings")["detail"])
+        self.assertIn("daily 5/20", row(args(), "settings")["detail"])
+        self.assertIn("risk per trade 5%", row(args(), "limits")["detail"])
+        self.assertFalse(any(r["id"] == "winprob" for r in args()["rows"]))
 
 
 if __name__ == "__main__":

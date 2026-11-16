@@ -1,78 +1,56 @@
-"""Hard trading limits, derived from the closed-trade ledger so they survive restarts.
+"""Hard risk limits. The only limits that can stop a trade besides the engine's own rules:
 
-All numbers are named ASSUMPTIONS (env-overridable), chosen in advance, not fitted to results.
+  MAX_RISK_FRACTION        rupee risk of one trade (stop distance x lots) as a share of current equity (sizing)
+  MAX_DAILY_LOSS_FRACTION  the hard stop for the day: once today's realized + open loss reaches this share of the
+                           starting capital, open trades are closed and no new trade opens until the next session
+  MAX_OPEN_POSITIONS       one position at a time
+  TRADING_KILL_SWITCH      no new entries while on
+
+Derived from the closed-trade ledger, so they survive restarts. Env-overridable.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 import os
 from typing import Any, Final
 
 from core.freshness import IST_TZ, parse_timestamp
 
-MAX_TRADES_PER_DAY: Final[int] = int(os.getenv("MAX_TRADES_PER_DAY", "6"))
-# Stop for the day once realized loss reaches this fraction of the starting capital (2 full-size stops).
+MAX_RISK_FRACTION: Final[float] = float(os.getenv("MAX_RISK_FRACTION", "0.02"))
 MAX_DAILY_LOSS_FRACTION: Final[float] = float(os.getenv("MAX_DAILY_LOSS_FRACTION", "0.04"))
-MAX_CONSECUTIVE_LOSSES: Final[int] = int(os.getenv("MAX_CONSECUTIVE_LOSSES", "3"))
-COOLDOWN_MINUTES_AFTER_LOSS: Final[int] = int(os.getenv("COOLDOWN_MINUTES_AFTER_LOSS", "15"))
 MAX_OPEN_POSITIONS: Final[int] = int(os.getenv("MAX_OPEN_POSITIONS", "1"))
 KILL_SWITCH_ENV: Final[str] = "TRADING_KILL_SWITCH"
-
-
-@dataclass(frozen=True, slots=True)
-class LimitCheck:
-    allowed: bool
-    reason: str = ""
 
 
 def kill_switch_on() -> bool:
     return os.getenv(KILL_SWITCH_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
-def check_limits(
-    *,
-    now: datetime,
-    closed_trades: list[dict[str, Any]],
-    open_positions: int,
-    baseline_capital_inr: float,
-    side: str | None = None,
-    cooldown_same_side: bool = False,
-) -> LimitCheck:
-    if kill_switch_on():
-        return LimitCheck(False, "kill switch is on")
-    if open_positions >= MAX_OPEN_POSITIONS:
-        return LimitCheck(False, f"{open_positions} position(s) already open (max {MAX_OPEN_POSITIONS})")
-
+def day_realized_inr(closed_trades: list[dict[str, Any]], now: datetime) -> float:
     today = now.astimezone(IST_TZ).date()
-    todays: list[tuple[datetime, float]] = []
-    last_side = ""
-    for t in sorted(closed_trades, key=lambda x: str(x.get("closed_at") or "")):
-        closed_at = parse_timestamp(t.get("closed_at"))
-        if closed_at is not None and closed_at.astimezone(IST_TZ).date() == today:
-            todays.append((closed_at, float(t.get("realized_pnl_inr", 0.0))))
-            last_side = str(t.get("side") or "")
-    todays.sort(key=lambda x: x[0])
+    total = 0.0
+    for t in closed_trades:
+        ts = parse_timestamp(t.get("closed_at"))
+        if ts is not None and ts.astimezone(IST_TZ).date() == today:
+            total += float(t.get("realized_pnl_inr", 0.0) or 0.0)
+    return total
 
-    if len(todays) >= MAX_TRADES_PER_DAY:
-        return LimitCheck(False, f"{len(todays)} trades already closed today (max {MAX_TRADES_PER_DAY})")
-    day_pnl = sum(p for _, p in todays)
-    if day_pnl <= -MAX_DAILY_LOSS_FRACTION * baseline_capital_inr:
-        return LimitCheck(False, f"daily loss limit reached (₹{day_pnl:,.0f})")
 
-    streak = 0
-    for _, pnl in reversed(todays):
-        if pnl < 0:
-            streak += 1
-        else:
-            break
-    if streak >= MAX_CONSECUTIVE_LOSSES:
-        return LimitCheck(False, f"{streak} consecutive losses today")
-    # Optional: the cooldown guards against re-entering the side that just lost, not against the opposite side.
-    opposite = bool(cooldown_same_side and side and last_side and side != last_side)
-    if todays and todays[-1][1] < 0 and not opposite:
-        wait_until = todays[-1][0] + timedelta(minutes=COOLDOWN_MINUTES_AFTER_LOSS)
-        if now < wait_until:
-            return LimitCheck(False, f"cooldown after loss until {wait_until.astimezone(IST_TZ):%H:%M} IST")
-    return LimitCheck(True)
+def daily_loss_hit(*, closed_trades: list[dict[str, Any]], unrealized_inr: float, baseline_capital_inr: float,
+                   now: datetime) -> str:
+    """Reason text when today's realized + open P&L is at or below the daily loss limit, else ''."""
+    day = day_realized_inr(closed_trades, now) + unrealized_inr
+    limit = MAX_DAILY_LOSS_FRACTION * baseline_capital_inr
+    return f"daily loss limit reached (today Rs {day:,.0f}, limit -Rs {limit:,.0f})" if day <= -limit else ""
+
+
+def entry_block(*, closed_trades: list[dict[str, Any]], open_positions: int, unrealized_inr: float,
+                baseline_capital_inr: float, now: datetime) -> str:
+    """Why no new entry is allowed now ('' = allowed)."""
+    if kill_switch_on():
+        return "kill switch is on"
+    if open_positions >= MAX_OPEN_POSITIONS:
+        return f"{open_positions} position(s) already open (max {MAX_OPEN_POSITIONS})"
+    return daily_loss_hit(closed_trades=closed_trades, unrealized_inr=unrealized_inr,
+                          baseline_capital_inr=baseline_capital_inr, now=now)

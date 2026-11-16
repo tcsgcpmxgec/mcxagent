@@ -49,8 +49,6 @@ IST_TZ: Final[timezone] = timezone(timedelta(hours=5, minutes=30))
 ROOT_DIR: Final[Path] = Path(__file__).resolve().parent
 DEFAULT_CACHE_DIR: Final[Path] = ROOT_DIR / "data" / "historical"
 
-# ASSUMPTION: roll to the next monthly contract this many days before expiry (liquidity moves early).
-ROLL_DAYS_BEFORE_EXPIRY: Final[int] = int(os.getenv("ROLL_DAYS_BEFORE_EXPIRY", "3"))
 
 
 class NoLiveDataError(RuntimeError):
@@ -448,7 +446,7 @@ class KiteDataFeed:
 
         if self.kite is not None and hasattr(self.kite, "instruments"):
             try:
-                instruments = self.kite.instruments("MCX") or []
+                instruments = self.mcx_instruments()
                 fut_candidates: list[tuple[str, dict[str, Any]]] = []
                 for inst in instruments:
                     inst_name = str(inst.get("name", "")).strip().upper()
@@ -460,10 +458,15 @@ class KiteDataFeed:
                             fut_candidates.append((exp_str, inst))
                 if fut_candidates:
                     fut_candidates.sort(key=lambda item: item[0])
-                    # Roll rule: skip contracts expiring within ROLL_DAYS_BEFORE_EXPIRY days if a later one exists.
-                    roll_cutoff = (datetime.now(IST_TZ).date() + timedelta(days=ROLL_DAYS_BEFORE_EXPIRY)).isoformat()
-                    rolled = [c for c in fut_candidates if not c[0] or c[0] >= roll_cutoff]
-                    chosen_exp, chosen_inst = (rolled or fut_candidates)[0]
+                    # One roll rule for the whole system: cmv.contracts (N trading days before expiry).
+                    from cmv.config import CmvConfig
+                    from cmv.contracts import futures_from_dump, select
+
+                    pair = select(futures_from_dump(instruments, base), datetime.now(IST_TZ).date(),
+                                  CmvConfig.from_env().roll_trading_days)
+                    chosen_exp, chosen_inst = next(
+                        (c for c in fut_candidates if str(c[1].get("tradingsymbol", "")).upper() == pair.m1.tradingsymbol),
+                        fut_candidates[0])
                     resolved = {
                         "symbol": base,
                         "tradingsymbol": str(chosen_inst.get("tradingsymbol", base)).strip().upper(),
@@ -491,6 +494,38 @@ class KiteDataFeed:
             "source": "DEFAULT_FALLBACK",
         }
         return fallback
+
+    def mcx_instruments(self) -> list[dict[str, Any]]:
+        """Kite's MCX instruments dump, fetched once per IST day (expiries come from here, never hard-coded)."""
+        today_str = datetime.now(IST_TZ).date().isoformat()
+        if getattr(self, "_dump_date", None) == today_str and getattr(self, "_dump", None):
+            return self._dump
+        if self.kite is None:
+            raise NoLiveDataError(f"No active Kite session (state={self.session.state.value}); no instruments dump.")
+        self._dump = list(kite_retry.call(self.kite.instruments, "MCX") or [])
+        self._dump_date = today_str
+        return self._dump
+
+    def fetch_quotes(self, tradingsymbols: Sequence[str]) -> dict[str, dict[str, Any]]:
+        """Live LTP and exchange timestamp for several MCX contracts in ONE quote call. Fails closed (raises)."""
+        if self.kite is None:
+            raise NoLiveDataError(f"No active Kite session (state={self.session.state.value}); cannot fetch quotes.")
+        keys = [f"MCX:{t}" for t in tradingsymbols]
+        try:
+            raw = kite_retry.call(self.kite.quote, keys) or {}
+        except Exception as exc:
+            self.session.record_error(exc)
+            raise NoLiveDataError(f"Kite quote failed: {type(exc).__name__}") from exc
+        out = {}
+        for t, k in zip(tradingsymbols, keys):
+            q = raw.get(k)
+            if q and float(q.get("last_price") or 0) > 0:
+                ts = q.get("timestamp") or q.get("last_trade_time")  # quote time (feed freshness)
+                lt = q.get("last_trade_time")
+                out[t] = {"ltp": float(q["last_price"]), "timestamp": ts.isoformat() if isinstance(ts, datetime) else ts,
+                          "last_trade_time": lt.isoformat() if isinstance(lt, datetime) else lt,
+                          "oi": float(q.get("oi") or 0), "volume": float(q.get("volume") or 0)}
+        return out
 
     def next_mcx_contract(self, symbol: str) -> dict[str, Any] | None:
         """The contract after the active one (the one the engine rolls to), or None if Kite lists no later one.

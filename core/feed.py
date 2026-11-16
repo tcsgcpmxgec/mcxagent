@@ -46,11 +46,8 @@ class LiveFeed:
 
     def observe(self, symbol: str, *, ltp: float, view: dict[str, Any], why: str = "") -> None:
         cur = {
-            "symbol": symbol, "ltp": ltp, "atr": view.get("atr_14"), "trend": view.get("trend_bias"), "regime": view.get("regime"),
-            "volatility": view.get("volatility_state"), "support": view.get("nearest_support"),
-            "support_kind": view.get("nearest_support_kind"), "resistance": view.get("nearest_resistance"),
-            "resistance_kind": view.get("nearest_resistance_kind"), "event_mode": view.get("event_mode"),
-            "news_flag": view.get("news_flag"), "why": why,
+            "symbol": symbol, "ltp": ltp, "atr": view.get("atr"), "trend": view.get("trend"), "curve": view.get("curve"),
+            "live_spread": view.get("live_spread"), "news_flag": view.get("news_flag"), "why": why,
         }
         now = self._clock()
         lines = narrator.observe(self._prev.get(symbol), cur)

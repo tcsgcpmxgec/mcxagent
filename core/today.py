@@ -1,6 +1,6 @@
 """One simple "today" summary for the dashboard. Pure: all inputs are passed in, nothing is invented.
 
-Every field comes from the live system (Kite session, Redis ledger, news feed, event clock, risk limits).
+Every field comes from the live system (Kite session, Redis ledger, news feed, risk limits, the cmv engine).
 Where a source is missing the field says so; it is never filled with a default that looks real.
 """
 
@@ -9,39 +9,31 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from core.events import event_state
+from cmv.config import CmvConfig
 from core.freshness import IST_TZ, parse_timestamp
-from core.narrator import why_no_trade
-from core import engine_config
 from core.risk_limits import (
-    COOLDOWN_MINUTES_AFTER_LOSS, MAX_CONSECUTIVE_LOSSES, MAX_DAILY_LOSS_FRACTION, MAX_OPEN_POSITIONS, MAX_TRADES_PER_DAY,
-    check_limits, kill_switch_on,
-)
-
-# Plain-English list of what the engine now does. Shown in the dashboard so changes are visible.
-WHATS_NEW: tuple[str, ...] = (
-    "Trend is read faster: swing structure, VWAP side and slope, and the opening-range break. Entries are refused when the signal candle closes against the trade, was rejected at the next level, or is stretched far from VWAP.",
-    "Stops and targets sit at real support/resistance levels (min 1 ATR) or in fixed crude points or ATR, by setting. Trades with no room are skipped.",
-    "Win rates are measured from paper trades per setup. Until a setup has 30 trades the gate uses pass/fail rules, and a setup that keeps losing is blocked.",
-    "Open trades are managed live: stop to breakeven at +1R, trail behind the best price, exit stale trades. A stop is only ever tightened.",
-    "EIA day: no new trades only from 3 min before to 2 min after the print. Open trades are kept, with profit locked at breakeven. Trading resumes with half risk and faster management.",
-    "News agent reads live headlines. A fresh high-impact headline blocks new council entries and tightens or exits open trades.",
-    "Every rule signal is paper traded automatically, with costs, slippage and a margin cap, so win rates are measured, not assumed.",
-    "Two live feeds: the Agent feed shows what the agents decide and every trade opened, managed or closed; the Market feed shows price moves, level breaks, news flags and EIA changes.",
-    "Data is stored every day. A pre-market brief (US markets, news, levels) and a post-market review run automatically.",
-    "Nothing is simulated: no live Kite data means no signal.",
+    MAX_DAILY_LOSS_FRACTION, MAX_OPEN_POSITIONS, MAX_RISK_FRACTION, day_realized_inr, entry_block, kill_switch_on,
 )
 
 
 def whats_new() -> list[str]:
-    """The plain-English list, with the limits read from the live settings so it can never disagree with them."""
-    cfg = engine_config.get()
-    limits = (f"Daily limits: max {MAX_TRADES_PER_DAY} trades, stop at -{MAX_DAILY_LOSS_FRACTION * 100:g}% for the day, "
-              f"stop after {MAX_CONSECUTIVE_LOSSES} losses in a row, {COOLDOWN_MINUTES_AFTER_LOSS} min pause after a loss, "
-              f"{MAX_OPEN_POSITIONS} position at a time. Risk per trade is capped at {cfg.max_risk_fraction * 100:g}% of equity.")
-    items = list(WHATS_NEW)
-    items.insert(min(6, len(items)), limits)
-    return items
+    """Plain-English description of the engine, read from the live settings so it can never disagree with them."""
+    c = CmvConfig.from_env()
+    return [
+        f"One engine: Curve + Momentum + Volatility. Decisions at each {c.timeframe_min}-minute close; stops and trails "
+        "on every live price (Kite WebSocket, REST fallback). No AI council and no LLM call on the decision path.",
+        f"Momentum: {c.timeframe_min}m close above MA{c.ma_fast} above MA{c.ma_slow} = UP (mirrored DOWN), plus a "
+        f"{c.breakout_n}-bar breakout" + (f" and the daily {c.daily_fast}/{c.daily_slow}-day trend agreeing." if c.daily_bias else "."),
+        f"Curve: spread = near month (M1) - next month (M2), method '{c.spread_method}'. Long only when the curve is "
+        "tight or tightening, short only when loose or loosening; otherwise flat and the reason is logged."
+        if c.curve_filter else "Curve filter is OFF (momentum only).",
+        f"Size: lots = capital x {MAX_RISK_FRACTION * 100:g}% / ({c.stop_atr:g} ATR stop in rupees per lot); under 1 lot "
+        f"= no trade. Exits: {c.stop_atr:g} ATR stop, {c.trail_atr:g} ATR trail, trend flip, curve turning against.",
+        f"Hard limits: daily loss -{MAX_DAILY_LOSS_FRACTION * 100:g}% of capital closes everything for the day; "
+        f"{MAX_OPEN_POSITIONS} position at a time; kill switch. Entries {c.first_entry}-{c.last_entry} IST, flat at 23:15.",
+        f"Roll: {c.roll_trading_days} trading days before expiry, from the Kite instruments dump.",
+        "Nothing is simulated: no live Kite data means no decision.",
+    ]
 
 
 def _trade_day(t: dict[str, Any], today: Any) -> bool:
@@ -78,23 +70,16 @@ def position_view(pos: Any) -> dict[str, Any]:
 
 def symbol_view(symbol: str, rep: dict[str, Any]) -> dict[str, Any]:
     """What the engine saw on its last pass for one contract, and why it did or did not trade."""
-    v = rep.get("view") or {}
     ok = rep.get("status", "OK") == "OK"
-    why = why_no_trade(view=v, status=rep.get("status", "OK"), status_reason=rep.get("status_reason") or "",
-                       direction=str(rep.get("direction") or "NO_TRADE"))
+    why = rep.get("reason") or "" if ok else f"{rep.get('status')}: {rep.get('status_reason') or ''}"
     return {
         "symbol": symbol, "ok": ok, "why": why, "ltp": rep.get("ltp") if ok else None, "updated_at": rep.get("timestamp"),
-        "regime": v.get("regime"), "trend": v.get("trend_bias"), "signal": v.get("signal"),
-        "support": v.get("nearest_support"), "support_kind": v.get("nearest_support_kind"),
-        "resistance": v.get("nearest_resistance"), "resistance_kind": v.get("nearest_resistance_kind"),
-        "volatility": v.get("volatility_state"), "atr": v.get("atr_14"),
-        "stop": v.get("stop_loss") if v.get("signal") in ("LONG", "SHORT") else None,
-        "target": v.get("target_price") if v.get("signal") in ("LONG", "SHORT") else None,
-        "reward_risk": v.get("reward_to_risk_ratio") if v.get("signal") in ("LONG", "SHORT") else None,
-        "win_probability": v.get("win_probability"), "probability_basis": v.get("probability_basis"),
-        "expectancy_r": v.get("expectancy_r"), "trend_detail": v.get("trend_detail"), "candidates": v.get("candidate_plans") or {},
-        "range_setup": v.get("range_setup") or "", "reversal_setup": v.get("reversal_setup") or "", "hour_outlook": v.get("hour_outlook") or "", "pa_bullish": v.get("pa_bullish") or [], "pa_bearish": v.get("pa_bearish") or [],
-        "council": rep.get("council_decision"),
+        "m1": rep.get("m1"), "m2": rep.get("m2"), "m2_ltp": rep.get("m2_ltp"), "live_spread": rep.get("live_spread"),
+        "price_source": rep.get("price_source"), "last_bar": rep.get("bar_start"), "action": rep.get("action"),
+        "trend": rep.get("trend"), "breakout": rep.get("breakout"), "strength": rep.get("strength"), "daily": rep.get("daily"),
+        "spread": rep.get("spread"), "curve": rep.get("curve"), "curve_value": rep.get("curve_value"),
+        "spread_method": rep.get("spread_method"), "atr": rep.get("atr"), "lots": rep.get("lots"),
+        "sizing": rep.get("sizing_reason"),
     }
 
 
@@ -112,14 +97,14 @@ def build_today(
     connection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     ist = now.astimezone(IST_TZ)
-    ev = event_state(now)
     today = ist.date()
     todays = [t for t in closed_trades if _trade_day(t, today)]
     gross = sum(float(t.get("gross_pnl_inr", t.get("realized_pnl_inr", 0.0)) or 0.0) for t in todays)
     costs = sum(float(t.get("costs_inr", 0.0) or 0.0) for t in todays)
     net = sum(float(t.get("realized_pnl_inr", 0.0) or 0.0) for t in todays)
-    limit = check_limits(now=now, closed_trades=closed_trades, open_positions=len(open_positions),
-                         baseline_capital_inr=baseline_capital_inr)
+    unreal = sum(float(getattr(p, "unrealized_pnl_inr", 0.0) or 0.0) for p in open_positions)
+    block = entry_block(closed_trades=closed_trades, open_positions=len(open_positions), unrealized_inr=unreal,
+                        baseline_capital_inr=baseline_capital_inr, now=now)
 
     runner = runner or {}
     last_cycle = parse_timestamp(runner.get("last_cycle_at"))
@@ -137,14 +122,10 @@ def build_today(
     elif stalled:
         age = "never" if cycle_age_s is None else f"{cycle_age_s // 60} min ago"
         headline = {"level": "stop", "text": f"Engine is not cycling (last cycle {age}). Check the service logs."}
-    elif ev.mode == "EVENT_DEAD_ZONE":
-        headline = {"level": "wait", "text": f"{ev.reason}. No new entries; open trades are kept and protected."}
-    elif ev.mode == "EVENT_SCALP":
-        headline = {"level": "go", "text": "EIA scalp window: trading with half risk and faster management."}
     elif open_positions:
-        headline = {"level": "go", "text": f"In a paper trade ({len(open_positions)} open). Stop and target are managed live."}
-    elif not limit.allowed:
-        headline = {"level": "wait", "text": f"Paused: {limit.reason}."}
+        headline = {"level": "go", "text": f"In a paper trade ({len(open_positions)} open). Stop and ATR trail are managed live."}
+    elif block:
+        headline = {"level": "wait", "text": f"Paused: {block}."}
     else:
         headline = {"level": "go", "text": "Live and trading (paper). Waiting for a valid setup."}
 
@@ -156,9 +137,8 @@ def build_today(
         {"id": "market", "label": "Market open", "ok": bool(market_open), "detail": "open" if market_open else "closed"},
         {"id": "engine", "label": "Engine cycling", "ok": not stalled and bool(market_open) or (not market_open and bool(runner.get("running"))),
          "detail": "stalled" if stalled else ("running" if runner.get("running") else "stopped")},
-        {"id": "event", "label": "Not in the EIA print window", "ok": ev.mode != "EVENT_DEAD_ZONE", "detail": ev.mode.replace("EVENT_", "").lower()},
-        {"id": "limits", "label": "Daily limits and kill switch", "ok": limit.allowed or bool(open_positions) and "already open" in limit.reason,
-         "detail": "kill switch ON" if kill_switch_on() else (limit.reason or "within limits")},
+        {"id": "limits", "label": "Daily loss limit and kill switch", "ok": not block or bool(open_positions) and "already open" in block,
+         "detail": "kill switch ON" if kill_switch_on() else (block or "within limits")},
     ]
     permission_closed = [g for g in gates if not g["ok"]]
     if open_positions:
@@ -175,20 +155,20 @@ def build_today(
         "state": state,
         "gates": gates,
         "headline": headline,
-        "event": {"mode": ev.mode, "reason": ev.reason},
         "feeds": {
             "kite": kite.get("session_state"), "kite_expires": kite.get("token_expires_at"),
             "redis": redis_backend, "news": news.get("status"),
         },
         "news": {"status": news.get("status"), "flagged": (news.get("recent_high_impact") or [])[:3],
                  "latest": (news.get("latest") or [])[:3]},
-        "limits": {"allowed": limit.allowed, "reason": limit.reason, "trades_today": len(todays), "max_trades": MAX_TRADES_PER_DAY,
-                   "day_net_inr": round(net, 2), "loss_limit_inr": round(MAX_DAILY_LOSS_FRACTION * baseline_capital_inr, 2)},
+        "limits": {"allowed": not block, "reason": block, "trades_today": len(todays),
+                   "day_net_inr": round(day_realized_inr(closed_trades, now), 2),
+                   "loss_limit_inr": round(MAX_DAILY_LOSS_FRACTION * baseline_capital_inr, 2)},
         "today": {"trades": len(todays), "gross_inr": round(gross, 2), "costs_inr": round(costs, 2), "net_inr": round(net, 2)},
         "open_positions": [position_view(p) for p in open_positions],
         "closed_today": [
             {"symbol": t.get("symbol"), "side": t.get("side"), "entry": t.get("entry_price"), "exit": t.get("exit_price"),
-             "reason": t.get("exit_reason"), "r": t.get("realized_r_multiple"),
+             "reason": t.get("exit_reason"), "r": t.get("realized_r_multiple"), "points": t.get("realized_points"),
              "gross_inr": t.get("gross_pnl_inr", t.get("realized_pnl_inr")), "costs_inr": t.get("costs_inr", 0.0),
              "net_inr": t.get("realized_pnl_inr"), "closed_at": t.get("closed_at")}
             for t in todays[-10:]

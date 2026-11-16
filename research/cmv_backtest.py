@@ -1,0 +1,302 @@
+"""Backtest of the Curve + Momentum + Volatility engine on stored 5-minute history. Calls cmv.decision, the same code as
+the live engine, so the two cannot drift apart.
+
+Runs on the same data and period:
+  A  momentum only                       (curve filter off, 1 lot)
+  B  momentum + curve filter             (1 lot)            for each spread method (zscore, carry, carrymom)
+  C  momentum + curve filter + vol sizing                   for each spread method
+With --long-start, momentum only is also run over the longer M1-only history (no M2 needed).
+Each curve-filtered run also tracks every trade the curve filter BLOCKED as a shadow trade (same exits, ignoring the
+one-position rule), so the report shows what the blocked trades would have made.
+
+Fills: entries at the working-bar close + 1 pt against us; stops at the stop -/+ 1 pt (the bar open on a gap);
+signal exits and the 23:15 flatten at the bar close -/+ 1 pt. Inside a 5-minute bar the stop is checked against the
+adverse extreme before the trail moves on the favourable one. Costs: core.costs per round trip.
+
+Run:
+  python3 -m research.cmv_backtest --m1 NOV.parquet --m2 DEC.parquet --m1-expiry 2026-11-19 --m2-expiry 2026-12-18 \
+      --out cmv_backtest.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import bisect
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+import json
+from typing import Any, Final
+
+import pandas as pd
+
+from cmv import decision
+from cmv.bars import Bar, daily, resample
+from cmv.config import CmvConfig
+from cmv.contracts import roll_date
+from core.contracts import get_multiplier
+from core.costs import round_trip_cost_inr
+from core.freshness import IST_TZ
+from core.risk_limits import MAX_DAILY_LOSS_FRACTION
+
+CAPITAL: Final[float] = 20000.0
+SLIP: Final[float] = 1.0
+FLATTEN: Final[tuple[int, int]] = (23, 15)
+MAX_RISK_FRACTION: Final[float] = 0.05
+
+
+def load5(path: str) -> list[dict[str, Any]]:
+    df = pd.read_parquet(path)[["timestamp", "open", "high", "low", "close", "volume"]]
+    df["timestamp"] = pd.to_datetime(df["timestamp"]).dt.tz_convert("Asia/Kolkata")
+    df = df.sort_values("timestamp")
+    return [{"timestamp": t.to_pydatetime(), "open": o, "high": h, "low": l, "close": c, "volume": v}
+            for t, o, h, l, c, v in zip(df.timestamp, df.open, df.high, df.low, df.close, df.volume)]
+
+
+class Series:
+    """Closed working bars and daily bars of one contract, looked up by time without lookahead."""
+
+    def __init__(self, rows5: list[dict[str, Any]], minutes: int):
+        self.rows5 = rows5
+        self.bars = resample(rows5, minutes)
+        self.ends = [b.end for b in self.bars]
+        self.days = daily(rows5)
+        self.by_start = {b.start: b for b in self.bars}
+
+    def closed_bars(self, now: datetime) -> list[Bar]:
+        return self.bars[: bisect.bisect_right(self.ends, now)]
+
+    def days_before(self, d: date) -> list[Bar]:
+        return [x for x in self.days if x.start.date() < d]
+
+
+def stats(pts: list[float], inr: list[float]) -> dict[str, Any]:
+    if not pts:
+        return {"trades": 0}
+    wins = [p for p in pts if p > 0]
+    losses = [p for p in pts if p <= 0]
+    eq, peak, dd = 0.0, 0.0, 0.0
+    for x in inr:
+        eq += x
+        peak = max(peak, eq)
+        dd = min(dd, eq - peak)
+    gl = -sum(losses)
+    return {"trades": len(pts), "win_pct": round(100 * len(wins) / len(pts)),
+            "avg_win_pts": round(sum(wins) / len(wins), 1) if wins else 0.0,
+            "avg_loss_pts": round(sum(losses) / len(losses), 1) if losses else 0.0,
+            "profit_factor": round(sum(wins) / gl, 2) if gl > 0 else None,
+            "gross_pts": round(sum(pts), 1), "net_inr": round(sum(inr), 0), "max_drawdown_inr": round(dd, 0)}
+
+
+def run(cfg: CmvConfig, m1: Series, m2: Series | None, next_m1: Series | None, m1_expiry: date,
+        m2_expiry: date | None, start: date, end: date) -> dict[str, Any]:
+    roll = roll_date(m1_expiry, cfg.roll_trading_days)
+    mult = float(get_multiplier(cfg.symbol))
+    equity = CAPITAL
+    pos: decision.OpenTrade | None = None
+    trades: list[dict[str, Any]] = []
+    shadows: list[tuple[decision.OpenTrade, dict[str, Any]]] = []
+    shadow_done: list[dict[str, Any]] = []
+    log_counts: dict[str, int] = {}
+    day_pnl: dict[date, float] = {}
+
+    def close_trade(p: decision.OpenTrade, px: float, t: datetime, why: str, rec: list[dict[str, Any]]) -> float:
+        pts = (px - p.entry) if p.side == "LONG" else (p.entry - px)
+        cost = round_trip_cost_inr(side=p.side, entry=p.entry, exit=px, multiplier=mult, lots=p.lots)
+        inr = pts * mult * p.lots - cost
+        rec.append({"opened": f"{p.opened_at:%Y-%m-%d %H:%M}", "closed": f"{t:%Y-%m-%d %H:%M}", "side": p.side,
+                    "entry": p.entry, "exit": round(px, 2), "lots": p.lots, "pts": round(pts, 1),
+                    "net_inr": round(inr, 0), "exit_reason": why})
+        return inr
+
+    for r in m1.rows5:  # the clock: every stored 5-minute bar of the original M1
+        t0 = r["timestamp"]
+        d = t0.date()
+        if d < start or d > end:
+            continue
+        # after the roll date, M1 is the next contract and M2 is unknown (not stored) -> curve unavailable
+        rolled = d >= roll
+        cur_m1 = next_m1 if rolled else m1
+        cur_m2 = None if rolled else m2
+        if cur_m1 is None:
+            break
+        row = r if not rolled else _row_at(cur_m1, t0)
+        if row is None:
+            continue
+        t_end = t0 + timedelta(minutes=5)
+        o, h, l, c = float(row["open"]), float(row["high"]), float(row["low"]), float(row["close"])
+        flatten = (t_end.hour, t_end.minute) >= FLATTEN
+
+        # 1) open position and shadows: stop on the adverse extreme, then trail on the favourable extreme
+        for p, meta in [(pos, None)] + [(s, m) for s, m in shadows]:
+            if p is None:
+                continue
+            sgn = 1 if p.side == "LONG" else -1
+            exit_px, why = None, ""
+            if sgn * (o - p.stop) <= 0:
+                exit_px, why = o - sgn * SLIP, "stop (gap)"
+            else:
+                hit, _, _ = decision.on_price(p, l if sgn > 0 else h, cfg)
+                if hit:
+                    exit_px, why = p.stop - sgn * SLIP, "stop/trail"
+                else:
+                    decision.on_price(p, h if sgn > 0 else l, cfg)
+            if exit_px is None and flatten:
+                exit_px, why = c - sgn * SLIP, "23:15 flatten"
+            if exit_px is not None:
+                if meta is None:
+                    inr = close_trade(p, exit_px, t_end, why, trades)
+                    equity += inr
+                    day_pnl[d] = day_pnl.get(d, 0.0) + inr
+                    pos = None
+                else:
+                    close_trade(p, exit_px, t_end, why, shadow_done)
+                    meta["done"] = True
+        shadows = [(s, m) for s, m in shadows if not m.get("done")]
+        if flatten:
+            continue
+
+        # 2) a working bar closed at t_end -> one decision
+        if (t_end - t_end.replace(hour=9, minute=0)).total_seconds() % (cfg.timeframe_min * 60) != 0:
+            continue
+        bars = cur_m1.closed_bars(t_end)
+        if not bars or bars[-1].end != t_end:
+            continue
+        days_ = (m1.days_before(d) if not rolled else _stitched_days(m1, cur_m1, roll, d))
+        spreads, m1c = [], []
+        if cur_m2 is not None:
+            for b in bars:
+                b2 = cur_m2.by_start.get(b.start)
+                if b2 is not None:
+                    spreads.append(b.c - b2.c)
+                    m1c.append(b.c)
+        days_between = (m2_expiry - m1_expiry).days if (cur_m2 is not None and m2_expiry) else None
+        dsp: list[float] = []
+        if cur_m2 is not None:
+            d2 = {x.start.date(): x.c for x in cur_m2.days_before(d)}
+            dsp = [x.c - d2[x.start.date()] for x in cur_m1.days_before(d) if x.start.date() in d2]
+        limits = ""
+        if day_pnl.get(d, 0.0) <= -MAX_DAILY_LOSS_FRACTION * CAPITAL:
+            limits = "daily loss limit reached"
+        dec = decision.on_bar(now=t_end, bars=bars, days=days_, spreads=spreads, m1_closes=m1c,
+                              days_between=days_between, position=pos, daily_spreads=dsp, capital=equity,
+                              max_risk_fraction=MAX_RISK_FRACTION, blocked_by_limits=limits, cfg=cfg)
+        key = dec.action + ("" if dec.action != "BLOCK" else (": curve" if "curve" in dec.reason else ": limits"))
+        log_counts[key] = log_counts.get(key, 0) + 1
+        for s, m in shadows:  # shadows exit on a trend flip too
+            if dec.context.get("trend") == ("DOWN" if s.side == "LONG" else "UP"):
+                sgn = 1 if s.side == "LONG" else -1
+                close_trade(s, c - sgn * SLIP, t_end, "trend flip", shadow_done)
+                m["done"] = True
+        shadows = [(s, m) for s, m in shadows if not m.get("done")]
+        if dec.action == "EXIT" and pos is not None:
+            sgn = 1 if pos.side == "LONG" else -1
+            inr = close_trade(pos, c - sgn * SLIP, t_end, dec.reason.split(":")[0], trades)
+            equity += inr
+            day_pnl[d] = day_pnl.get(d, 0.0) + inr
+            pos = None
+        elif dec.action == "ENTER":
+            sgn = 1 if dec.side == "LONG" else -1
+            entry = c + sgn * SLIP
+            stop = entry - sgn * (abs(c - dec.stop))
+            pos = decision.OpenTrade(dec.side, entry, stop, entry, dec.lots, float(dec.context["atr"]), t_end)
+        elif dec.action == "BLOCK" and "curve" in dec.reason and pos is None:
+            sgn = 1 if dec.side == "LONG" else -1
+            a = float(dec.context["atr"])
+            entry = c + sgn * SLIP
+            shadows.append((decision.OpenTrade(dec.side, entry, entry - sgn * cfg.stop_atr * a, entry, 1, a, t_end), {}))
+
+    out = stats([x["pts"] for x in trades], [x["net_inr"] for x in trades])
+    out["decisions"] = log_counts
+    out["blocked_by_curve"] = {**stats([x["pts"] for x in shadow_done], [x["net_inr"] for x in shadow_done]),
+                               "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"}
+    out["trade_list"] = trades
+    return out
+
+
+_ROW_INDEX: dict[int, dict[datetime, dict[str, Any]]] = {}
+
+
+def _row_at(s: Series, t: datetime) -> dict[str, Any] | None:
+    idx = _ROW_INDEX.setdefault(id(s), {r["timestamp"]: r for r in s.rows5})
+    return idx.get(t)
+
+
+def _stitched_days(old: Series, new: Series, roll: date, d: date) -> list[Bar]:
+    """Daily bars of the traded M1: the old contract before the roll, the new one from the roll date (no adjustment)."""
+    return [x for x in old.days if x.start.date() < roll] + [x for x in new.days if roll <= x.start.date() < d]
+
+
+def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs stored history
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--m1", required=True, help="5m parquet of the near contract (M1)")
+    ap.add_argument("--m2", required=True, help="5m parquet of the next contract (M2)")
+    ap.add_argument("--m1-expiry", required=True)
+    ap.add_argument("--m2-expiry", required=True)
+    ap.add_argument("--start", default=None, help="first session (default: first day both contracts trade)")
+    ap.add_argument("--end", default=None)
+    ap.add_argument("--long-start", default=None, help="also run momentum-only from this date (M1 history only)")
+    ap.add_argument("--out", default="cmv_backtest.json")
+    ap.add_argument("--bucket", default=None, help="also store the report in gs://<bucket>/reports/backtest/ for the dashboard")
+    ap.add_argument("--project", default=None)
+    ap.add_argument("--variants", action="store_true", help="fine-tuning variants (daily bias horizon, carrymom)")
+    a = ap.parse_args(argv)
+    base = CmvConfig()
+    m1, m2 = Series(load5(a.m1), base.timeframe_min), Series(load5(a.m2), base.timeframe_min)
+    e1, e2 = date.fromisoformat(a.m1_expiry), date.fromisoformat(a.m2_expiry)
+    first_both = max(m1.days[0].start.date(), m2.days[0].start.date())
+    start = date.fromisoformat(a.start) if a.start else first_both
+    end = date.fromisoformat(a.end) if a.end else m1.days[-1].start.date()
+    rd = roll_date(e1, base.roll_trading_days)
+    runs = {"A momentum only": replace(base, curve_filter=False, vol_sizing=False)}
+    for method in ("zscore", "carry", "carrymom"):
+        runs[f"B momentum + curve ({method})"] = replace(base, spread_method=method, vol_sizing=False)
+    for method in ("zscore", "carry", "carrymom"):
+        runs[f"C momentum + curve + vol sizing ({method})"] = replace(base, spread_method=method, vol_sizing=True)
+    if a.variants:
+        runs = {
+            "A momentum only (daily 20/60)": replace(base, curve_filter=False, vol_sizing=False),
+            "A momentum only, daily bias off": replace(base, curve_filter=False, vol_sizing=False, daily_bias=False),
+            "A momentum only, daily 5/20": replace(base, curve_filter=False, vol_sizing=False, daily_fast=5, daily_slow=20),
+            "B curve zscore, daily 5/20": replace(base, spread_method="zscore", vol_sizing=False, daily_fast=5, daily_slow=20),
+            "B curve carry, daily 5/20": replace(base, spread_method="carry", vol_sizing=False, daily_fast=5, daily_slow=20),
+            "B curve carrymom, daily 5/20": replace(base, spread_method="carrymom", vol_sizing=False, daily_fast=5, daily_slow=20),
+            "B curve carrymom, daily off": replace(base, spread_method="carrymom", vol_sizing=False, daily_bias=False),
+            "C curve carrymom + vol sizing, daily 5/20": replace(base, spread_method="carrymom", daily_fast=5, daily_slow=20),
+        }
+    report: dict[str, Any] = {
+        "generated_at": datetime.now(IST_TZ).isoformat(), "period": [str(start), str(end)],
+        "m1_expiry": str(e1), "m2_expiry": str(e2), "roll_date": str(rd),
+        "note": (f"Curve data exists only while both stored contracts trade ({first_both} on). From the roll date {rd} "
+                 "M1 is the next contract and its M2 is not stored, so curve-filtered runs stay flat after it."),
+        "config": base.to_dict(), "runs": {}}
+    print(f"period {start}..{end}; roll {rd}; costs included; capital Rs {CAPITAL:,.0f}; risk {MAX_RISK_FRACTION:.0%}")
+    for name, cfg in runs.items():
+        res = run(cfg, m1, m2, m2, e1, e2, start, end)
+        report["runs"][name] = res
+        bc = res["blocked_by_curve"]
+        print(f"{name:42s} trades {res.get('trades', 0):3d} win {res.get('win_pct', 0):3d}% "
+              f"avgW {res.get('avg_win_pts', 0):+6.1f} avgL {res.get('avg_loss_pts', 0):+6.1f} PF {res.get('profit_factor')} "
+              f"gross {res.get('gross_pts', 0):+7.1f} pts net Rs {res.get('net_inr', 0):+8,.0f} maxDD Rs {res.get('max_drawdown_inr', 0):,.0f}"
+              + (f" | blocked {bc.get('trades', 0)} would have made {bc.get('gross_pts', 0):+.0f} pts" if bc.get("trades") else ""),
+              flush=True)
+    if a.long_start:
+        ls = date.fromisoformat(a.long_start)
+        res = run(runs["A momentum only"], m1, None, m2, e1, e2, ls, end)
+        report["runs"][f"A momentum only, long period from {ls}"] = res
+        print(f"{'A momentum only, from ' + str(ls):42s} trades {res.get('trades', 0):3d} win {res.get('win_pct', 0):3d}% "
+              f"PF {res.get('profit_factor')} gross {res.get('gross_pts', 0):+7.1f} pts net Rs {res.get('net_inr', 0):+8,.0f} "
+              f"maxDD Rs {res.get('max_drawdown_inr', 0):,.0f}")
+    with open(a.out, "w") as fh:
+        json.dump(report, fh, indent=1, default=str)
+    print(f"Written {a.out}")
+    if a.bucket:
+        from google.cloud import storage
+
+        from cmv import report as cmv_report
+
+        print("Stored", cmv_report.save_backtest(storage.Client(project=a.project).bucket(a.bucket), report))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

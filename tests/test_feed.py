@@ -9,7 +9,7 @@ from core.feed import LiveFeed, MAX_ITEMS
 from core.freshness import IST_TZ
 from core.journal import DecisionJournal
 from services.redis_client import MemorystoreRedisClient
-from tests.test_live_only import MON_10_IST, StubCouncil, StubFeed, StubQuant, candle_rows, tick_at
+from tests.test_live_only import AT_BAR, StubFeed, runner
 
 
 def clock_at(h, m=0):
@@ -31,35 +31,30 @@ class NarratorTests(unittest.TestCase):
                                           "new_stop": 8402, "reason": "+1.00R reached; stop to breakeven"})[0]
         self.assertIn("8,390 -> 8,402".replace(",", ""), moved[3].replace(",", ""))
 
-    def test_signal_shows_each_agents_vote_and_the_paper_outcome(self):
-        lines = narrator.narrate_journal({
-            "event": "CYCLE_EVALUATED", "symbol": "CRUDEOIL", "paper_note": "opened",
-            "quant": {"signal": "LONG", "stop_loss": 8390, "target_price": 8430, "reward_to_risk_ratio": 2.0},
-            "council": {"decision": "REJECT", "votes_for_approve": 3},
-            "agents": {"quant_audit": {"vote": "APPROVE"}, "risk_audit": {"vote": "APPROVE"},
-                       "macro_audit": {"vote": "REJECT", "rationale": "high-impact headline"}, "execution_audit": {"vote": "APPROVE"}},
-        })
-        text = " ".join(t for *_, t in lines)
-        self.assertIn("Signal LONG", text)
-        self.assertIn("Macro NO (high-impact headline)", text)
-        self.assertIn("Paper trade: opened", text)
+    def test_engine_decisions_are_narrated_with_trend_curve_and_size(self):
+        e = {"event": "CMV_DECISION", "symbol": "CRUDEOILM", "action": "BLOCK", "side": "LONG",
+             "reason": "trend UP but curve LOOSE: trend and curve disagree, staying flat", "trend": "UP", "curve": "LOOSE",
+             "spread_method": "carrymom", "curve_value": -0.8, "spread": 42.0, "atr": 25.0, "lots": 0}
+        kind, level, sym, text = narrator.narrate_journal(e)[0]
+        self.assertEqual((kind, level), ("AGENT", "warn"))
+        self.assertIn("BLOCK LONG", text)
+        self.assertIn("curve LOOSE", text)
+        self.assertEqual(narrator.narrate_journal({**e, "action": "NONE"}), [])  # no-setup bars are not narrated
+        enter = narrator.narrate_journal({**e, "action": "ENTER", "lots": 2})[0][3]
+        self.assertIn("ENTER LONG x2", enter)
 
-    def test_no_signal_line_gives_the_reason(self):
-        t = narrator.narrate_journal({"event": "CYCLE_EVALUATED", "symbol": "CRUDEOIL", "quant": {"plan_rejection": "no room: R1 gives 0.8R"}})[0][3]
-        self.assertIn("no room", t)
+    def test_roll_is_narrated(self):
+        t = narrator.narrate_journal({"event": "CURVE_ROLL", "symbol": "CRUDEOILM", "m1": "CRUDEOILM27JANFUT",
+                                      "m1_expiry": "2027-01-19", "m2": "CRUDEOILM27FEBFUT"})[0][3]
+        self.assertIn("Rolled to CRUDEOILM27JANFUT", t)
 
     def test_market_observations(self):
-        base = {"symbol": "CRUDEOIL", "ltp": 8400.0, "atr": 10.0, "trend": "LONG", "regime": "TRENDING", "volatility": "NORMAL",
-                "support": 8380.0, "support_kind": "CPR_BC", "resistance": 8420.0, "resistance_kind": "R1", "event_mode": "NORMAL"}
-        self.assertIn("Watching CRUDEOIL", narrator.observe(None, base)[0][2])
-        up = {**base, "ltp": 8425.0}
-        text = " | ".join(t for *_, t in narrator.observe(base, up))
-        self.assertIn("broke above R1 8,420".replace(",", ""), text.replace(",", ""))
+        base = {"symbol": "CRUDEOILM", "ltp": 8400.0, "atr": 10.0, "trend": "UP", "curve": "TIGHT", "live_spread": 50.0}
+        self.assertIn("Watching CRUDEOILM", narrator.observe(None, base)[0][2])
+        text = " | ".join(t for *_, t in narrator.observe(base, {**base, "ltp": 8425.0, "curve": "LOOSENING"}))
         self.assertIn("moved +25 pts (2.5 ATR)", text)
-        self.assertIn("EIA window", narrator.observe(base, {**base, "event_mode": "EVENT_DEAD_ZONE"})[0][2])
-        flagged = narrator.observe(base, {**base, "news_flag": "Tanker sinks in Hormuz"})
-        self.assertIn("News flag", flagged[0][2])
-        self.assertIn("cleared", narrator.observe({**base, "news_flag": "x"}, base)[0][2])
+        self.assertIn("curve: TIGHT -> LOOSENING", text)
+        self.assertIn("display only", narrator.observe(base, {**base, "news_flag": "Tanker sinks"})[0][2])
         self.assertEqual(narrator.observe(base, dict(base)), [])  # nothing changed, nothing said
 
 
@@ -84,7 +79,7 @@ class FeedTests(unittest.TestCase):
     def test_heartbeat_only_after_quiet_period(self):
         t, clock = clock_at(10)
         f = LiveFeed(clock=clock)
-        view = {"atr_14": 10.0, "trend_bias": "LONG", "regime": "TRENDING", "volatility_state": "NORMAL"}
+        view = {"atr": 10.0, "trend": "UP", "curve": "TIGHT"}
         f.observe("CRUDEOIL", ltp=8400.0, view=view)
         n = len(f.recent()["items"])
         t[0] += timedelta(minutes=5)
@@ -105,13 +100,10 @@ class FeedTests(unittest.TestCase):
 
 class RunnerFeedTests(unittest.TestCase):
     def test_a_cycle_fills_the_feed(self):
-        feed = StubFeed(tick_at((MON_10_IST - timedelta(seconds=5)).isoformat()), candle_rows((MON_10_IST - timedelta(minutes=2)).isoformat()))
-        r = engine_runner.LiveEngineRunner(data_feed=feed, redis_client=MemorystoreRedisClient(), council_orchestrator=StubCouncil(),
-                                           dispatch_alerts=False, clock=lambda: MON_10_IST.astimezone(timezone.utc))
-        with mock.patch.object(engine_runner, "QuantEngine", StubQuant):
-            asyncio.run(r.evaluate_symbol("CRUDEOIL"))
+        r = runner(StubFeed(AT_BAR))
+        asyncio.run(r.evaluate_symbol("CRUDEOILM"))
         kinds = {i["kind"] for i in r.feed.recent()["items"]}
-        self.assertTrue({"MARKET", "AGENT"} <= kinds, kinds)
+        self.assertTrue({"MARKET", "SYSTEM"} <= kinds, kinds)
 
 
 if __name__ == "__main__":
