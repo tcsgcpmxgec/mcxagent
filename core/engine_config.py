@@ -54,6 +54,15 @@ class EngineConfig:
     max_extension_atr: float = 2.0   # skip entries stretched more than this many ATR from VWAP (0 = off)
     price_action: str = "off"        # off: patterns are shown and logged only | confirm: an entry needs a confirming pattern
     pa_min_confirmations: int = 1
+    level_mode: str = "raw"          # raw: every swing counts | zones: nearby levels merged, micro swings dropped
+    # Range mode (trend NEUTRAL): bounce off the nearest significant level
+    range_mode: str = "off"          # off | on
+    range_near_atr: float = 0.5
+    range_buffer_atr: float = 0.3
+    range_target_points: float = 20.0
+    range_min_stop_points: float = 8.0
+    range_max_stop_points: float = 25.0
+    range_min_rr: float = 1.0
     # Probability
     prob_mode: str = "measured"      # measured: counted from paper trades | assumed: old guessed number
     min_trades_for_prob: int = 30
@@ -78,6 +87,14 @@ def from_env() -> EngineConfig:
         max_extension_atr=_f("ENGINE_MAX_EXTENSION_ATR", 2.0),
         price_action=_s("ENGINE_PRICE_ACTION", "off", PA_MODES),
         pa_min_confirmations=int(_f("ENGINE_PA_MIN", 1)),
+        level_mode=_s("ENGINE_LEVEL_MODE", "raw", ("raw", "zones")),
+        range_mode=_s("ENGINE_RANGE_MODE", "off", ("off", "on")),
+        range_near_atr=_f("ENGINE_RANGE_NEAR_ATR", 0.5),
+        range_buffer_atr=_f("ENGINE_RANGE_BUFFER_ATR", 0.3),
+        range_target_points=_f("ENGINE_RANGE_TARGET_POINTS", 20.0),
+        range_min_stop_points=_f("ENGINE_RANGE_MIN_STOP_POINTS", 8.0),
+        range_max_stop_points=_f("ENGINE_RANGE_MAX_STOP_POINTS", 25.0),
+        range_min_rr=_f("ENGINE_RANGE_MIN_RR", 1.0),
         prob_mode=_s("ENGINE_PROB_MODE", "measured", PROB_MODES),
         min_trades_for_prob=int(_f("ENGINE_MIN_TRADES_FOR_PROB", 30)),
         max_risk_fraction=_f("MAX_RISK_FRACTION", 0.02),

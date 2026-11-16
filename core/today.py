@@ -93,7 +93,7 @@ def symbol_view(symbol: str, rep: dict[str, Any]) -> dict[str, Any]:
         "reward_risk": v.get("reward_to_risk_ratio") if v.get("signal") in ("LONG", "SHORT") else None,
         "win_probability": v.get("win_probability"), "probability_basis": v.get("probability_basis"),
         "expectancy_r": v.get("expectancy_r"), "trend_detail": v.get("trend_detail"), "candidates": v.get("candidate_plans") or {},
-        "pa_bullish": v.get("pa_bullish") or [], "pa_bearish": v.get("pa_bearish") or [],
+        "range_setup": v.get("range_setup") or "", "pa_bullish": v.get("pa_bullish") or [], "pa_bearish": v.get("pa_bearish") or [],
         "council": rep.get("council_decision"),
     }
 

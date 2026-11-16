@@ -31,7 +31,7 @@ FEATURE_KEYS: Final[tuple[str, ...]] = (
     "regime", "trend_bias", "signal", "atr_14", "cpr_is_compressed", "cpr_width_pct",
     "nearest_support", "nearest_support_kind", "nearest_resistance", "nearest_resistance_kind",
     "volatility_state", "volatility_ratio", "plan_source", "win_probability", "expectancy_r",
-    "trend_detail", "candle_close_pos", "candle_upper_wick_pct", "candle_lower_wick_pct", "probability_basis", "pa_bullish", "pa_bearish",
+    "trend_detail", "candle_close_pos", "candle_upper_wick_pct", "candle_lower_wick_pct", "probability_basis", "pa_bullish", "pa_bearish", "range_setup",
 )
 
 

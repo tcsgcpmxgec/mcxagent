@@ -23,6 +23,7 @@ from core import engine_config, features
 from core.candles import candle_features, check_entry
 from core.levels import build_levels, nearest_levels, session_vwap
 from core.measured_prob import MeasuredRates, setup_key
+from core.range_mode import range_setup, zone_levels
 from core.price_action import confirmation_block, price_action_read
 from core.trend import fast_trend
 from core.sessions import InsufficientHistoryError, prepare_session_window, session_date
@@ -93,6 +94,7 @@ class VectorizedQuantSnapshot:
     candle_upper_wick_pct: float | None = None
     candle_lower_wick_pct: float | None = None
     probability_basis: str = "assumed"
+    range_setup: str = ""   # range-mode verdict (bounce plan or why not)
     pa_bullish: list[str] | None = None   # price-action patterns on the latest closed bar
     pa_bearish: list[str] | None = None
     candidate_plans: dict[str, Any] | None = None  # what a LONG / SHORT would look like now, taken or not
@@ -498,6 +500,7 @@ class QuantEngine:
         baseline_stop, baseline_target, baseline_rr = stop_loss, target_price, rr_ratio
         extras: dict[str, Any] = {}
         plan_rejection = ""
+        range_ok = False
         plan_source = "FIXED_ATR"
         if window is not None:
             prior_rows = [r for r in records if _row_session(r) == window.prior_date]
@@ -510,6 +513,9 @@ class QuantEngine:
                 val=vp["value_area_low"],
             )
             support, resistance = nearest_levels(latest_close, levels)
+            plan_levels = zone_levels(levels, current_rows, latest_atr) if cfg.level_mode == "zones" else levels
+            if not plan_levels:
+                plan_levels = levels
             vol = volatility_state(atr=latest_atr, prior_session_records=prior_rows, window_records=records)
             extras = {
                 "nearest_support": round(support.price, 4) if support else None,
@@ -520,7 +526,7 @@ class QuantEngine:
                 "volatility_ratio": vol.expansion_ratio,
             }
             if features.structure_plan() and trend_bias != "NEUTRAL":
-                plan = _build_plan(cfg, direction, latest_close, latest_atr, levels)
+                plan = _build_plan(cfg, direction, latest_close, latest_atr, plan_levels)
                 if isinstance(plan, PlanRejection):
                     plan_rejection = plan.reason
                     plan_source = f"{_PLAN_SOURCE.get(cfg.plan_mode, 'STRUCTURE')}_REJECTED"
@@ -535,7 +541,7 @@ class QuantEngine:
             extras["pa_bullish"], extras["pa_bearish"] = pa["bullish"], pa["bearish"]
             candidates: dict[str, Any] = {}
             for side in ("LONG", "SHORT"):
-                cp = _build_plan(cfg, side, latest_close, latest_atr, levels)
+                cp = _build_plan(cfg, side, latest_close, latest_atr, plan_levels)
                 if isinstance(cp, PlanRejection):
                     candidates[side] = {"blocked": cp.reason}
                     continue
@@ -563,6 +569,22 @@ class QuantEngine:
             cf = candle_features(last_bar)
             extras.update({"candle_close_pos": cf["close_pos"], "candle_upper_wick_pct": cf["upper_wick_pct"],
                            "candle_lower_wick_pct": cf["lower_wick_pct"]})
+            if (cfg.range_mode == "on" and trend_bias == "NEUTRAL" and not zero_volume_fail_safe
+                    and not extreme_volatility_fail_safe):
+                r_side, r_plan, r_why = range_setup(
+                    latest_close, last_bar, latest_atr, levels, current_rows, vwap=session_vwap(current_rows),
+                    near_atr=cfg.range_near_atr, buffer_atr=cfg.range_buffer_atr,
+                    target_points=cfg.range_target_points, min_stop_points=cfg.range_min_stop_points,
+                    max_stop_points=cfg.range_max_stop_points, min_rr=cfg.range_min_rr,
+                    max_extension_atr=cfg.max_extension_atr,
+                )
+                if r_plan is not None:
+                    range_ok, direction = True, r_side
+                    stop_loss, target_price, rr_ratio = r_plan.stop, r_plan.target, r_plan.reward_risk
+                    plan_source, plan_rejection = "RANGE_BOUNCE", ""
+                    extras["range_setup"] = f"{r_side} bounce, risk {r_plan.risk:.0f} pts, target {r_plan.reward:.0f} pts"
+                else:
+                    extras["range_setup"] = r_why
             if cfg.candle_filter and trend_bias != "NEUTRAL" and not plan_rejection:
                 ok, why, _ = check_entry(
                     direction, last_bar, atr=latest_atr, support=support.price if support else None,
@@ -608,7 +630,7 @@ class QuantEngine:
             not zero_volume_fail_safe
             and not extreme_volatility_fail_safe
             and (rule_only or expectancy_r >= self.min_expectancy_r)
-            and trend_bias != "NEUTRAL"
+            and (trend_bias != "NEUTRAL" or range_ok)
             and not plan_rejection
         )
         signal = direction if passes_gate else "NO_TRADE"
