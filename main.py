@@ -578,6 +578,14 @@ async def backtest_report_endpoint(trades: bool = False) -> dict[str, Any]:
     return rep
 
 
+@app.get("/api/v1/cmv/chart", status_code=status.HTTP_200_OK)
+async def cmv_chart_endpoint(symbol: str = "CRUDEOILM") -> dict[str, Any]:
+    """Live CMV chart data: closed 15m bars of M1 with MA lines, breakout range, M1-M2 spread and curve value, the live
+    price, today's trades and the open trade. Served from memory; refreshed by the engine at every bar close."""
+    runner = _ensure_engine_runner()
+    return await asyncio.to_thread(runner.chart, symbol)
+
+
 @app.get("/api/v1/watchdog", status_code=status.HTTP_200_OK)
 async def watchdog_endpoint() -> dict[str, Any]:
     """Live paper results of the cmv engine next to the backtest run that matches the live configuration."""

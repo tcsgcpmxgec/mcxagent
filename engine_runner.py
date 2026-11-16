@@ -135,6 +135,7 @@ class LiveEngineRunner:
         self._connection: dict[str, dict[str, Any]] = {}
         self._last_blocked: dict[str, tuple[str, float]] = {}
         self._last_flush = 0.0
+        self._chart: dict[str, dict[str, Any]] = {}
 
     # ------------------------------------------------------------------ helpers
     def _blocked(self, sym: str, status: str, reason: str) -> dict[str, Any]:
@@ -275,6 +276,7 @@ class LiveEngineRunner:
         m1c: list[float] = []
         dsp: list[float] = []
         m2_close = None
+        spreads_by_start: dict[datetime, float] = {}
         if pair.m2:
             m2 = {b.start: b for b in closed(from_rows(self._candles(sym, pair.m2.instrument_token, interval, CANDLE_DAYS),
                                                          cfg.timeframe_min), now)}
@@ -282,6 +284,7 @@ class LiveEngineRunner:
                 if b.start in m2:
                     spreads.append(b.c - m2[b.start].c)
                     m1c.append(b.c)
+                    spreads_by_start[b.start] = b.c - m2[b.start].c
             m2_close = m2[bars[-1].start].c if bars[-1].start in m2 else None
             d2 = {x.start.date(): x.c for x in self._daily_bars(sym, pair.m2.instrument_token, ist_today)}
             dsp = [x.c - d2[x.start.date()] for x in days if x.start.date() in d2]
@@ -305,6 +308,7 @@ class LiveEngineRunner:
                               days_between=pair.days_between, position=pos, daily_spreads=dsp, capital=equity,
                               max_risk_fraction=risk_limits.MAX_RISK_FRACTION, blocked_by_limits=limits, cfg=cfg)
         self._last_bar[sym] = bar_end
+        self._chart[sym] = self._chart_series(bars, spreads_by_start, m1c, pair, dec, dsp)
         bar_ts = bars[-1].start.isoformat()
         self.journal.record({"event": "CURVE_BAR", "symbol": sym, "bar_start": bar_ts, "m1": pair.m1.tradingsymbol,
                              "m2": pair.m2.tradingsymbol if pair.m2 else None, "m1_close": bars[-1].c, "m2_close": m2_close,
@@ -323,13 +327,65 @@ class LiveEngineRunner:
                 paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp, exit_reason="SIGNAL_EXIT",
                                             detail=dec.reason)
             note = "closed"
+        watch = dec.context.get("watch") or {}
         rec = {"event": "CMV_DECISION", "symbol": sym, "bar_start": bar_ts, "bar_end": bar_end.isoformat(),
                "action": dec.action, "side": dec.side, "reason": dec.reason, "lots": dec.lots, "stop": dec.stop,
-               "ltp": ltp, "note": note, **{k: dec.context.get(k) for k in (
+               "ltp": ltp, "note": note, "looking_for": watch.get("summary"), **{k: dec.context.get(k) for k in (
                    "trend", "breakout", "strength", "daily", "spread", "curve", "curve_value", "curve_change",
-                   "spread_method", "atr", "sizing_reason")}}
+                   "spread_method", "curve_mode", "atr", "sizing_reason")}}
         self.journal.record(rec)
-        return {**rec, "m1_expiry": str(pair.m1.expiry), "rolled": pair.rolled}
+        return {**rec, "watch": watch, "m1_expiry": str(pair.m1.expiry), "rolled": pair.rolled}
+
+    def _chart_series(self, bars: list[Bar], spreads_by_start: dict[datetime, float], m1c: list[float], pair: CurvePair,
+                      dec: Any, dsp: list[float]) -> dict[str, Any]:
+        """Closed working bars with the momentum lines, the breakout range and the curve, for the dashboard chart."""
+        from cmv import curve as curve_mod
+        from cmv.bars import atr as atr_of
+
+        cfg = self.cfg
+        keep = 64
+        closes = [b.c for b in bars]
+        out_bars = []
+        for i in range(max(0, len(bars) - keep), len(bars)):
+            b = bars[i]
+            ma_f = sum(closes[i - cfg.ma_fast + 1:i + 1]) / cfg.ma_fast if i + 1 >= cfg.ma_fast else None
+            ma_s = sum(closes[i - cfg.ma_slow + 1:i + 1]) / cfg.ma_slow if i + 1 >= cfg.ma_slow else None
+            prev = bars[max(0, i - cfg.breakout_n):i]
+            out_bars.append({"t": int(b.start.timestamp()), "o": b.o, "h": b.h, "l": b.l, "c": b.c,
+                             "ma_fast": round(ma_f, 2) if ma_f else None, "ma_slow": round(ma_s, 2) if ma_s else None,
+                             "range_high": max(x.h for x in prev) if prev else None,
+                             "range_low": min(x.l for x in prev) if prev else None,
+                             "spread": spreads_by_start.get(b.start)})
+        a = atr_of(bars, cfg.atr_len)
+        sp = [spreads_by_start[b.start] for b in bars if b.start in spreads_by_start]
+        vals = curve_mod.values(sp, m1c, pair.days_between, a, cfg, dsp) if sp else []
+        val_by_start = dict(zip([b.start for b in bars if b.start in spreads_by_start], vals))
+        for row, b in zip(out_bars, bars[max(0, len(bars) - keep):]):
+            v = val_by_start.get(b.start)
+            row["curve_value"] = round(v, 3) if v is not None else None
+        level = cfg.z_level if cfg.spread_method == "zscore" else cfg.carry_band_atr
+        return {"m1": pair.m1.tradingsymbol, "m2": pair.m2.tradingsymbol if pair.m2 else None,
+                "timeframe_min": cfg.timeframe_min, "bars": out_bars, "curve_level": level,
+                "spread_method": cfg.spread_method, "watch": dec.context.get("watch"), "decision": dec.action}
+
+    def chart(self, sym: str) -> dict[str, Any]:
+        """Chart data plus the live price/spread and today's trades (for markers). In memory; no Kite calls."""
+        sym = normalize_base_symbol(sym)
+        base = dict(self._chart.get(sym) or {})
+        rep = self.state.last_reports.get(sym, {})
+        base.update({"symbol": sym, "ltp": rep.get("ltp"), "live_spread": rep.get("live_spread"),
+                     "updated_at": rep.get("timestamp"), "status": rep.get("status")})
+        rc = self.redis_client
+        today = self._clock().astimezone(IST_TZ).date().isoformat()
+        trades = []
+        for t in rc.list_closed_trades(limit=50):
+            if str(t.get("closed_at", "")).startswith(today) or str(t.get("opened_at", "")).startswith(today):
+                trades.append({k: t.get(k) for k in ("side", "entry_price", "exit_price", "opened_at", "closed_at",
+                                                     "exit_reason", "realized_pnl_inr")})
+        base["trades"] = trades
+        base["open"] = [{"side": p.side, "entry": float(p.entry_price), "stop": float(p.stop_loss),
+                         "opened_at": p.opened_at, "lots": p.lots} for p in rc.list_open_positions(symbol=sym)]
+        return base
 
     # ------------------------------------------------------------------ loop
     async def run_single_cycle(self, *, force_alert: bool = False) -> dict[str, Any]:
