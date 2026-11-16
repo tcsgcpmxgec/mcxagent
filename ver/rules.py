@@ -3,8 +3,10 @@
   bias   close above session VWAP -> longs only; below -> shorts only (VWAP anchored at 09:00 IST, real volume)
   entry  on a CLOSED 5m bar inside the window: LONG if low <= EMA9 < close (pullback to the 9 EMA, held), close > VWAP and
          RSI14 in 40-60; SHORT mirrored (high >= EMA9 > close, close < VWAP, RSI 40-60)
+  stop   ATR does not create signals, it sizes them: protective stop = stop_atr (3) x ATR14 of 5m bars from the
+         entry; lots = risk budget / (stop in Rs per lot), capped by free margin and max_lots
   exit   on EVERY live price (owner's choice, not backtested this way): LONG exits when the live price is below VWAP or
-         RSI computed with the live price reaches 75 (SHORT: above VWAP, RSI <= 25); also EIA pre-close and the flatten
+         RSI computed with the live price reaches 80 (SHORT: above VWAP, RSI <= 20); also EIA pre-close and the flatten
   The backtest (research/vwap_ema_rsi.py) checked exits on 5m closes; live exits on ticks are expected to be quicker.
 """
 
@@ -30,8 +32,10 @@ class VerConfig:
     ema_n: int = 9
     rsi_lo: float = 40.0
     rsi_hi: float = 60.0
-    rsi_exit: float = 75.0       # LONG exits at RSI >= this; SHORT at RSI <= 100 - this
-    lots: int = 1
+    rsi_exit: float = 80.0       # LONG exits at RSI >= this; SHORT at RSI <= 100 - this (80/20: crude stays "overbought"
+                                 # in strong trends; real MCX Aug-Nov 2026: +832 pts vs +798 at 75/25)
+    stop_atr: float = 3.0        # protective stop = 3 x ATR14 (5m) from entry: wide enough not to be wicked out
+    max_lots: int = 1            # ATR sizing decides the lots, capped here (raise after live results)
 
     @classmethod
     def from_env(cls) -> "VerConfig":
@@ -64,6 +68,7 @@ class Bar5:
     rsi: float = 50.0
     avg_gain: float = 0.0
     avg_loss: float = 0.0
+    atr: float = 0.0
 
     @property
     def end(self) -> datetime:
@@ -81,6 +86,7 @@ def build(rows: list[dict[str, Any]], ema_n: int = 9) -> list[Bar5]:
     k = 2 / (ema_n + 1)
     day, pv, vv, n, tw = None, 0.0, 0.0, 0, 0.0
     g = lo = 0.0
+    trs: list[float] = []
     for i, b in enumerate(out):
         if b.t.date() != day:
             day, pv, vv, n, tw = b.t.date(), 0.0, 0.0, 0, 0.0
@@ -96,6 +102,10 @@ def build(rows: list[dict[str, Any]], ema_n: int = 9) -> list[Bar5]:
             else:
                 g, lo = (g * 13 + gg) / 14, (lo * 13 + ll) / 14
         b.avg_gain, b.avg_loss = g, lo
+        if i > 0:
+            p = out[i - 1]
+            trs.append(max(b.h - b.l, abs(b.h - p.c), abs(b.l - p.c)))
+            b.atr = sum(trs[-14:]) / min(len(trs), 14)
         b.rsi = 100.0 if lo == 0 else 100 - 100 / (1 + g / lo)
     return out
 
@@ -126,7 +136,7 @@ def entry_signal(bars: list[Bar5], cfg: VerConfig) -> tuple[str | None, str, dic
         return None, f"warming up ({len(bars)} bars)", {}
     x = bars[-1]
     end = x.end
-    ctx = {"close": x.c, "vwap": round(x.vwap, 2), "ema": round(x.ema, 2), "rsi": round(x.rsi, 1),
+    ctx = {"close": x.c, "vwap": round(x.vwap, 2), "ema": round(x.ema, 2), "rsi": round(x.rsi, 1), "atr": round(x.atr, 1),
            "bias": "LONG" if x.c > x.vwap else "SHORT" if x.c < x.vwap else "NONE", "bar": x.t.strftime("%H:%M"),
            "session": session_of(end)}
     if not (_hm(cfg.start) <= end.time() <= _hm(cfg.last_entry)):

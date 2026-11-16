@@ -177,13 +177,13 @@
         <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">Bias (VWAP)</div><div id="ver-bias" class="font-bold mt-0.5">--</div></div>
         <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">VWAP</div><div id="ver-vwap" class="font-bold mt-0.5 text-white">--</div></div>
         <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">9 EMA</div><div id="ver-ema" class="font-bold mt-0.5 text-white">--</div></div>
-        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">RSI 14 (entry 40-60)</div><div id="ver-rsi" class="font-bold mt-0.5 text-white">--</div></div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">RSI 14 (entry 40-60, exit 80/20)</div><div id="ver-rsi" class="font-bold mt-0.5 text-white">--</div></div>
         <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">Position</div><div id="ver-pos" class="font-bold mt-0.5 text-slate-300">none</div></div>
       </div>
       <div id="ver-reason" class="mt-2 text-[11px] font-mono text-slate-300"></div>
       <div id="ver-last" class="mt-1 text-[11px] font-mono text-slate-400"></div>
       <div class="mt-1 text-[10px] text-slate-500">Rules: price above VWAP = longs only, below = shorts only. Entry: pullback to the 9 EMA with RSI 40-60.
-        Exit: opposite VWAP cross or RSI 75/25 (checked on every live price). Window shown top right (London 12:30-18:00, US 18:00-22:30), flat 23:15, EIA pause, 1 lot. Trades are labelled LONDON or US.</div>
+        Exit: opposite VWAP cross or RSI 80/20 (checked on every live price); protective stop 3 x ATR(14), ATR also sizes the lots. Window shown top right (London 12:30-18:00, US 18:00-22:30), flat 23:15, EIA pause, 1 lot. Trades are labelled LONDON or US.</div>
     </section>
 
     <!-- 4. Feeds -->
@@ -355,7 +355,7 @@
       const b = document.getElementById('ver-bias'); b.textContent = r.bias || '--'; b.className = 'font-bold mt-0.5 ' + sideCls(r.bias);
       document.getElementById('ver-vwap').textContent = num(r.vwap, 0);
       document.getElementById('ver-ema').textContent = num(r.ema, 0);
-      document.getElementById('ver-rsi').textContent = num(r.rsi, 1);
+      document.getElementById('ver-rsi').textContent = num(r.rsi, 1) + (r.atr ? ' | ATR ' + num(r.atr, 1) + ', stop ' + num(r.stop_pts, 0) + ' pts' : '');
       const p = r.position;
       document.getElementById('ver-pos').innerHTML = p ? '<span class="' + sideCls(p.side) + '">' + esc(p.side) + '</span> x' + p.lots + ' @ ' + num(p.entry, 0) : 'none';
       document.getElementById('ver-status').textContent = (r.error ? 'error: ' + r.error : (r.bar ? 'last 5m bar ' + r.bar : 'waiting for live 5m bars')) + (r.window ? ' | window ' + r.window : '');
@@ -421,8 +421,8 @@
         document.getElementById('td-open').innerHTML = d.open_positions.length ? d.open_positions.map((p) =>
           '<div class="text-slate-200 mb-2"><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">' + esc(p.engine || 'CMV') + '</span> <b class="' + sideCls(p.side) + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
           '<br>entry ' + num(p.entry, 2) + ' | now ' + num(p.price, 2) + '<br><span class="' + tone(p.pnl_inr) + '">' + money(p.pnl_inr) + '</span>' +
-          (p.engine === 'VER' ? '' : '<br>stop ' + num(p.stop, 0) + (p.stop_moved ? ' <span class="text-sky-300">(trailed from ' + num(p.initial_stop, 0) + ')</span>' : '')) +
-          '<br><span class="text-slate-500">' + (p.engine === 'VER' ? 'exit: VWAP cross or RSI 75/25' : 'no fixed target: ATR trail') + '</span></div>').join('') : 'No open trade.';
+          '<br>stop ' + num(p.stop, 0) + (p.stop_moved ? ' <span class="text-sky-300">(trailed from ' + num(p.initial_stop, 0) + ')</span>' : '') +
+          '<br><span class="text-slate-500">' + (p.engine === 'VER' ? 'exit: VWAP cross, RSI 80/20 or ATR stop' : 'no fixed target: ATR trail') + '</span></div>').join('') : 'No open trade.';
         const v = (d.symbols || [])[0];
         if (v) renderPlan(v, (d.open_positions || []).filter((p) => p.engine !== 'VER'));
         if (v) renderVer(v.ver || {});

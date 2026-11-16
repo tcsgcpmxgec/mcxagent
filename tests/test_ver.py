@@ -62,9 +62,9 @@ class VerRuleTests(unittest.TestCase):
         self.assertIn("flatten", rules.live_exit("LONG", 100.5, last, late, self.cfg)[1])
 
     def test_config_from_env(self):
-        with mock.patch.dict("os.environ", {"VER_START": "12:30", "VER_ENABLED": "off", "VER_LOTS": "2"}):
+        with mock.patch.dict("os.environ", {"VER_START": "12:30", "VER_ENABLED": "off", "VER_MAX_LOTS": "2", "VER_STOP_ATR": "2.5"}):
             c = VerConfig.from_env()
-        self.assertEqual((c.start, c.enabled, c.lots), ("12:30", False, 2))
+        self.assertEqual((c.start, c.enabled, c.max_lots, c.stop_atr), ("12:30", False, 2, 2.5))
 
 
 class VerRunnerTests(unittest.TestCase):
@@ -101,6 +101,19 @@ class VerRunnerTests(unittest.TestCase):
         open_ids = [p.trade_id for p in rc.list_open_positions(symbol="CRUDEOILM")]
         self.assertIn(cmv.trade_id, open_ids)
         self.assertNotIn(ver.trade_id, open_ids)
+        self.assertEqual(rc.list_closed_trades()[-1]["exit_reason"], "VER_EXIT")
+
+    def test_atr_stop_closes_a_ver_trade(self):
+        from core import paper_trader
+        rc = self.r.redis_client
+        ver = paper_trader.open_position(redis_client=rc, journal=self.r.journal, symbol="CRUDEOILM", side="LONG", ltp=8000.0,
+                                         stop_points=65.0, lots=1, atr=21.6, bar_ts="b", reason="ver", context={},
+                                         strategy_tag="ver|5m|LONG|US")
+        self.r.ver._bars["CRUDEOILM"] = [rules.Bar5(self.AT_BAR, 8000, 8001, 7999, 8000, 10, vwap=7900.0, avg_gain=1, avg_loss=1)]
+        self.r.ver._manage("CRUDEOILM", 7950.0, self.AT_BAR, {})          # above the 7936 stop and VWAP: stays open
+        self.assertIn(ver.trade_id, [p.trade_id for p in rc.list_open_positions(symbol="CRUDEOILM")])
+        self.r.ver._manage("CRUDEOILM", 7930.0, self.AT_BAR, {})          # below 8001 - 65 = 7936: ATR stop
+        self.assertNotIn(ver.trade_id, [p.trade_id for p in rc.list_open_positions(symbol="CRUDEOILM")])
         self.assertEqual(rc.list_closed_trades()[-1]["exit_reason"], "VER_EXIT")
 
     def test_ver_error_never_stops_cmv(self):

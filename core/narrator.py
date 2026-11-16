@@ -35,7 +35,7 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     if ev == "PAPER_OPENED":
         if e.get("engine") == "VER":
             return [("TRADE", "good", sym, f"VER OPENED {e.get('side')} {sym} x{e.get('lots')} at {_n(e.get('entry'), 2)} | "
-                                          f"exit on VWAP cross or RSI 75/25 | slippage {_n(e.get('slippage_points'), 1)} pt")]
+                                          f"exit on VWAP cross, RSI 80/20 or the ATR stop | slippage {_n(e.get('slippage_points'), 1)} pt")]
         return [("TRADE", "good", sym,
                  f"CMV OPENED {e.get('side')} {sym} x{e.get('lots')} at {_n(e.get('entry'), 2)} | stop {_n(e.get('stop'))} | "
                  f"no fixed target (ATR trail) | slippage {_n(e.get('slippage_points'), 1)} pt")]

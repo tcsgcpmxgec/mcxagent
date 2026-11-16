@@ -4,8 +4,8 @@ Its positions carry the strategy tag "ver|..." and only it manages them; CMV onl
 Called once per engine cycle (about every 5 s) with the M1 live price the CMV loop already fetched:
   * open VER position -> exit check on the live price (ver.rules.live_exit), daily-loss hard stop, flatten
   * a 5-minute bar has closed -> Kite 5minute candles for M1 -> entry signal -> paper trade (1 lot) -> journal
-The rule has no stop; the paper ledger needs one, so a far placeholder is stored and the daily-loss limit
-(MAX_DAILY_LOSS_FRACTION) is the hard safety. Errors here never stop CMV (the caller catches them).
+Protective stop = 3 x ATR14 (5m) from entry (ATR sizes the trade; it never creates a signal); lots from the ATR stop
+and the risk budget, capped by free margin (CMV's open positions use margin too) and VER_MAX_LOTS. Errors here never stop CMV (the caller catches them).
 """
 
 from __future__ import annotations
@@ -14,7 +14,10 @@ from datetime import datetime, timedelta
 import logging
 from typing import Any, Final
 
+from cmv import sizing as sizing_mod
 from core import paper_trader, risk_limits
+from core.contracts import get_multiplier
+from core.costs import MARGIN_FRACTION, MAX_MARGIN_UTILISATION
 from core.freshness import IST_TZ
 from ver import rules
 from ver.rules import VerConfig
@@ -22,7 +25,6 @@ from ver.rules import VerConfig
 logger = logging.getLogger("mcxagent.ver")
 
 TAG: Final[str] = "ver"
-NO_STOP_POINTS: Final[float] = 1000.0   # placeholder only: the rule exits by VWAP/RSI, the daily-loss limit is the hard stop
 SETTLE_S: Final[float] = 5.0
 GIVE_UP_S: Final[float] = 120.0
 CANDLE_DAYS: Final[int] = 4
@@ -68,7 +70,7 @@ class VerRunner:
             self._decide(sym, bars, ltp, now, rep)
         pos = self.positions(sym)
         rep.update({"ltp": ltp, "position": ({"side": pos[0].side, "entry": float(pos[0].entry_price), "lots": pos[0].lots,
-                                               "opened_at": pos[0].opened_at} if pos else None),
+                                               "stop": float(pos[0].stop_loss), "opened_at": pos[0].opened_at} if pos else None),
                     "window": f"{self.cfg.start}-{self.cfg.last_entry}"})
         return rep
 
@@ -84,6 +86,9 @@ class VerRunner:
                                           baseline_capital_inr=float(summary.get("baseline_capital_inr", 20000.0)), now=now)
         for p in pos:
             why = loss
+            sg = 1.0 if p.side == "LONG" else -1.0
+            if not why and sg * (ltp - float(p.stop_loss)) <= 0:
+                why = f"ATR stop {float(p.stop_loss):.0f} hit at {ltp:.0f}"
             if not why and bars:
                 hit, why = rules.live_exit(p.side, ltp, bars[-1], now, self.cfg)
                 why = why if hit else ""
@@ -99,6 +104,7 @@ class VerRunner:
     def _decide(self, sym: str, bars: list[rules.Bar5], ltp: float, now: datetime, rep: dict[str, Any]) -> None:
         side, why, ctx = rules.entry_signal(bars, self.cfg)
         rep.update({"bias": ctx.get("bias"), "vwap": ctx.get("vwap"), "ema": ctx.get("ema"), "rsi": ctx.get("rsi"),
+                    "atr": ctx.get("atr"), "stop_pts": round(self.cfg.stop_atr * (ctx.get("atr") or 0), 1),
                     "bar": ctx.get("bar"), "reason": why})
         action = "NONE"
         if side and not self.positions(sym):
@@ -108,12 +114,25 @@ class VerRunner:
                 closed_trades=rc.list_closed_trades(limit=200), open_positions=0,
                 unrealized_inr=sum(float(p.unrealized_pnl_inr) for p in rc.list_open_positions(symbol=sym)),
                 baseline_capital_inr=float(summary.get("baseline_capital_inr", 20000.0)), now=now)
+            atr = bars[-1].atr
+            equity = float(summary.get("current_equity_inr", summary.get("baseline_capital_inr", 20000.0)))
+            sz = sizing_mod.size(symbol=sym, capital=equity, max_risk_fraction=risk_limits.MAX_RISK_FRACTION,
+                                 atr_points=atr, stop_atr=self.cfg.stop_atr, price=ltp)
+            mult = float(get_multiplier(sym))
+            used = sum(float(p.entry_price) * mult * MARGIN_FRACTION * p.lots for p in rc.list_open_positions())
+            free_lots = int(max(0.0, equity * MAX_MARGIN_UTILISATION - used) // (ltp * mult * MARGIN_FRACTION))
+            lots = min(sz.lots, free_lots, self.cfg.max_lots)
+            ctx.update({"stop_pts": round(sz.stop_points, 1), "atr_lots": sz.lots, "free_margin_lots": free_lots, "lots": lots})
             if block:
                 action, why = "BLOCK", block
+            elif lots < 1:
+                action, why = "SKIP", (f"no lot fits: ATR size {sz.lots} ({sz.reason}), free-margin lots {free_lots}")
             else:
                 pos = paper_trader.open_position(
-                    redis_client=rc, journal=self.o.journal, symbol=sym, side=side, ltp=ltp, stop_points=NO_STOP_POINTS,
-                    lots=self.cfg.lots, atr=0.0, bar_ts=bars[-1].t.isoformat(), reason=f"VER: {why}",
+                    redis_client=rc, journal=self.o.journal, symbol=sym, side=side, ltp=ltp, stop_points=sz.stop_points,
+                    lots=lots, atr=atr, bar_ts=bars[-1].t.isoformat(),
+                    reason=f"VER: {why}; stop {self.cfg.stop_atr:g} x ATR {atr:.1f} = {sz.stop_points:.0f} pts; "
+                           f"{lots} lot(s) (ATR size {sz.lots}, free margin {free_lots}, cap {self.cfg.max_lots})",
                     context={**ctx, "engine": "VER"}, strategy_tag=f"{TAG}|5m|{side}|{ctx.get('session')}")
                 action = "ENTER"
                 rep["last_decision"] = {"action": "ENTER", "side": side, "reason": why, "time": now.astimezone(IST_TZ).strftime("%H:%M:%S"),
