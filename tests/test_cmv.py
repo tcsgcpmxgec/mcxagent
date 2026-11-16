@@ -201,6 +201,17 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(self.call(self.down, self.tight).action, "BLOCK")
         self.assertEqual(self.call(self.down, self.loose).side, "SHORT")
 
+    def test_veto_mode_lets_momentum_trade_when_the_curve_is_neutral_or_missing(self):
+        veto = replace(self.cfg, curve_mode="veto")
+        neutral = [50.0] * 6
+        self.assertEqual(self.call(self.up, neutral).action, "BLOCK")              # require: neutral blocks
+        d = self.call(self.up, neutral, cfg=veto)
+        self.assertEqual(d.action, "ENTER")
+        self.assertIn("momentum only", d.reason)
+        self.assertEqual(self.call(self.up, [], cfg=veto).action, "ENTER")        # no M2 data
+        self.assertEqual(self.call(self.up, self.loose, cfg=veto).action, "BLOCK")  # against still blocks
+        self.assertIn("curve agrees", self.call(self.up, self.tight, cfg=veto).reason)
+
     def test_curve_filter_off_ignores_the_curve(self):
         self.assertEqual(self.call(self.up, self.loose, cfg=replace(self.cfg, curve_filter=False)).action, "ENTER")
 
