@@ -38,10 +38,15 @@ from core.costs import round_trip_cost_inr
 from core.freshness import IST_TZ
 from core.risk_limits import MAX_DAILY_LOSS_FRACTION
 
-CAPITAL: Final[float] = 20000.0
-SLIP: Final[float] = 1.0
+CAPITAL: float = 20000.0          # --capital
+DAILY_LOSS_FRACTION: float = MAX_DAILY_LOSS_FRACTION  # --daily-loss
+SLIP: float = 1.0                 # points per side against us (stress test: 2.0)
+NO_COMPOUND: bool = False          # True: size every trade on the starting capital (measures the edge, not the path)
 FLATTEN: Final[tuple[int, int]] = (23, 15)
 MAX_RISK_FRACTION: Final[float] = 0.05
+# bars handed to the rules at each decision: more than any look-back they use (MA60, z-window 40, ATR 14, breakout 8);
+# the chart/report code never needs older bars, and capping keeps a 6-year run linear in time
+WINDOW: Final[int] = 400
 
 
 def load5(path: str) -> list[dict[str, Any]]:
@@ -62,11 +67,14 @@ class Series:
         self.days = daily(rows5)
         self.by_start = {b.start: b for b in self.bars}
 
-    def closed_bars(self, now: datetime) -> list[Bar]:
-        return self.bars[: bisect.bisect_right(self.ends, now)]
+    def closed_bars(self, now: datetime, window: int | None = None) -> list[Bar]:
+        i = bisect.bisect_right(self.ends, now)
+        return self.bars[max(0, i - window):i] if window else self.bars[:i]
 
     def days_before(self, d: date) -> list[Bar]:
-        return [x for x in self.days if x.start.date() < d]
+        if not hasattr(self, "_day_starts"):
+            self._day_starts = [x.start.date() for x in self.days]
+        return self.days[: bisect.bisect_left(self._day_starts, d)]
 
 
 def stats(pts: list[float], inr: list[float]) -> dict[str, Any]:
@@ -158,7 +166,7 @@ def run(cfg: CmvConfig, m1: Series, m2: Series | None, next_m1: Series | None, m
         # 2) a working bar closed at t_end -> one decision
         if (t_end - t_end.replace(hour=9, minute=0)).total_seconds() % (cfg.timeframe_min * 60) != 0:
             continue
-        bars = cur_m1.closed_bars(t_end)
+        bars = cur_m1.closed_bars(t_end, window=WINDOW)
         if not bars or bars[-1].end != t_end:
             continue
         days_ = (m1.days_before(d) if not rolled else _stitched_days(m1, cur_m1, roll, d))
@@ -175,10 +183,11 @@ def run(cfg: CmvConfig, m1: Series, m2: Series | None, next_m1: Series | None, m
             d2 = {x.start.date(): x.c for x in cur_m2.days_before(d)}
             dsp = [x.c - d2[x.start.date()] for x in cur_m1.days_before(d) if x.start.date() in d2]
         limits = ""
-        if day_pnl.get(d, 0.0) <= -MAX_DAILY_LOSS_FRACTION * CAPITAL:
+        if day_pnl.get(d, 0.0) <= -DAILY_LOSS_FRACTION * CAPITAL:
             limits = "daily loss limit reached"
         dec = decision.on_bar(now=t_end, bars=bars, days=days_, spreads=spreads, m1_closes=m1c,
-                              days_between=days_between, position=pos, daily_spreads=dsp, capital=equity,
+                              days_between=days_between, position=pos, daily_spreads=dsp,
+                              capital=CAPITAL if NO_COMPOUND else equity,
                               max_risk_fraction=MAX_RISK_FRACTION, blocked_by_limits=limits, cfg=cfg)
         key = dec.action + ("" if dec.action != "BLOCK" else (": curve" if "curve" in dec.reason else ": limits"))
         log_counts[key] = log_counts.get(key, 0) + 1
@@ -228,10 +237,13 @@ def _stitched_days(old: Series, new: Series, roll: date, d: date) -> list[Bar]:
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs stored history
     ap = argparse.ArgumentParser()
-    ap.add_argument("--m1", required=True, help="5m parquet of the near contract (M1)")
-    ap.add_argument("--m2", required=True, help="5m parquet of the next contract (M2)")
-    ap.add_argument("--m1-expiry", required=True)
-    ap.add_argument("--m2-expiry", required=True)
+    ap.add_argument("--m1", help="5m parquet of the near contract (M1)")
+    ap.add_argument("--m2", help="5m parquet of the next contract (M2)")
+    ap.add_argument("--m1-expiry")
+    ap.add_argument("--m2-expiry")
+    ap.add_argument("--proxy", help="PROXY 5m parquet (research/proxy_data.py): momentum + volatility only, labelled PROXY")
+    ap.add_argument("--capital", type=float, default=None)
+    ap.add_argument("--daily-loss", type=float, default=None)
     ap.add_argument("--start", default=None, help="first session (default: first day both contracts trade)")
     ap.add_argument("--end", default=None)
     ap.add_argument("--long-start", default=None, help="also run momentum-only from this date (M1 history only)")
@@ -240,6 +252,13 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs stor
     ap.add_argument("--project", default=None)
     ap.add_argument("--variants", action="store_true", help="fine-tuning variants (daily bias horizon, carrymom)")
     a = ap.parse_args(argv)
+    global CAPITAL, DAILY_LOSS_FRACTION
+    if a.capital:
+        CAPITAL = a.capital
+    if a.daily_loss:
+        DAILY_LOSS_FRACTION = a.daily_loss
+    if a.proxy:
+        return proxy_main(a)
     base = CmvConfig()
     m1, m2 = Series(load5(a.m1), base.timeframe_min), Series(load5(a.m2), base.timeframe_min)
     e1, e2 = date.fromisoformat(a.m1_expiry), date.fromisoformat(a.m2_expiry)
@@ -297,6 +316,59 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs stor
         from cmv import report as cmv_report
 
         print("Stored", cmv_report.save_backtest(storage.Client(project=a.project).bucket(a.bucket), report))
+    return 0
+
+
+def proxy_main(a: argparse.Namespace) -> int:  # pragma: no cover - needs proxy data
+    """PROXY backtest: one continuous rupee series (Dukascopy WTI x FRED USD/INR), no roll, no M2, so no curve.
+    Every number printed or stored here is labelled PROXY and must not be compared as if it were MCX."""
+    base = CmvConfig()
+    s = Series(load5(a.proxy), base.timeframe_min)
+    days = sorted({x.start.date() for x in s.days})
+    start = date.fromisoformat(a.start) if a.start else days[60]   # first 60 sessions warm up the daily bias
+    end = date.fromisoformat(a.end) if a.end else days[-1]
+    test_days = [d for d in days if start <= d <= end]
+    cut = test_days[int(len(test_days) * 0.6)]
+    far = date(2099, 12, 31)
+    runs = {
+        "PROXY A momentum only, 1 lot": replace(base, curve_filter=False, vol_sizing=False),
+        "PROXY C momentum + vol sizing": replace(base, curve_filter=False, vol_sizing=True),
+        "PROXY momentum only, daily bias off, 1 lot": replace(base, curve_filter=False, vol_sizing=False, daily_bias=False),
+        "PROXY momentum only, daily 20/60, 1 lot": replace(base, curve_filter=False, vol_sizing=False, daily_fast=20, daily_slow=60),
+    }
+    report: dict[str, Any] = {"label": "PROXY RESULTS (Dukascopy WTI x FRED USD/INR, not MCX)",
+                              "generated_at": datetime.now(IST_TZ).isoformat(), "period": [str(start), str(end)],
+                              "fit_check_cut": str(cut), "capital": CAPITAL, "daily_loss_fraction": DAILY_LOSS_FRACTION,
+                              "max_risk_fraction": MAX_RISK_FRACTION, "config": base.to_dict(), "runs": {},
+                              "not_tested": "the curve filter (C): the proxy is one continuous series with no M1/M2"}
+    print(f"{report['label']}\nperiod {start}..{end} ({len(test_days)} sessions); fit/check cut {cut}; capital Rs {CAPITAL:,.0f}; "
+          f"risk {MAX_RISK_FRACTION:.0%}; daily loss {DAILY_LOSS_FRACTION:.0%}; costs included")
+    for name, cfg in runs.items():
+        res = run(cfg, s, None, None, far, None, start, end)
+        tl = res["trade_list"]
+        by_year: dict[str, list[dict[str, Any]]] = {}
+        for t in tl:
+            by_year.setdefault(t["opened"][:4], []).append(t)
+        res["by_year"] = {y: stats([t["pts"] for t in v], [t["net_inr"] for t in v]) for y, v in sorted(by_year.items())}
+        res["fit"] = stats([t["pts"] for t in tl if t["opened"][:10] < str(cut)], [t["net_inr"] for t in tl if t["opened"][:10] < str(cut)])
+        res["check"] = stats([t["pts"] for t in tl if t["opened"][:10] >= str(cut)], [t["net_inr"] for t in tl if t["opened"][:10] >= str(cut)])
+        report["runs"][name] = res
+        print(f"\n{name}: trades {res.get('trades', 0)} win {res.get('win_pct', 0)}% avgW {res.get('avg_win_pts', 0):+.1f} "
+              f"avgL {res.get('avg_loss_pts', 0):+.1f} PF {res.get('profit_factor')} net Rs {res.get('net_inr', 0):+,.0f} "
+              f"maxDD Rs {res.get('max_drawdown_inr', 0):,.0f} | fit Rs {res['fit'].get('net_inr', 0):+,.0f} "
+              f"(PF {res['fit'].get('profit_factor')}) check Rs {res['check'].get('net_inr', 0):+,.0f} (PF {res['check'].get('profit_factor')})")
+        for y, v in res["by_year"].items():
+            print(f"   {y}: trades {v.get('trades', 0):3d} win {v.get('win_pct', 0):3d}% PF {v.get('profit_factor')} "
+                  f"net Rs {v.get('net_inr', 0):+9,.0f} maxDD Rs {v.get('max_drawdown_inr', 0):,.0f}")
+    with open(a.out, "w") as fh:
+        json.dump(report, fh, indent=1, default=str)
+    print(f"Written {a.out}")
+    if a.bucket:
+        from google.cloud import storage
+
+        blob = storage.Client(project=a.project).bucket(a.bucket).blob("proxy/WTI_INR/PROXY_backtest.json")
+        blob.upload_from_string(json.dumps(report, default=str), content_type="application/json")
+        print(f"Stored gs://{a.bucket}/proxy/WTI_INR/PROXY_backtest.json (separate from the MCX backtest report)")
     return 0
 
 
