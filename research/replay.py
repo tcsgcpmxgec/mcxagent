@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import random
 import sys
@@ -28,7 +28,7 @@ from typing import Any
 
 import pandas as pd
 
-from core import analysis
+from core import analysis, quant_stats
 from core.contracts import get_contract_specs
 from core.costs import round_trip_cost_inr
 from core.freshness import IST_TZ
@@ -445,7 +445,11 @@ def sweep_one(frames: list[tuple[str, Any]], symbol: str, cfg: engine_config.Eng
     fit, check = [t["r"] for t in sig[:cut]], [t["r"] for t in sig[cut:]]
     wins = [t["r"] for t in sig if t["r"] > 0]
     base_r = _avg(rand)
-    return {"n": len(sig), "win_rate": round(len(wins) / len(sig), 4) if sig else 0.0, "avg_r": _avg([t["r"] for t in sig]),
+    all_r = [t["r"] for t in sig]
+    folds = quant_stats.walk_forward(all_r)
+    ci_lo, ci_hi = quant_stats.bootstrap_ci(all_r)
+    verdict = quant_stats.verdict(len(sig), _avg(all_r), folds, ci_lo, base_r)
+    return {"folds": folds, "ci90_low": ci_lo, "ci90_high": ci_hi, "verdict": verdict, "n": len(sig), "win_rate": round(len(wins) / len(sig), 4) if sig else 0.0, "avg_r": _avg([t["r"] for t in sig]),
             "fit_avg_r": _avg(fit), "check_avg_r": _avg(check), "n_check": len(check),
             "random_side_avg_r": base_r, "edge_vs_random": round(_avg([t["r"] for t in sig]) - base_r, 4),
             "holds": bool(len(check) >= 15 and _avg(fit) > 0 and _avg(check) > 0 and _avg(check) > base_r)}
@@ -459,6 +463,7 @@ def run_sweep(frames: list[tuple[str, Any]], symbol: str, max_bars: int | None =
         print(f"{label:48s} n={row['n']:4d} win={row['win_rate']:.2f} avgR={row['avg_r']:+.3f} "
               f"fit={row['fit_avg_r']:+.3f} check={row['check_avg_r']:+.3f} random={row['random_side_avg_r']:+.3f} "
               f"edge={row['edge_vs_random']:+.3f} {'HOLDS' if row['holds'] else 'no'}", flush=True)
+        print(f"    folds avgR: {[f['avg_r'] for f in row['folds']]}  90% interval for avgR: [{row['ci90_low']:+.3f}, {row['ci90_high']:+.3f}]  => {row['verdict']}", flush=True)
     return rows
 
 
@@ -474,7 +479,10 @@ def _sweep(store: Any, keys: list[str], a: Any) -> int:  # pragma: no cover - ne
     print("Sweep: fixed list; trades fit on the first 60%, checked on the last 40%; baseline = random side (3 seeds). Costs included.\n")
     rows = run_sweep(frames, a.symbol, a.max_bars, getattr(a, "sweep_set", "main"))
     with open(a.out, "w") as f:
-        json.dump({"rows": rows, "keys": [k for k, _ in frames]}, f, indent=2, default=str)
+        json.dump({"rows": rows, "keys": [k for k, _ in frames], "set": getattr(a, "sweep_set", "main"),
+                   "symbol": a.symbol, "run_at": datetime.now(timezone.utc).isoformat(),
+                   "protocol": "fixed config list; 3 time-ordered folds; bootstrap 90% interval; random-side baseline; costs included; "
+                               f"ADOPT needs >= {quant_stats.MIN_TRADES} trades"}, f, indent=2, default=str)
     print(f"\nWritten: {a.out}")
     return 0
 
