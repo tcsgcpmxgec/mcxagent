@@ -252,6 +252,8 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs stor
         runs[f"B momentum + curve ({method})"] = replace(base, spread_method=method, vol_sizing=False)
     for method in ("zscore", "carry", "carrymom"):
         runs[f"C momentum + curve + vol sizing ({method})"] = replace(base, spread_method=method, vol_sizing=True)
+    for method in ("zscore", "carry", "carrymom"):
+        runs[f"D momentum + curve veto ({method})"] = replace(base, spread_method=method, curve_mode="veto")
     if a.variants:
         runs = {
             "A momentum only (daily 20/60)": replace(base, curve_filter=False, vol_sizing=False),

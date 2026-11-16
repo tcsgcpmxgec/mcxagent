@@ -6,7 +6,9 @@ On every CLOSED working bar (`on_bar`):
   flat          -> outside first_entry..last_entry: NONE
                    no trend / no breakout: NONE (with the reason)
                    kill switch or daily-loss limit: BLOCK
-                   curve filter on and the curve does not support the side: BLOCK (logged with the curve reason)
+                   curve filter on and the curve does not support the side: BLOCK (logged with the curve reason);
+                   with curve_mode=veto only a curve AGAINST the side (or MIXED) blocks, a neutral/unavailable
+                   curve lets momentum trade alone
                    sizing under 1 lot: SKIP
                    else ENTER, stop = entry -/+ stop_atr x ATR
 On every live price (`on_price`): stop hit -> EXIT; else trail the stop trail_atr x ATR(at entry) behind the best price.
@@ -86,9 +88,14 @@ def on_bar(*, now: datetime, bars: list[Bar], days: list[Bar], spreads: list[flo
         return Decision("BLOCK", side, blocked_by_limits, context=ctx)
     if cfg.curve_filter:
         ok = cur.supports_long if side == "LONG" else cur.supports_short
-        if not ok:
+        against = (cur.supports_short if side == "LONG" else cur.supports_long) or cur.signal == "MIXED"
+        if cfg.curve_mode == "veto" and not ok and not against:
+            ctx["curve_role"] = "momentum only (curve neutral/unavailable)"
+        elif not ok:
             return Decision("BLOCK", side, f"trend {mom.trend} but {cur.reason}: trend and curve disagree, staying flat",
                             context=ctx)
+        else:
+            ctx["curve_role"] = "curve agrees"
     sz = sizing_mod.size(symbol=cfg.symbol, capital=capital, max_risk_fraction=max_risk_fraction, atr_points=a,
                          stop_atr=cfg.stop_atr, price=bars[-1].c, vol_sizing=cfg.vol_sizing)
     ctx["lots"] = sz.lots
@@ -97,7 +104,8 @@ def on_bar(*, now: datetime, bars: list[Bar], days: list[Bar], spreads: list[flo
         return Decision("SKIP", side, sz.reason, context=ctx)
     entry = bars[-1].c
     stop = entry - sz.stop_points if side == "LONG" else entry + sz.stop_points
-    why = f"{side}: {mom.reason}; " + (f"{cur.reason}; " if cfg.curve_filter else "curve filter off; ") + sz.reason
+    why = (f"{side}: {mom.reason}; " + (f"{cur.reason} [{ctx.get('curve_role')}]; " if cfg.curve_filter else "curve filter off; ")
+           + sz.reason)
     return Decision("ENTER", side, why, sz.lots, round(stop, 2), ctx)
 
 

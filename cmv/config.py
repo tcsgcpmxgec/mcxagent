@@ -34,6 +34,8 @@ class CmvConfig:
     daily_slow: int = 20             # November fall and blocked every short breakout
     # term structure (component B)
     curve_filter: bool = True
+    curve_mode: str = "require"      # require: the curve must agree | veto: neutral/unavailable curve lets momentum trade,
+                                     # only a curve against the trend (or MIXED) blocks
     spread_method: str = "carrymom"  # zscore | carry | carrymom (only ~17 sessions of M1+M2 data: weak evidence)
     carry_days: int = 10             # carrymom: current spread vs the mean of the last N daily closing spreads
     z_window: int = 40               # closed working bars in the rolling mean/std of the spread
@@ -57,6 +59,8 @@ class CmvConfig:
     def from_env(cls) -> "CmvConfig":
         base = cls()
         cfg = replace(base, **{f.name: _env(f.name, getattr(base, f.name)) for f in fields(cls)})
+        if cfg.curve_mode not in ("require", "veto"):
+            raise ValueError(f"CMV_CURVE_MODE must be require or veto, got {cfg.curve_mode!r}")
         if cfg.spread_method not in SPREAD_METHODS:
             raise ValueError(f"CMV_SPREAD_METHOD must be one of {SPREAD_METHODS}, got {cfg.spread_method!r}")
         return cfg
