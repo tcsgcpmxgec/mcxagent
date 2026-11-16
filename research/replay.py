@@ -363,12 +363,30 @@ def pa_configs() -> list[tuple[str, engine_config.EngineConfig]]:
     ]
 
 
+def range_configs() -> list[tuple[str, engine_config.EngineConfig]]:
+    """Fourth fixed list: do merged level zones and the range bounce help? Fixed before looking at any result."""
+    base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY)
+    zones = replace(base, level_mode="zones")
+    rng = replace(zones, range_mode="on")
+    return [
+        ("R1 reference: upgraded engine (raw swing levels)", base),
+        ("R2 + merged level zones (trend trades only)", zones),
+        ("R3 = R2 + range bounce when trend is neutral", rng),
+        ("R4 = R3, 15 pt target", replace(rng, range_target_points=15)),
+        ("R4b = R3, 10 pt target", replace(rng, range_target_points=10)),
+        ("R5 = R3, 20 pt target", replace(rng, range_target_points=20)),
+        ("R6 = R3, needs a candle pattern too", replace(rng, price_action="confirm")),
+    ]
+
+
 def sweep_configs(which: str = "main") -> list[tuple[str, engine_config.EngineConfig]]:
     """Fixed in advance, before looking at any result. Rule-only gate so plan and trend are compared like for like."""
     if which == "scalp":
         return scalp_configs()
     if which == "pa":
         return pa_configs()
+    if which == "range":
+        return range_configs()
     base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY)
     legacy = replace(engine_config.legacy(), prob_mode="measured", min_trades_for_prob=RULE_ONLY)
     return [
@@ -472,7 +490,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real
     ap.add_argument("--all", action="store_true", help="replay every stored contract and combine the trades")
     ap.add_argument("--diagnose", action="store_true", help="same signals with friction off, flipped side and random side")
     ap.add_argument("--sweep", action="store_true", help="compare the legacy engine and the upgraded settings (fixed list)")
-    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp", "pa"), help="which fixed list --sweep runs")
+    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp", "pa", "range"), help="which fixed list --sweep runs")
     ap.add_argument("--continuous", action="store_true", help="use the stored continuous series instead of per-contract files")
     ap.add_argument("--out", default="replay_report.json")
     a = ap.parse_args(argv)
