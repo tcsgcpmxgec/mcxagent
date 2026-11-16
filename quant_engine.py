@@ -25,6 +25,7 @@ from core.levels import Level, build_levels, nearest_levels, session_vwap
 from core.measured_prob import MeasuredRates, setup_key
 from core.hour_outlook import describe as describe_outlook, hour_outlook
 from core.range_mode import range_setup, zone_levels
+from core.reversal import structure_shift
 from core.price_action import confirmation_block, price_action_read
 from core.trend import fast_trend
 from core.sessions import InsufficientHistoryError, prepare_session_window, session_date
@@ -97,6 +98,7 @@ class VectorizedQuantSnapshot:
     probability_basis: str = "assumed"
     hour_outlook: str = ""   # measured typical 1-hour range and where price sits in it
     range_setup: str = ""   # range-mode verdict (bounce plan or why not)
+    reversal_setup: str = ""   # structure-shift verdict (core.reversal), when ENGINE_REVERSAL_MODE=on
     pa_bullish: list[str] | None = None   # price-action patterns on the latest closed bar
     pa_bearish: list[str] | None = None
     candidate_plans: dict[str, Any] | None = None  # what a LONG / SHORT would look like now, taken or not
@@ -503,6 +505,7 @@ class QuantEngine:
         extras: dict[str, Any] = {}
         plan_rejection = ""
         range_ok = False
+        reversal_ok = False
         plan_source = "FIXED_ATR"
         if window is not None:
             prior_rows = [r for r in records if _row_session(r) == window.prior_date]
@@ -592,7 +595,22 @@ class QuantEngine:
                     extras["range_setup"] = f"{r_side} bounce, risk {r_plan.risk:.0f} pts, target {r_plan.reward:.0f} pts"
                 else:
                     extras["range_setup"] = r_why
-            if cfg.candle_filter and trend_bias != "NEUTRAL" and not plan_rejection:
+            if (cfg.reversal_mode == "on" and not range_ok and not zero_volume_fail_safe
+                    and not extreme_volatility_fail_safe):
+                # A fresh break of session structure against the trend read takes precedence over the trend trade.
+                rv_side, rv_why = structure_shift(current_rows, trend_bias, latest_atr)
+                if rv_side is not None:
+                    rv_plan = _build_plan(cfg, rv_side, latest_close, latest_atr, plan_levels)
+                    if isinstance(rv_plan, PlanRejection):
+                        extras["reversal_setup"] = f"{rv_side} {rv_why}; plan rejected: {rv_plan.reason}"
+                    else:
+                        reversal_ok, direction = True, rv_side
+                        stop_loss, target_price, rr_ratio = rv_plan.stop, rv_plan.target, rv_plan.reward_risk
+                        plan_source, plan_rejection = "REVERSAL", ""
+                        extras["reversal_setup"] = f"{rv_side}: {rv_why}"
+                else:
+                    extras["reversal_setup"] = rv_why
+            if cfg.candle_filter and (trend_bias != "NEUTRAL" or reversal_ok) and not plan_rejection:
                 ok, why, _ = check_entry(
                     direction, last_bar, atr=latest_atr, support=support.price if support else None,
                     resistance=resistance.price if resistance else None, vwap=session_vwap(current_rows),
@@ -600,7 +618,7 @@ class QuantEngine:
                 )
                 if not ok:
                     plan_rejection = f"candle filter: {why}"
-            if cfg.price_action == "confirm" and trend_bias != "NEUTRAL" and not plan_rejection:
+            if cfg.price_action == "confirm" and (trend_bias != "NEUTRAL" or reversal_ok) and not plan_rejection:
                 pa_why = confirmation_block(direction, pa, cfg.pa_min_confirmations)
                 if pa_why:
                     plan_rejection = f"price action: {pa_why}"
@@ -637,7 +655,7 @@ class QuantEngine:
             not zero_volume_fail_safe
             and not extreme_volatility_fail_safe
             and (rule_only or expectancy_r >= self.min_expectancy_r)
-            and (trend_bias != "NEUTRAL" or range_ok)
+            and (trend_bias != "NEUTRAL" or range_ok or reversal_ok)
             and not plan_rejection
         )
         signal = direction if passes_gate else "NO_TRADE"

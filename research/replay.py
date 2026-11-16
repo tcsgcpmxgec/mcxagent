@@ -398,6 +398,23 @@ def live_configs() -> list[tuple[str, engine_config.EngineConfig]]:
     ]
 
 
+def reversal_configs() -> list[tuple[str, engine_config.EngineConfig]]:
+    """Sixth fixed list (2026-11-16): does the structure-shift reversal setup (core.reversal) help?
+    Fixed before looking at any result. V1 is the engine as deployed on Cloud Run that day (run with
+    TRAIL_MODE=points to include the live points trail)."""
+    live = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY, level_mode="zones", max_risk_fraction=0.03,
+                   plan_mode="points", stop_points=30, target_points=50, min_rr=1.5, max_extension_atr=4.0,
+                   range_mode="on", range_target_points=50, range_max_stop_points=30)
+    atr = replace(live, plan_mode="atr", atr_stop_mult=1.5, atr_target_rr=1.5)
+    return [
+        ("V1 as deployed 2026-11-16 (points 30/50, zones, range on)", live),
+        ("V2 = V1 + reversal setup", replace(live, reversal_mode="on")),
+        ("V3 = V2 without range bounce", replace(live, reversal_mode="on", range_mode="off")),
+        ("V4 volatility 1.5 ATR / 1.5R, range on", atr),
+        ("V5 = V4 + reversal setup", replace(atr, reversal_mode="on")),
+    ]
+
+
 def sweep_configs(which: str = "main") -> list[tuple[str, engine_config.EngineConfig]]:
     """Fixed in advance, before looking at any result. Rule-only gate so plan and trend are compared like for like."""
     if which == "scalp":
@@ -408,6 +425,8 @@ def sweep_configs(which: str = "main") -> list[tuple[str, engine_config.EngineCo
         return range_configs()
     if which == "live":
         return live_configs()
+    if which == "reversal":
+        return reversal_configs()
     base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY)
     legacy = replace(engine_config.legacy(), prob_mode="measured", min_trades_for_prob=RULE_ONLY)
     return [
@@ -519,7 +538,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real
     ap.add_argument("--all", action="store_true", help="replay every stored contract and combine the trades")
     ap.add_argument("--diagnose", action="store_true", help="same signals with friction off, flipped side and random side")
     ap.add_argument("--sweep", action="store_true", help="compare the legacy engine and the upgraded settings (fixed list)")
-    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp", "pa", "range", "live"), help="which fixed list --sweep runs")
+    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp", "pa", "range", "live", "reversal"), help="which fixed list --sweep runs")
     ap.add_argument("--continuous", action="store_true", help="use the stored continuous series instead of per-contract files")
     ap.add_argument("--out", default="replay_report.json")
     a = ap.parse_args(argv)

@@ -64,6 +64,8 @@ class EngineConfig:
     range_max_stop_points: float = 25.0
     range_min_rr: float = 0.6
     range_min_reward_points: float = 15.0   # ~2x the round-trip cost (7-8 pts): a smaller target cannot win net
+    # Reversal (core.reversal): a fresh break of session structure against a lagging trend read
+    reversal_mode: str = "off"       # off | on
     # Probability
     prob_mode: str = "measured"      # measured: counted from paper trades | assumed: old guessed number
     min_trades_for_prob: int = 30
@@ -97,6 +99,7 @@ def from_env() -> EngineConfig:
         range_max_stop_points=_f("ENGINE_RANGE_MAX_STOP_POINTS", 25.0),
         range_min_rr=_f("ENGINE_RANGE_MIN_RR", 0.6),
         range_min_reward_points=_f("ENGINE_RANGE_MIN_REWARD_POINTS", 15.0),
+        reversal_mode=_s("ENGINE_REVERSAL_MODE", "off", ("off", "on")),
         prob_mode=_s("ENGINE_PROB_MODE", "measured", PROB_MODES),
         min_trades_for_prob=int(_f("ENGINE_MIN_TRADES_FOR_PROB", 30)),
         max_risk_fraction=_f("MAX_RISK_FRACTION", 0.02),
