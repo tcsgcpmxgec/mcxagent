@@ -114,7 +114,8 @@ class FeedLiveOnlyTests(unittest.TestCase):
         today = datetime.now(IST_TZ).date()
         mk = lambda ts, tok, days: {"name": "CRUDEOIL", "instrument_type": "FUT", "tradingsymbol": ts, "instrument_token": tok,
                                     "expiry": (today + timedelta(days=days)).isoformat()}
-        for days_left, expected_active, expected_next in ((3, "NOV", "DEC"), (2, "DEC", "JAN"), (0, "DEC", "JAN"), (40, "NOV", "DEC")):
+        # one roll rule for the system (cmv.contracts): 5 trading days before expiry
+        for days_left, expected_active, expected_next in ((3, "DEC", "JAN"), (2, "DEC", "JAN"), (0, "DEC", "JAN"), (40, "NOV", "DEC")):
             kite = mock.MagicMock()
             kite.instruments.return_value = [mk("NOV", 1, days_left), mk("DEC", 2, days_left + 30), mk("JAN", 3, days_left + 60)]
             with tempfile.TemporaryDirectory() as tmp:
@@ -142,141 +143,170 @@ class FeedLiveOnlyTests(unittest.TestCase):
                 feed.fetch_intraday_candles("CRUDEOIL")
 
 
-class StubQuant:
-    def __init__(self, symbol):
-        pass
-
-    def evaluate_frame(self, df, symbol=None, **kw):
-        return mock.Mock(to_dict=lambda: {"latest_timestamp": "bar1", "atr_14": 1.0})
+def _dump(today):
+    mk = lambda ts, tok, days: {"name": "CRUDEOILM", "instrument_type": "FUT", "tradingsymbol": ts, "instrument_token": tok,
+                                "expiry": (today + timedelta(days=days)).isoformat(), "lot_size": 1}
+    return [mk("M26DEC", 11, 30), mk("M27JAN", 12, 60), mk("M27FEB", 13, 90)]
 
 
-class StubCouncil:
-    def __init__(self):
-        self.calls = 0
+def bars_15m(end, n, start_price=8000.0, step=0.0):
+    """n closed 15-minute bars ending at `end` (IST), oldest first."""
+    rows = []
+    for i in range(n):
+        t = end - timedelta(minutes=15 * (n - i))
+        p = start_price + step * i
+        rows.append({"timestamp": t, "open": p, "high": p + 5, "low": p - 5, "close": p, "volume": 10})
+    return rows
 
-    def audit(self, *a, **k):
-        self.calls += 1
-        return {"approved": False, "decision": "REJECT", "direction": "NO_TRADE", "unanimous_consensus": False}
+
+class Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def to_dict(self, orient="records"):
+        return list(self.rows)
 
 
 class StubFeed:
-    def __init__(self, tick, rows, source="KITE_CONNECT_API", raises=None, active=True):
-        self.session = KiteSession()
-        if active:
-            self.session.mark_active("t", persist=False)
-        self._tick, self._rows, self.last_data_source, self._raises = tick, rows, source, raises
-        self.calls = 0
-        self._cached_mcx_contracts = {}
+    """Kite stand-in: instruments dump, quotes for M1/M2, candles by token. Records every call."""
 
-    def fetch_live_tick(self, symbol):
-        self.calls += 1
-        if self._raises:
-            raise self._raises
-        return self._tick
+    def __init__(self, now, *, active=True, quote_age_s=2, quotes_fail=False, m1_rows=None, m2_rows=None, days=None):
+        self.now, self.calls = now, []
+        self.api_key = self.access_token = ""  # no WebSocket in tests: REST quotes
+        self.session = mock.Mock(is_active=active, state=mock.Mock(value="ACTIVE" if active else "EXPIRED"),
+                                 snapshot=lambda: {"session_state": "ACTIVE" if active else "EXPIRED"})
+        self.quote_age_s, self.quotes_fail = quote_age_s, quotes_fail
+        end = engine_runner.last_bar_end(now, 15)
+        self.m1_rows = m1_rows if m1_rows is not None else bars_15m(end, 80)
+        self.m2_rows = m2_rows if m2_rows is not None else bars_15m(end, 80, start_price=7950.0)
+        self.days = days if days is not None else [
+            {"timestamp": now - timedelta(days=30 - i), "open": 8000, "high": 8010, "low": 7990, "close": 8000, "volume": 1}
+            for i in range(30)]
 
-    def fetch_intraday_candles(self, symbol, interval="5minute"):
-        return build_candle_dataframe(self._rows)
+    def mcx_instruments(self):
+        self.calls.append("instruments")
+        return _dump(self.now.date())
+
+    def fetch_quotes(self, tsyms):
+        self.calls.append("quote")
+        if self.quotes_fail:
+            raise NoLiveDataError("Kite quote failed: ReadTimeout")
+        ts = (self.now - timedelta(seconds=self.quote_age_s)).isoformat()
+        return {t: {"ltp": 8000.0 if t == "M26DEC" else 7950.0, "timestamp": ts} for t in tsyms}
+
+    def fetch_intraday_candles(self, sym, *, interval, instrument_token, from_date=None, to_date=None, **kw):
+        self.calls.append(f"candles:{instrument_token}:{interval}")
+        if interval == "day":
+            return Rows(self.days)
+        return Rows(self.m1_rows if instrument_token == 11 else self.m2_rows)
 
 
-def tick_at(ts, source="KITE_CONNECT_QUOTE"):
-    return {"ltp": 8000.0, "volume": 1, "oi": 1, "timestamp": ts, "source": source}
+AT_BAR = MON_10_IST + timedelta(seconds=10)  # 10s after the 09:45-10:00 bar closed
 
 
-def candle_rows(last_ts):
-    return [{"timestamp": last_ts, "open": 1, "high": 2, "low": 1, "close": 2, "volume": 10, "oi": 5}]
+def runner(feed, now=AT_BAR, journal=None):
+    from core.journal import DecisionJournal
+
+    return engine_runner.LiveEngineRunner(data_feed=feed, redis_client=MemorystoreRedisClient(), journal=journal or DecisionJournal(),
+                                          clock=lambda: now.astimezone(timezone.utc))
 
 
 class RunnerGateTests(unittest.TestCase):
-    def runner(self, feed, now):
-        council = StubCouncil()
-        r = engine_runner.LiveEngineRunner(
-            data_feed=feed,
-            redis_client=MemorystoreRedisClient(),
-            council_orchestrator=council,
-            dispatch_alerts=False,
-            clock=lambda: now.astimezone(timezone.utc),
-        )
-        return r, council
-
-    def run_eval(self, r):
-        with mock.patch.object(engine_runner, "QuantEngine", StubQuant):
-            return asyncio.run(r.evaluate_symbol("CRUDEOIL"))
-
     def test_market_closed_makes_no_calls(self):
-        feed = StubFeed(tick_at(SUN_10_IST.isoformat()), candle_rows(SUN_10_IST.isoformat()))
-        r, council = self.runner(feed, SUN_10_IST)
-        rep = self.run_eval(r)
-        self.assertEqual(rep.status, STATUS_MARKET_CLOSED)
-        self.assertEqual((feed.calls, council.calls), (0, 0))
+        feed = StubFeed(SUN_10_IST)
+        rep = asyncio.run(runner(feed, now=SUN_10_IST).evaluate_symbol("CRUDEOILM"))
+        self.assertEqual(rep["status"], STATUS_MARKET_CLOSED)
+        self.assertEqual(feed.calls, [])
 
     def test_expired_session_blocks(self):
-        feed = StubFeed(tick_at(MON_10_IST.isoformat()), candle_rows(MON_10_IST.isoformat()), active=False)
-        r, council = self.runner(feed, MON_10_IST)
-        self.assertEqual(self.run_eval(r).status, STATUS_SESSION_EXPIRED)
-        self.assertEqual((feed.calls, council.calls), (0, 0))
+        feed = StubFeed(AT_BAR, active=False)
+        rep = asyncio.run(runner(feed).evaluate_symbol("CRUDEOILM"))
+        self.assertEqual(rep["status"], STATUS_SESSION_EXPIRED)
+        self.assertEqual(feed.calls, [])
 
-    def test_no_live_data_blocks(self):
-        feed = StubFeed(None, [], raises=NoLiveDataError("down"))
-        r, council = self.runner(feed, MON_10_IST)
-        self.assertEqual(self.run_eval(r).status, STATUS_NO_LIVE_DATA)
-        self.assertEqual(council.calls, 0)
+    def test_quote_failure_blocks(self):
+        rep = asyncio.run(runner(StubFeed(AT_BAR, quotes_fail=True)).evaluate_symbol("CRUDEOILM"))
+        self.assertEqual(rep["status"], STATUS_NO_LIVE_DATA)
 
-    def test_stale_tick_blocks_before_council(self):
-        old = (MON_10_IST - timedelta(minutes=10)).isoformat()
-        feed = StubFeed(tick_at(old), candle_rows((MON_10_IST - timedelta(minutes=2)).isoformat()))
-        r, council = self.runner(feed, MON_10_IST)
-        rep = self.run_eval(r)
-        self.assertEqual(rep.status, STATUS_NO_LIVE_DATA)
-        self.assertEqual(council.calls, 0)
+    def test_stale_quote_blocks_before_any_decision(self):
+        feed = StubFeed(AT_BAR, quote_age_s=200)
+        rep = asyncio.run(runner(feed).evaluate_symbol("CRUDEOILM"))
+        self.assertEqual(rep["status"], STATUS_NO_LIVE_DATA)
+        self.assertIn("stale", rep["status_reason"])
+        self.assertFalse(any(c.startswith("candles") for c in feed.calls))
 
-    def test_cached_source_blocks(self):
-        feed = StubFeed(
-            tick_at((MON_10_IST - timedelta(seconds=5)).isoformat()),
-            candle_rows((MON_10_IST - timedelta(minutes=2)).isoformat()),
-            source="LOCAL_CSV_CACHE:x.csv",
-        )
-        r, council = self.runner(feed, MON_10_IST)
-        self.assertEqual(self.run_eval(r).status, STATUS_NO_LIVE_DATA)
-        self.assertEqual(council.calls, 0)
+    def test_missing_closed_bar_is_not_decided_on(self):
+        feed = StubFeed(AT_BAR, m1_rows=bars_15m(MON_10_IST - timedelta(minutes=15), 80))  # newest bar is 15 min old
+        r = runner(feed)
+        rep = asyncio.run(r.evaluate_symbol("CRUDEOILM"))
+        self.assertEqual(rep["status"], STATUS_NO_LIVE_DATA)
+        self.assertNotIn("CRUDEOILM", r._last_bar)
 
-    def test_fresh_data_reaches_council_and_status_endpoint_data(self):
-        feed = StubFeed(
-            tick_at((MON_10_IST - timedelta(seconds=5)).isoformat()),
-            candle_rows((MON_10_IST - timedelta(minutes=2)).isoformat()),
-        )
-        r, council = self.runner(feed, MON_10_IST)
-        rep = self.run_eval(r)
-        self.assertEqual(rep.status, STATUS_OK)
-        self.assertEqual(council.calls, 1)
-        status = r.connection_status()
-        self.assertEqual(status["session_state"], "ACTIVE")
-        self.assertTrue(status["market_open"])
-        self.assertEqual(status["symbols"]["CRUDEOIL"]["tick_age_s"], 5.0)
-        self.assertNotIn("access_token", str(status))
+    def test_fresh_data_decides_once_per_bar_and_journals_the_curve(self):
+        records = []
+        j = mock.Mock(record=records.append, flush=lambda: 0, add_listener=lambda fn: None, enabled=True)
+        feed = StubFeed(AT_BAR)
+        r = runner(feed, journal=j)
+        rep = asyncio.run(r.evaluate_symbol("CRUDEOILM"))
+        self.assertEqual(rep["status"], "OK")
+        self.assertEqual((rep["m1"], rep["m2"], rep["live_spread"]), ("M26DEC", "M27JAN", 50.0))
+        events = [e["event"] for e in records]
+        self.assertIn("CURVE_CONTRACTS", events)
+        self.assertEqual(events.count("CMV_DECISION"), 1)
+        bar = next(e for e in records if e["event"] == "CURVE_BAR")
+        self.assertEqual((bar["m1_close"], bar["m2_close"], bar["spread"]), (8000.0, 7950.0, 50.0))
+        dec = next(e for e in records if e["event"] == "CMV_DECISION")
+        for k in ("action", "reason", "trend", "spread", "curve", "atr", "lots"):
+            self.assertIn(k, dec)
+        asyncio.run(r.evaluate_symbol("CRUDEOILM"))  # same bar: no second decision
+        self.assertEqual([e["event"] for e in records].count("CMV_DECISION"), 1)
+        self.assertEqual(r.connection_status()["symbols"]["CRUDEOILM"]["active_contract"], "M26DEC")
+
+
+class RunnerTradeTests(unittest.TestCase):
+    def enter(self, r, side="LONG", lots=2, stop=7950.0):
+        from cmv.decision import Decision
+
+        d = Decision("ENTER", side, "test entry", lots, stop, {"atr": 25.0, "spread_method": "carrymom"})
+        with mock.patch("cmv.decision.on_bar", return_value=d):
+            return asyncio.run(r.evaluate_symbol("CRUDEOILM"))
+
+    def test_enter_opens_a_sized_paper_position_without_a_target(self):
+        r = runner(StubFeed(AT_BAR))
+        self.enter(r)
+        pos = r.redis_client.list_open_positions(symbol="CRUDEOILM")[0]
+        self.assertEqual((pos.side, pos.lots), ("LONG", 2))
+        self.assertAlmostEqual(float(pos.entry_price), 8001.0)            # ltp 8000 + 1 pt slippage
+        self.assertAlmostEqual(float(pos.stop_loss), 8001.0 - 50.0)        # same stop distance as the decision
+        self.assertGreater(float(pos.target_price), 50000)                 # no fixed target
+        self.assertTrue(pos.strategy_tag.startswith("cmv"))
+
+    def test_trail_moves_the_stop_then_stop_closes(self):
+        feed = StubFeed(AT_BAR)
+        r = runner(feed)
+        self.enter(r)
+        later = AT_BAR + timedelta(minutes=1)
+        r._clock = lambda: later.astimezone(timezone.utc)
+        feed.now = later
+        feed.fetch_quotes = lambda tsyms: {t: {"ltp": 8200.0 if t == "M26DEC" else 8150.0, "timestamp": later.isoformat()} for t in tsyms}
+        asyncio.run(r.evaluate_symbol("CRUDEOILM"))
+        pos = r.redis_client.list_open_positions(symbol="CRUDEOILM")[0]
+        self.assertAlmostEqual(float(pos.stop_loss), 8200.0 - 3.0 * 25.0)  # 3 ATR trail behind the best price
+        feed.fetch_quotes = lambda tsyms: {t: {"ltp": 8100.0, "timestamp": later.isoformat()} for t in tsyms}
+        asyncio.run(r.evaluate_symbol("CRUDEOILM"))
+        self.assertEqual(r.redis_client.list_open_positions(symbol="CRUDEOILM"), [])
+        self.assertEqual(r.redis_client.list_closed_trades()[-1]["exit_reason"], "TRAILING_STOP")
+
+    def test_flatten_time_closes(self):
+        feed = StubFeed(AT_BAR)
+        r = runner(feed)
+        self.enter(r)
+        late = datetime(2026, 11, 16, 23, 16, tzinfo=IST_TZ)
+        r._clock = lambda: late.astimezone(timezone.utc)
+        feed.now = late
+        asyncio.run(r.evaluate_symbol("CRUDEOILM"))
+        self.assertEqual(r.redis_client.list_closed_trades()[-1]["exit_reason"], "END_OF_DAY_FLATTEN")
 
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class RunnerJournalAndAlertDefaultTests(unittest.TestCase):
-    def test_alerts_off_by_default_and_cycle_is_journaled(self):
-        from core.journal import DecisionJournal
-
-        written = {}
-        journal = DecisionJournal(writer=lambda k, b: written.__setitem__(k, b))
-        feed = StubFeed(
-            tick_at((MON_10_IST - timedelta(seconds=5)).isoformat()),
-            candle_rows((MON_10_IST - timedelta(minutes=2)).isoformat()),
-        )
-        with mock.patch.dict(os.environ, {"ENGINE_ALERTS_ENABLED": ""}):
-            r = engine_runner.LiveEngineRunner(
-                data_feed=feed, redis_client=MemorystoreRedisClient(), council_orchestrator=StubCouncil(),
-                journal=journal, clock=lambda: MON_10_IST.astimezone(timezone.utc),
-            )
-        self.assertFalse(r.dispatch_alerts)
-        with mock.patch.object(engine_runner, "QuantEngine", StubQuant):
-            asyncio.run(r.run_single_cycle())
-        body = "".join(written.values())
-        self.assertIn("CYCLE_EVALUATED", body)
-        self.assertIn('"alerts_enabled":false', body)

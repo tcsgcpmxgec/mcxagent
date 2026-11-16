@@ -1,15 +1,8 @@
 """Asynchronous Telegram Alerting and Trade Control Module (`telegram_webhook.py`).
 
-Provides:
-1. `dispatch_council_alert(audit_decision, metrics)`:
-   - Uses `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (from environment or GCP Secret Manager)
-     to send formatted Markdown compliance audit summaries (`quant_audit`, `risk_audit`,
-     `macro_audit`, `execution_audit`, `consensus`) and quantitative metrics to the Telegram channel.
-   - Includes interactive inline action buttons:
-       [ "✅ Execute via Broker" ]  |  [ "❌ Dismiss" ]
-2. FastAPI webhook route (`POST /api/telegram/webhook`):
-   - Securely validates and processes user button interactions (`callback_query`) to execute
-     approved MCX Crude Oil (`CRUDEOIL` / `CRUDEOILM`) trades or dismiss alerts.
+Provides the FastAPI webhook route (`POST /api/telegram/webhook`) that processes operator button interactions on
+alerts staged earlier. The council that used to stage alerts has been removed (2026-11), so no new alerts are staged;
+the route and the broker executor are kept as infrastructure.
 """
 
 from __future__ import annotations
@@ -138,78 +131,6 @@ def _resolve_telegram_credentials(
     return resolved_token, resolved_chat
 
 
-def build_council_inline_keyboard(signal_id: str) -> dict[str, Any]:
-    """Build Telegram InlineKeyboardMarkup with ('✅ Execute via Broker', '❌ Dismiss')."""
-    return {
-        "inline_keyboard": [
-            [
-                {
-                    "text": EXECUTE_BROKER_BUTTON_TEXT,
-                    "callback_data": f"execute_broker:{signal_id}",
-                },
-                {
-                    "text": DISMISS_BUTTON_TEXT,
-                    "callback_data": f"dismiss:{signal_id}",
-                },
-            ]
-        ]
-    }
-
-
-def format_council_audit_markdown(
-    audit_dict: dict[str, Any],
-    metrics_dict: dict[str, Any],
-    staged: StagedCouncilAlert,
-) -> str:
-    """Format a zero-hallucination Markdown compliance audit summary for Telegram."""
-    spec = get_contract_specs(staged.symbol)
-    consensus = audit_dict.get("consensus") or audit_dict
-    quant_audit = audit_dict.get("quant_audit") or {}
-    risk_audit = audit_dict.get("risk_audit") or {}
-    macro_audit = audit_dict.get("macro_audit") or {}
-    exec_audit = audit_dict.get("execution_audit") or {}
-
-    dir_icon = "🟢" if staged.direction == "LONG" else ("🔴" if staged.direction == "SHORT" else "⚪")
-    cpr_comp_flag = "YES (Narrow Breakout)" if metrics_dict.get("cpr_is_compressed") else "NO (Standard)"
-
-    risk_metrics = risk_audit.get("metrics_evaluated") or {}
-    live_equity_inr = float(
-        risk_metrics.get(
-            "current_equity_inr",
-            consensus.get("current_equity_inr", audit_dict.get("current_equity_inr", 20000.0)),
-        )
-        or 20000.0
-    )
-    lot_label = f"{staged.lots} LOT" if staged.lots == 1 else f"{staged.lots} LOTS"
-
-    lines = [
-        f"{dir_icon} *MCX ZERO-HALLUCINATION COMPLIANCE AUDIT*",
-        f"*Signal ID:* `{staged.signal_id}`",
-        f"*Contract:* `{spec.symbol}` ({spec.lot_size} BBL | ₹{spec.point_multiplier}/pt)",
-        f"*Consensus:* *{staged.decision}* (`{staged.votes_for_approve}/{staged.total_agents}` Unanimous={staged.unanimous_consensus})",
-        f"*Direction:* *{staged.direction}* | *Expectancy:* `{staged.expectancy_r:.3f}R` (Gate `>= 0.35R`)",
-        "",
-        "📐 *PRE-CALCULATED QUANT METRICS*",
-        f"• *14-Period ATR:* `{staged.atr_14:.2f} pts`",
-        f"• *CPR Width:* `{staged.cpr_width_pct:.4f}%` | *Compressed:* `{cpr_comp_flag}`",
-        f"• *Volume Profile POC:* `₹{staged.poc_price:.2f}`",
-        "",
-        f"🎯 *EXECUTION SPECIALIST LEVELS ({lot_label})*",
-        f"• *Entry Price:* `₹{staged.entry_price:.2f}` (Band `₹{staged.entry_range_low:.2f} – ₹{staged.entry_range_high:.2f}`)",
-        f"• *Stop Loss (1.2x ATR):* `₹{staged.stop_loss:.2f}` (Risk: `-₹{staged.total_risk_inr:,.2f}` on ₹{live_equity_inr:,.2f} live equity)",
-        f"• *Take Profit T1 / T2 / T3:* `₹{staged.target_t1:.2f}` / `₹{staged.target_t2:.2f}` / `₹{staged.target_t3:.2f}`",
-        "",
-        "🛡 *4-AGENT COMPLIANCE VOTES*",
-        f"• *Quant Analyst:* `{quant_audit.get('vote', 'APPROVE')}`",
-        f"• *Risk Manager:* `{risk_audit.get('vote', 'APPROVE')}`",
-        f"• *Macro & RAG Strategist:* `{macro_audit.get('vote', 'APPROVE')}`",
-        f"• *Execution Specialist:* `{exec_audit.get('vote', 'APPROVE')}`",
-        "",
-        f"📋 *Summary:* _{consensus.get('summary_rationale', staged.summary_rationale)}_",
-    ]
-    return "\n".join(lines)
-
-
 class TelegramControlService:
     """Asynchronous Telegram alerting and webhook trade execution controller."""
 
@@ -299,116 +220,6 @@ class TelegramControlService:
         )
         with urllib_request.urlopen(req, timeout=5.0) as resp:
             return json.loads(resp.read().decode("utf-8"))
-
-    async def dispatch_council_alert(
-        self,
-        audit_decision: dict[str, Any] | Any,
-        metrics: dict[str, Any] | Any | None = None,
-        *,
-        chat_id: str | None = None,
-        signal_id: str | None = None,
-    ) -> dict[str, Any]:
-        """Format and send a Markdown compliance audit summary with inline action buttons to Telegram."""
-        audit_dict = _to_plain_dict(audit_decision)
-        metrics_dict = _to_plain_dict(metrics) if metrics is not None else dict(audit_dict.get("quant_metrics") or {})
-
-        raw_symbol = str(
-            audit_dict.get("symbol")
-            or metrics_dict.get("symbol")
-            or (audit_dict.get("consensus") or {}).get("symbol")
-            or "CRUDEOIL"
-        )
-        base_symbol = normalize_base_symbol(raw_symbol)
-        spec = get_contract_specs(base_symbol)
-        multiplier = float(spec["pnl_multiplier"])
-
-        exec_plan = audit_dict.get("execution_plan") or (audit_dict.get("execution_audit") or {}).get("metrics_evaluated") or {}
-        consensus = audit_dict.get("consensus") or audit_dict
-
-        direction_raw = str(
-            consensus.get("direction")
-            or audit_dict.get("direction")
-            or exec_plan.get("direction")
-            or metrics_dict.get("signal")
-            or "LONG"
-        ).upper()
-        direction: Literal["LONG", "SHORT", "NO_TRADE"] = (
-            direction_raw if direction_raw in ("LONG", "SHORT", "NO_TRADE") else "LONG"  # type: ignore[assignment]
-        )
-
-        entry_price = round(float(exec_plan.get("entry_price", metrics_dict.get("entry_price", metrics_dict.get("latest_close", 0.0)))), 2)
-        stop_loss = round(float(exec_plan.get("stop_loss", metrics_dict.get("stop_loss", 0.0))), 2)
-        risk_pts = max(abs(entry_price - stop_loss), 1.0)
-        band_half = max(round(risk_pts * 0.10, 2), 1.0)
-
-        entry_low = round(float(exec_plan.get("entry_range_low", entry_price - band_half)), 2)
-        entry_high = round(float(exec_plan.get("entry_range_high", entry_price + band_half)), 2)
-
-        primary_target = float(exec_plan.get("take_profit_t2", metrics_dict.get("target_price", entry_price + risk_pts * 2.4)))
-        reward_pts = max(abs(primary_target - entry_price), risk_pts * 1.5)
-        sign = 1.0 if direction != "SHORT" else -1.0
-
-        t1 = round(float(exec_plan.get("take_profit_t1", entry_price + sign * max(risk_pts, reward_pts * 0.5))), 2)
-        t2 = round(float(exec_plan.get("take_profit_t2", entry_price + sign * reward_pts)), 2)
-        t3 = round(float(exec_plan.get("take_profit_t3", entry_price + sign * (reward_pts * 1.5))), 2)
-
-        lots = max(int(exec_plan.get("lots", 1) or 1), 1)
-        total_risk_inr = round(float(exec_plan.get("total_risk_inr", risk_pts * multiplier * lots)), 2)
-
-        resolved_signal_id = signal_id or f"sig_{uuid.uuid4().hex[:10]}"
-        staged = StagedCouncilAlert(
-            signal_id=resolved_signal_id,
-            symbol=base_symbol,
-            direction=direction,
-            decision=str(consensus.get("decision", audit_dict.get("decision", "APPROVE"))),
-            unanimous_consensus=bool(consensus.get("unanimous_consensus", audit_dict.get("unanimous_consensus", True))),
-            votes_for_approve=int(consensus.get("votes_for_approve", audit_dict.get("votes_for_approve", 4))),
-            total_agents=int(consensus.get("total_agents", audit_dict.get("total_agents", 4))),
-            entry_price=entry_price,
-            entry_range_low=entry_low,
-            entry_range_high=entry_high,
-            stop_loss=stop_loss,
-            target_t1=t1,
-            target_t2=t2,
-            target_t3=t3,
-            lots=lots,
-            expectancy_r=round(float(consensus.get("expectancy_r", metrics_dict.get("expectancy_r", 0.0))), 4),
-            atr_14=round(float(metrics_dict.get("atr_14", 0.0)), 4),
-            cpr_width_pct=round(float(metrics_dict.get("cpr_width_pct", 0.0)), 4),
-            poc_price=round(float(metrics_dict.get("poc_price", 0.0)), 4),
-            total_risk_inr=total_risk_inr,
-            summary_rationale=str(consensus.get("summary_rationale", audit_dict.get("summary_rationale", ""))),
-            status="PENDING",
-            created_at=datetime.now(timezone.utc).isoformat(),
-        )
-        self.save_staged_alert(staged)
-
-        markdown_text = format_council_audit_markdown(audit_dict, metrics_dict, staged)
-        reply_markup = build_council_inline_keyboard(resolved_signal_id)
-        _, resolved_chat = _resolve_telegram_credentials(self.bot_token, chat_id or self.chat_id)
-
-        api_payload = {
-            "chat_id": resolved_chat,
-            "text": markdown_text,
-            "parse_mode": "Markdown",
-            "reply_markup": reply_markup,
-        }
-        telegram_response = await asyncio.to_thread(
-            self._call_telegram_api,
-            "sendMessage",
-            api_payload,
-        )
-
-        return {
-            "signal_id": resolved_signal_id,
-            "symbol": base_symbol,
-            "status": "DISPATCHED",
-            "chat_id": resolved_chat,
-            "markdown_summary": markdown_text,
-            "reply_markup": reply_markup,
-            "staged_alert": staged.to_dict(),
-            "telegram_response": telegram_response,
-        }
 
     def verify_webhook_secret(self, header_secret: str | None) -> bool:
         """Constant-time verification of `X-Telegram-Bot-Api-Secret-Token` when configured."""
@@ -741,29 +552,6 @@ def get_telegram_controller(
         if telemetry_logger is not None and _DEFAULT_TELEGRAM_CONTROLLER.telemetry_logger is None:
             _DEFAULT_TELEGRAM_CONTROLLER.telemetry_logger = telemetry_logger
     return _DEFAULT_TELEGRAM_CONTROLLER
-
-
-async def dispatch_council_alert(
-    audit_decision: dict[str, Any] | Any,
-    metrics: dict[str, Any] | Any | None = None,
-    *,
-    chat_id: str | None = None,
-    signal_id: str | None = None,
-    redis_client: MemorystoreRedisClient | None = None,
-) -> dict[str, Any]:
-    """Module-level async dispatcher sending formatted Markdown council audit summaries to Telegram.
-
-    Uses `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` and attaches inline buttons:
-    - "✅ Execute via Broker"
-    - "❌ Dismiss"
-    """
-    controller = get_telegram_controller(redis_client=redis_client)
-    return await controller.dispatch_council_alert(
-        audit_decision,
-        metrics,
-        chat_id=chat_id,
-        signal_id=signal_id,
-    )
 
 
 @router.post("/api/telegram/webhook", status_code=status.HTTP_200_OK)

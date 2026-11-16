@@ -12,7 +12,6 @@ from typing import Any
 
 from core.freshness import IST_TZ, parse_timestamp
 
-MIN_TRADES_TO_TUNE = 30
 FRESH_TICK_S = 90
 
 
@@ -40,6 +39,7 @@ def build_status(
     admin_key_configured: bool,
     plain_env_secrets: list[str],
     market_open: bool,
+    engine: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
     ist = now.astimezone(IST_TZ)
@@ -123,29 +123,20 @@ def build_status(
                      "Set GCS_HISTORICAL_BUCKET so every decision is stored for the post-market review."))
     rows.append(_row("kill", "Kill switch", "FAIL" if kill_switch else "OK", "ON: no new entries" if kill_switch else "off",
                      "Unset TRADING_KILL_SWITCH and redeploy to resume trading."))
-    rows.append(_row("limits", "Daily limits", "INFO",
-                     f"max {limits['max_trades']} trades, stop at -{limits['max_loss_pct']:.0f}% of capital, "
-                     f"{limits['max_losses']} losses in a row, {limits['cooldown_min']} min pause, {limits['max_open']} position at a time"))
+    rows.append(_row("limits", "Risk limits", "INFO",
+                     f"risk per trade {limits['max_risk_pct']:g}% of equity, daily loss stop -{limits['max_loss_pct']:g}% of "
+                     f"capital, {limits['max_open']} position at a time"))
     rows.append(_row("costs", "Cost and margin assumptions", "WARN",
                      f"brokerage Rs {costs['brokerage']}/order, CTT {costs['ctt'] * 100:.3f}%, margin {costs['margin'] * 100:.0f}% of value, "
                      f"exit slippage {costs['exit_slip']} pt",
                      "These are assumptions. Check them once against Kite's brokerage and margin calculators; override with env vars."))
-    from core import engine_config
-
-    cfg = engine_config.get()
-    if cfg.prob_mode == "measured":
-        rows.append(_row("winprob", "Win probability", "INFO",
-                         f"measured per setup (regime + side) from paper trades; a setup with fewer than {cfg.min_trades_for_prob} trades "
-                         f"uses pass/fail rules only ({closed_trades} paper trades so far)"))
-    else:
-        measured = closed_trades >= MIN_TRADES_TO_TUNE
-        rows.append(_row("winprob", "Win probability", "OK" if measured else "WARN",
-                         f"{closed_trades} paper trades measured so far (need {MIN_TRADES_TO_TUNE})",
-                         "The entry gate uses an assumed win probability (ENGINE_PROB_MODE=assumed). Switch to measured."))
-    rows.append(_row("settings", "Engine settings", "INFO",
-                     f"plan {cfg.plan_mode}" + (f" ({cfg.stop_points:g}/{cfg.target_points:g} pts)" if cfg.plan_mode == "points" else "")
-                     + f", trend {cfg.trend_mode}, candle filter {'on' if cfg.candle_filter else 'off'}, "
-                     f"min stop {cfg.min_stop_atr:g} ATR, min R:R {cfg.min_rr:g}, risk per trade {cfg.max_risk_fraction * 100:g}%"))
+    e = engine or {}
+    rows.append(_row("settings", "Engine (Curve + Momentum + Volatility)", "INFO",
+                     f"{e.get('timeframe_min')}m MA{e.get('ma_fast')}/{e.get('ma_slow')} + {e.get('breakout_n')}-bar breakout, "
+                     f"daily {'%s/%s' % (e.get('daily_fast'), e.get('daily_slow')) if e.get('daily_bias') else 'off'}, "
+                     f"curve {e.get('spread_method') if e.get('curve_filter') else 'OFF'}, stop {e.get('stop_atr')} ATR, "
+                     f"trail {e.get('trail_atr')} ATR, vol sizing {'on' if e.get('vol_sizing') else 'off'}, "
+                     f"roll {e.get('roll_trading_days')} trading days"))
     rows.append(_row("adminkey", "Admin key", "OK" if admin_key_configured else "FAIL",
                      "configured" if admin_key_configured else "not configured: admin routes are closed",
                      "Create the ADMIN_API_KEY secret."))

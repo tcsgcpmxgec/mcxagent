@@ -1,0 +1,114 @@
+"""The single rule set of the Curve + Momentum + Volatility engine. Pure; the live runner and the backtest both call it.
+
+On every CLOSED working bar (`on_bar`):
+  open position -> EXIT on a trend flip (momentum now points the other way) or, with the curve filter on, when the
+                   curve turns against the position; otherwise HOLD
+  flat          -> outside first_entry..last_entry: NONE
+                   no trend / no breakout: NONE (with the reason)
+                   kill switch or daily-loss limit: BLOCK
+                   curve filter on and the curve does not support the side: BLOCK (logged with the curve reason)
+                   sizing under 1 lot: SKIP
+                   else ENTER, stop = entry -/+ stop_atr x ATR
+On every live price (`on_price`): stop hit -> EXIT; else trail the stop trail_atr x ATR(at entry) behind the best price.
+Nothing else decides a trade.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, time
+from typing import Any
+
+from cmv import curve as curve_mod
+from cmv import momentum as momentum_mod
+from cmv import sizing as sizing_mod
+from cmv.bars import Bar, atr
+from cmv.config import CmvConfig
+from core.freshness import IST_TZ
+
+
+@dataclass
+class OpenTrade:
+    side: str
+    entry: float
+    stop: float
+    best: float
+    lots: int
+    atr: float
+    opened_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    action: str                      # ENTER / EXIT / HOLD / BLOCK / SKIP / NONE
+    side: str = ""                   # LONG / SHORT for ENTER, EXIT and BLOCK
+    reason: str = ""
+    lots: int = 0
+    stop: float = 0.0
+    context: dict[str, Any] = field(default_factory=dict)
+
+
+def _hm(s: str) -> time:
+    h, m = s.split(":")
+    return time(int(h), int(m))
+
+
+def on_bar(*, now: datetime, bars: list[Bar], days: list[Bar], spreads: list[float], m1_closes: list[float],
+           days_between: int | None, position: OpenTrade | None, daily_spreads: list[float] | None = None, capital: float, max_risk_fraction: float,
+           blocked_by_limits: str = "", cfg: CmvConfig) -> Decision:
+    mom = momentum_mod.evaluate(bars, days, cfg)
+    a = atr(bars, cfg.atr_len)
+    cur = curve_mod.evaluate(spreads, m1_closes, days_between, a, cfg, daily_spreads)
+    ctx = {"trend": mom.trend, "breakout": mom.breakout, "strength": mom.strength, "daily": mom.daily,
+           "spread": cur.spread, "curve": cur.signal, "curve_value": cur.value, "curve_change": cur.change,
+           "spread_method": cfg.spread_method, "atr": round(a, 2), "price": bars[-1].c if bars else None,
+           "momentum_reason": mom.reason, "curve_reason": cur.reason}
+
+    if position is not None:
+        opp = "DOWN" if position.side == "LONG" else "UP"
+        if mom.trend == opp:
+            return Decision("EXIT", position.side, f"trend flip: {mom.reason}", context=ctx)
+        against = cur.supports_short if position.side == "LONG" else cur.supports_long
+        if cfg.curve_filter and against:
+            return Decision("EXIT", position.side, f"curve turned against the {position.side}: {cur.reason}", context=ctx)
+        return Decision("HOLD", position.side, "trend and curve still with the position", context=ctx)
+
+    t = now.astimezone(IST_TZ).time()
+    if not (_hm(cfg.first_entry) <= t <= _hm(cfg.last_entry)):
+        return Decision("NONE", reason=f"outside the entry window {cfg.first_entry}-{cfg.last_entry} IST", context=ctx)
+    if mom.trend == "NONE":
+        return Decision("NONE", reason=f"no trend: {mom.reason}", context=ctx)
+    side = "LONG" if mom.trend == "UP" else "SHORT"
+    if not mom.breakout:
+        return Decision("NONE", side, f"trend {mom.trend}, waiting for a {cfg.breakout_n}-bar breakout: {mom.reason}",
+                        context=ctx)
+    if blocked_by_limits:
+        return Decision("BLOCK", side, blocked_by_limits, context=ctx)
+    if cfg.curve_filter:
+        ok = cur.supports_long if side == "LONG" else cur.supports_short
+        if not ok:
+            return Decision("BLOCK", side, f"trend {mom.trend} but {cur.reason}: trend and curve disagree, staying flat",
+                            context=ctx)
+    sz = sizing_mod.size(symbol=cfg.symbol, capital=capital, max_risk_fraction=max_risk_fraction, atr_points=a,
+                         stop_atr=cfg.stop_atr, price=bars[-1].c, vol_sizing=cfg.vol_sizing)
+    ctx["lots"] = sz.lots
+    ctx["sizing_reason"] = sz.reason
+    if sz.lots < 1:
+        return Decision("SKIP", side, sz.reason, context=ctx)
+    entry = bars[-1].c
+    stop = entry - sz.stop_points if side == "LONG" else entry + sz.stop_points
+    why = f"{side}: {mom.reason}; " + (f"{cur.reason}; " if cfg.curve_filter else "curve filter off; ") + sz.reason
+    return Decision("ENTER", side, why, sz.lots, round(stop, 2), ctx)
+
+
+def on_price(position: OpenTrade, price: float, cfg: CmvConfig) -> tuple[bool, str, float | None]:
+    """(exit?, reason, new_stop). Stop first; then the ATR trail moves the stop, never loosening it."""
+    sgn = 1.0 if position.side == "LONG" else -1.0
+    if sgn * (price - position.stop) <= 0:
+        return True, f"stop {position.stop:.2f} hit at {price:.2f}", None
+    position.best = max(position.best, price) if sgn > 0 else min(position.best, price)
+    trail = position.best - sgn * cfg.trail_atr * position.atr
+    if position.atr > 0 and sgn * (trail - position.stop) > 0:
+        position.stop = round(trail, 2)
+        return False, f"trail {cfg.trail_atr:g} ATR behind best {position.best:.2f}", position.stop
+    return False, "", None

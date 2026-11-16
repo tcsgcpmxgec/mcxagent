@@ -30,7 +30,7 @@ class RouteSecurityTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text[:300])
         body = r.json()
         ids = {row["id"] for row in body["rows"]}
-        self.assertTrue({"kite", "redis", "engine", "contracts", "costs", "winprob", "secrets"} <= ids)
+        self.assertTrue({"kite", "redis", "engine", "contracts", "costs", "settings", "secrets"} <= ids)
         self.assertIn(body["overall"], ("OK", "WARN", "FAIL"))
         self.assertNotIn("test-key", r.text)
         # actions stay protected
@@ -38,7 +38,10 @@ class RouteSecurityTests(unittest.TestCase):
 
     def test_pages_and_feed_are_served(self):
         self.assertIn("Engine admin", self.c.get("/admin").text)
-        self.assertIn("Agent feed", self.c.get("/").text)
+        page = self.c.get("/").text
+        self.assertIn("Engine feed", page)
+        self.assertIn("Watchdog", page)
+        self.assertNotIn("council audit", page.lower())
         f = self.c.get("/api/v1/feed")
         self.assertEqual(f.status_code, 200)
         self.assertIn("items", f.json())
@@ -57,28 +60,25 @@ if __name__ == "__main__":
 
 
 class NoInventedStatsTests(unittest.TestCase):
-    def test_rag_grounding_has_no_statistics(self):
-        from rag_knowledge import INSTITUTIONAL_MCX_CORPUS, MCXRAGKnowledgeBase
-
-        for d in INSTITUTIONAL_MCX_CORPUS:
-            self.assertEqual((d.historical_win_rate, d.avg_expectancy_r), (0.0, 0.0))
-            self.assertNotRegex(d.content, r"\d+(\.\d+)?\s*%|\d+(\.\d+)?R\b")
-        out = MCXRAGKnowledgeBase().query_knowledge_base(
-            {"regime": "TRENDING", "cpr_width_pct": 0.2, "cpr_atr_ratio": 0.5, "cpr_is_compressed": True}
-        )
-        self.assertIsNone(out["composite_historical_win_rate"])
-        self.assertIsNone(out["composite_historical_expectancy_r"])
-        self.assertNotIn("historical_win_rate", out["historical_regime_match"])
-
-    def test_candle_injection_endpoint_needs_key(self):
+    def test_council_and_candle_injection_routes_are_gone(self):
         with mock.patch.dict("os.environ", {"APP_ENV": "test", "ADMIN_API_KEY": "k"}):
             from fastapi.testclient import TestClient
 
             import main
 
             c = TestClient(main.app)
-            self.assertEqual(c.post("/pubsub/candles", json={}).status_code, 403)
-            self.assertEqual(c.post("/api/v1/pubsub/candles", json={}).status_code, 403)
+            for path in ("/pubsub/candles", "/api/v1/pubsub/candles", "/api/council/audit", "/api/council/deliberate"):
+                self.assertEqual(c.post(path, json={}, headers={"X-Admin-Key": "k"}).status_code, 404, path)
+
+    def test_watchdog_without_a_stored_backtest_says_so(self):
+        with mock.patch.dict("os.environ", {"APP_ENV": "test", "ADMIN_API_KEY": "k"}):
+            from fastapi.testclient import TestClient
+
+            import main
+
+            r = TestClient(main.app).get("/api/v1/watchdog")
+            self.assertEqual(r.status_code, 200)
+            self.assertTrue(r.json()["verdict"].startswith("NO_BACKTEST"))
 
 
 class RedisHonestyTests(unittest.TestCase):

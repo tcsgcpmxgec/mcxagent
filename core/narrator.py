@@ -9,7 +9,6 @@ from typing import Any, Final
 
 # ASSUMPTIONS (named, not fitted): what counts as worth a line in the market feed.
 FAST_MOVE_ATR: Final[float] = 1.0       # a move of this many ATR between two checks is called out
-NEAR_LEVEL_ATR: Final[float] = 0.25     # within this many ATR of support/resistance counts as "testing" it
 
 Line = tuple[str, str, str]  # (kind, level, text)
 
@@ -29,42 +28,14 @@ def _inr(v: Any) -> str:
     return f"{'-' if f < 0 else ''}₹{abs(f):,.2f}"
 
 
-def why_no_trade(*, view: dict[str, Any], status: str = "OK", status_reason: str = "", direction: str = "NO_TRADE") -> str:
-    """One sentence on why the engine is or is not trading right now."""
-    if status != "OK":
-        return f"{status}: {status_reason}".strip(": ")
-    if view.get("plan_rejection"):
-        return f"No trade: {view['plan_rejection']}"
-    if view.get("signal") in ("LONG", "SHORT") or direction in ("LONG", "SHORT"):
-        return str(view.get("paper_note") or "Signal found")
-    if view.get("trend_bias") == "NEUTRAL":
-        return "No setup: trend is neutral"
-    return "No setup: entry gate not passed"
-
-
-def _agent_line(agents: dict[str, Any]) -> str:
-    names = (("quant_audit", "Quant"), ("risk_audit", "Risk"), ("macro_audit", "Macro"), ("execution_audit", "Execution"))
-    parts = []
-    for key, label in names:
-        a = agents.get(key) or {}
-        vote = a.get("vote")
-        if vote is None:
-            continue
-        mark = "yes" if vote == "APPROVE" else "NO"
-        why = "" if vote == "APPROVE" else f" ({str(a.get('rationale', ''))[:90]})"
-        parts.append(f"{label} {mark}{why}")
-    return " | ".join(parts)
-
-
 def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     """Journal entry -> [(kind, level, symbol, text)]."""
     ev = e.get("event")
     sym = str(e.get("symbol") or "")
     if ev == "PAPER_OPENED":
-        mode = "" if e.get("event_mode") in (None, "NORMAL") else f" | {str(e['event_mode']).replace('EVENT_', '').lower()} mode"
         return [("TRADE", "good", sym,
                  f"OPENED {e.get('side')} {sym} x{e.get('lots')} at {_n(e.get('entry'), 2)} | stop {_n(e.get('stop'))} | "
-                 f"target {_n(e.get('target'))} | slippage {_n(e.get('slippage_points'), 1)} pt{mode}")]
+                 f"no fixed target (ATR trail) | slippage {_n(e.get('slippage_points'), 1)} pt")]
     if ev == "PAPER_CLOSED":
         net = e.get("realized_pnl_inr")
         extra = f" | {e['managed_reason']}" if e.get("managed_reason") else ""
@@ -80,23 +51,18 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
         return [("SYSTEM", "warn", sym, f"{sym}: no signal. {e.get('status')}: {e.get('reason')}")]
     if ev in ("MONITOR_STALE_TICK", "MONITOR_NO_TICK"):
         return [("SYSTEM", "warn", sym, f"{sym}: cannot manage the open trade, no fresh price ({e.get('reason') or 'stale tick'})")]
-    if ev == "CYCLE_EVALUATED":
-        q = e.get("quant") or {}
-        council = e.get("council") or {}
-        if q.get("signal") in ("LONG", "SHORT"):
-            plan = ""
-            if q.get("stop_loss") and q.get("target_price"):
-                plan = f" | stop {_n(q['stop_loss'])} target {_n(q['target_price'])} ({_n(q.get('reward_to_risk_ratio'), 1)}R)"
-            votes = _agent_line(e.get("agents") or {})
-            decision = f"Council: {council.get('decision')} ({council.get('votes_for_approve')}/4)" if council else ""
-            lines = [("AGENT", "info", sym, f"Signal {q['signal']} on {sym}{plan}. {decision}".strip())]
-            if votes:
-                lines.append(("AGENT", "info", sym, votes))
-            if e.get("paper_note"):
-                lines.append(("AGENT", "good" if e["paper_note"] == "opened" else "warn", sym, f"Paper trade: {e['paper_note']}"))
-            return lines
-        view = {**q, "paper_note": e.get("paper_note")}
-        return [("AGENT", "info", sym, f"{sym}: " + why_no_trade(view=view))]
+    if ev == "CMV_DECISION":
+        act = e.get("action")
+        if act == "NONE":
+            return []  # "no setup" every bar is noise; the dashboard shows the latest reason
+        level = {"ENTER": "good", "EXIT": "info", "BLOCK": "warn", "SKIP": "warn", "HOLD": "info"}.get(str(act), "info")
+        ctx = (f"trend {e.get('trend')}, curve {e.get('curve')} ({e.get('spread_method')} {_n(e.get('curve_value'), 2)}), "
+               f"spread {_n(e.get('spread'))}, ATR {_n(e.get('atr'), 1)}")
+        lots = f" x{e.get('lots')}" if e.get("lots") else ""
+        return [("AGENT", level, sym, f"{act} {e.get('side') or ''}{lots} {sym}: {e.get('reason')} | {ctx}".replace("  ", " "))]
+    if ev in ("CURVE_ROLL", "CURVE_CONTRACTS"):
+        verb = "Rolled to" if ev == "CURVE_ROLL" else "Trading"
+        return [("SYSTEM", "info", sym, f"{verb} {e.get('m1')} (expiry {e.get('m1_expiry')}); curve vs {e.get('m2')}")]
     return []
 
 
@@ -108,50 +74,25 @@ def observe(prev: dict[str, Any] | None, cur: dict[str, Any]) -> list[Line]:
     if ltp is None:
         return out
     if prev is None:
-        out.append(("MARKET", "info",
-                    f"Watching {sym} at {_n(ltp, 2)} | trend {cur.get('trend') or '--'} | {cur.get('regime') or '--'} | "
-                    f"volatility {cur.get('volatility') or '--'}"))
+        out.append(("MARKET", "info", f"Watching {sym} at {_n(ltp, 2)} | trend {cur.get('trend') or '--'} | "
+                                      f"curve {cur.get('curve') or '--'} | M1-M2 {_n(cur.get('live_spread'))}"))
         return out
     atr = float(cur.get("atr") or 0.0)
     p_ltp = prev.get("ltp")
-    if p_ltp is not None:
+    if p_ltp is not None and atr > 0:
         move = float(ltp) - float(p_ltp)
-        if atr > 0 and abs(move) >= FAST_MOVE_ATR * atr:
+        if abs(move) >= FAST_MOVE_ATR * atr:
             out.append(("MARKET", "warn", f"{sym} moved {move:+.0f} pts ({abs(move) / atr:.1f} ATR) since the last check, now {_n(ltp, 2)}"))
-        for key, kind_key, up in (("resistance", "resistance_kind", True), ("support", "support_kind", False)):
-            lvl = prev.get(key)
-            if lvl is None or p_ltp is None:
-                continue
-            name = f"{prev.get(kind_key) or key} {_n(lvl)}"
-            if up and float(p_ltp) < float(lvl) <= float(ltp):
-                out.append(("MARKET", "warn", f"{sym} broke above {name}"))
-            elif (not up) and float(p_ltp) > float(lvl) >= float(ltp):
-                out.append(("MARKET", "warn", f"{sym} broke below {name}"))
-        if atr > 0:
-            for key, kind_key in (("resistance", "resistance_kind"), ("support", "support_kind")):
-                lvl = cur.get(key)
-                if lvl is None:
-                    continue
-                near = abs(float(ltp) - float(lvl)) <= NEAR_LEVEL_ATR * atr
-                was_near = prev.get(key) is not None and abs(float(p_ltp) - float(prev[key])) <= NEAR_LEVEL_ATR * atr
-                if near and not was_near:
-                    out.append(("MARKET", "info", f"{sym} testing {cur.get(kind_key) or key} {_n(lvl)} ({abs(float(ltp) - float(lvl)):.0f} pts away)"))
-    for key, label in (("trend", "Trend bias"), ("regime", "Regime"), ("volatility", "Volatility")):
+    for key, label in (("trend", "Trend"), ("curve", "Curve")):
         a, b = prev.get(key), cur.get(key)
         if b and a != b:
             out.append(("MARKET", "info", f"{sym} {label.lower()}: {a or '--'} -> {b}"))
-    if prev.get("event_mode") != cur.get("event_mode") and cur.get("event_mode"):
-        names = {"NORMAL": "Normal trading resumed", "EVENT_DEAD_ZONE": "EIA window: no new entries, open trades are protected",
-                 "EVENT_SCALP": "EIA scalp window: half risk, faster management"}
-        out.append(("MARKET", "warn", names.get(cur["event_mode"], str(cur["event_mode"]))))
     if cur.get("news_flag") and cur.get("news_flag") != prev.get("news_flag"):
-        out.append(("MARKET", "warn", f"News flag: {str(cur['news_flag'])[:160]}"))
-    elif prev.get("news_flag") and not cur.get("news_flag"):
-        out.append(("MARKET", "info", "News flag cleared"))
+        out.append(("MARKET", "warn", f"News (display only, not a trading rule): {str(cur['news_flag'])[:160]}"))
     return out
 
 
 def heartbeat(cur: dict[str, Any]) -> Line:
     return ("MARKET", "info",
             f"Still watching {cur.get('symbol')}: {_n(cur.get('ltp'), 2)} | trend {cur.get('trend') or '--'} | "
-            f"{cur.get('why') or 'no setup'}")
+            f"curve {cur.get('curve') or '--'} | {cur.get('why') or 'no setup'}")

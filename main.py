@@ -11,8 +11,6 @@ Provides:
 from __future__ import annotations
 
 import asyncio
-import base64
-from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -27,37 +25,23 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from agents.council_orchestrator import (
-    DeterministicAuditCouncilOrchestrator,
-    MultiAgentCouncilOrchestrator,
-)
 from broker_executor import BrokerExecutor, get_broker_executor
 from core.config import AppConfig, get_config
 from core.contracts import normalize_base_symbol
 from core.telemetry import get_recent_telemetry_events, log_structured_event
 from core.admin_auth import configured_admin_key, require_admin_key
-from core.freshness import interval_minutes
-from core.sessions import InsufficientHistoryError
 from core.history_loader import backfill, stored_report
 from core.history_probe import run_history_probe
 from core import daily_jobs, global_markets
 from core.freshness import IST_TZ
 from core.history_store import HistoryStore, history_key
 from data_feed import CandleFrame, KiteDataFeed, NoLiveDataError
-from engine.advanced_analyzer import AdvancedMarketAnalyzer, TradeSetupEvaluation
-from engine.ai_council import InstitutionalAICouncil, RiskVerificationPayload
 from engine_runner import LiveEngineRunner
-from quant_engine import QuantEngine
-from rag_knowledge import MCXRAGKnowledgeBase, query_knowledge_base
 from services.firestore_logger import FirestoreBigQueryLogger
 from services.market_routines import MarketLifecycleRoutineService
 from services.redis_client import MemorystoreRedisClient
 from services.telegram_bot import TelegramSignalBot
-from telegram_webhook import (
-    dispatch_council_alert,
-    get_telegram_controller,
-    router as telegram_webhook_router,
-)
+from telegram_webhook import get_telegram_controller, router as telegram_webhook_router
 
 logger = logging.getLogger("mcxagent.main")
 logging.basicConfig(
@@ -69,31 +53,6 @@ GCP_REGION: Final[str] = os.getenv("GCP_REGION", "asia-south1")
 TEMPLATES_DIR: Final[Path] = Path(__file__).resolve().parent / "templates"
 
 
-class PubSubMessage(BaseModel):
-    """Google Cloud Pub/Sub push message payload."""
-
-    data: str | None = Field(default=None, description="Base64-encoded JSON message body.")
-    attributes: dict[str, str] = Field(default_factory=dict)
-    messageId: str | None = None
-    publishTime: str | None = None
-
-
-class PubSubEnvelope(BaseModel):
-    """Google Cloud Pub/Sub push request envelope."""
-
-    message: PubSubMessage | None = None
-    subscription: str | None = None
-    symbol: str | None = None
-    candles: list[dict[str, Any]] | list[list[float]] | None = None
-    entry_price: float | None = None
-    stop_loss: float | None = None
-    target_price: float | None = None
-    win_probability: float | None = None
-    derivatives_context: dict[str, Any] | None = None
-    macro_context: dict[str, Any] | None = None
-    sentiment_context: dict[str, Any] | None = None
-
-
 class RuntimeServices:
     """Container for initialized Cloud Run singleton clients and live UI telemetry."""
 
@@ -101,31 +60,18 @@ class RuntimeServices:
         self.config: AppConfig | None = None
         self.redis_client: MemorystoreRedisClient | None = None
         self.telemetry_logger: FirestoreBigQueryLogger | None = None
-        self.ai_council: InstitutionalAICouncil | None = None
-        self.council_orchestrator: DeterministicAuditCouncilOrchestrator | None = None
         self.broker_executor: BrokerExecutor | None = None
         self.telegram_bot: TelegramSignalBot | None = None
         self.market_routines: MarketLifecycleRoutineService | None = None
         self.engine_runner: LiveEngineRunner | None = None
-        self.analyzers: dict[str, AdvancedMarketAnalyzer] = {
-            "CRUDEOIL": AdvancedMarketAnalyzer(symbol="CRUDEOIL"),
-            "CRUDEOILM": AdvancedMarketAnalyzer(symbol="CRUDEOILM"),
-        }
-        self.recent_verdicts: deque[dict[str, Any]] = deque(maxlen=25)
         self.started_at: str = datetime.now(timezone.utc).isoformat()
-
-    def get_analyzer(self, symbol: str) -> AdvancedMarketAnalyzer:
-        base = normalize_base_symbol(symbol)
-        if base not in self.analyzers:
-            self.analyzers[base] = AdvancedMarketAnalyzer(symbol=base)
-        return self.analyzers[base]
 
 
 runtime = RuntimeServices()
 
 
 def _initialize_cold_start_services() -> None:
-    """Initialize Secret Manager config, Memorystore client, AI Council, BrokerExecutor, Telegram bot, and routines."""
+    """Initialize Secret Manager config, Memorystore client, BrokerExecutor, Telegram bot, routines and the cmv engine."""
     project_id = (
         os.getenv("GCP_PROJECT_ID")
         or os.getenv("GOOGLE_CLOUD_PROJECT")
@@ -149,14 +95,7 @@ def _initialize_cold_start_services() -> None:
     runtime.redis_client.initialize_paper_ledger(force_reset=False)
     runtime.telemetry_logger = FirestoreBigQueryLogger(project_id=project_id)
     runtime.broker_executor = get_broker_executor(redis_client=runtime.redis_client)
-    runtime.ai_council = InstitutionalAICouncil(api_key=gemini_key)
-    rag_kb = MCXRAGKnowledgeBase(project_id=project_id, location=GCP_REGION)
-    runtime.council_orchestrator = DeterministicAuditCouncilOrchestrator(
-        rag_knowledge=rag_kb,
-        project_id=project_id,
-        location=GCP_REGION,
-        api_key=gemini_key,
-    )
+    _ = gemini_key  # Gemini is used only by the optional, non-blocking pre/post-market summaries (market_routines)
     runtime.telegram_bot = TelegramSignalBot(
         bot_token=tg_token,
         default_chat_id=tg_chat_id,
@@ -176,7 +115,6 @@ def _initialize_cold_start_services() -> None:
         project_id=project_id,
         location=GCP_REGION,
         redis_client=runtime.redis_client,
-        council_orchestrator=runtime.council_orchestrator,
     )
     _wire_kite_expiry_alert()
 
@@ -210,12 +148,7 @@ def _ensure_redis_client() -> MemorystoreRedisClient:
 def _ensure_engine_runner() -> LiveEngineRunner:
     if runtime.engine_runner is None:
         redis_client = _ensure_redis_client()
-        orchestrator = _get_council_orchestrator()
-        runtime.engine_runner = LiveEngineRunner(
-            location=GCP_REGION,
-            redis_client=redis_client,
-            council_orchestrator=orchestrator,
-        )
+        runtime.engine_runner = LiveEngineRunner(location=GCP_REGION, redis_client=redis_client)
         _wire_kite_expiry_alert()
     if not runtime.engine_runner.state.running:
         runtime.engine_runner.start_background_loop()
@@ -253,13 +186,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="MCX Crude Oil Institutional Quant & AI Council Engine",
-    version="1.0.0",
-    description=(
-        "Cloud Run (asia-south1) Pub/Sub push subscriber for 5-minute Kite WebSocket "
-        "candles with E >= 0.35R expectancy gating, Gemini 2.5 Flash LangGraph AI Council, "
-        "and Institutional Dark-Mode Web UI Console."
-    ),
+    title="MCX Crude Oil: Curve + Momentum + Volatility engine",
+    version="2.0.0",
+    description="Paper-trading engine: dual momentum on M1, M1-M2 term-structure filter, volatility-scaled sizing.",
     lifespan=lifespan,
 )
 app.include_router(telegram_webhook_router)
@@ -283,173 +212,6 @@ async def _on_shutdown_hook() -> None:
         await runtime.telemetry_logger.flush()
 
 
-def decode_pubsub_candle_payload(envelope: PubSubEnvelope) -> dict[str, Any]:
-    """Decode a GCP Pub/Sub base64 push envelope or a direct candle payload dictionary."""
-    if envelope.message and envelope.message.data:
-        try:
-            raw_bytes = base64.b64decode(envelope.message.data)
-            decoded = json.loads(raw_bytes.decode("utf-8"))
-            if not isinstance(decoded, dict):
-                raise ValueError("Decoded Pub/Sub payload must be a JSON object.")
-            if envelope.message.attributes:
-                for k, v in envelope.message.attributes.items():
-                    decoded.setdefault(k, v)
-            return decoded
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid base64 Pub/Sub message payload: {exc}",
-            ) from exc
-
-    if envelope.candles is not None:
-        if hasattr(envelope, "model_dump"):
-            return envelope.model_dump(exclude_none=True)
-        return envelope.dict(exclude_none=True)
-
-    raise HTTPException(
-        status_code=status.HTTP_400_BAD_REQUEST,
-        detail="Payload must contain either a Pub/Sub `message.data` field or direct `candles`.",
-    )
-
-
-async def evaluate_closed_candle_flow(payload: dict[str, Any]) -> dict[str, Any]:
-    """Execute the sub-millisecond quantitative math filter followed by AI Council verification."""
-    t_start = time.perf_counter()
-
-    raw_symbol = str(payload.get("symbol", "CRUDEOILM"))
-    try:
-        base_symbol = normalize_base_symbol(raw_symbol)
-    except (KeyError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(exc),
-        ) from exc
-
-    candles = payload.get("candles")
-    if not candles:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Closed candle payload must include a non-empty `candles` list (5m OHLCV matrix).",
-        )
-
-    analyzer = runtime.get_analyzer(base_symbol)
-
-    # 1. Sub-millisecond Quantitative Structure & Expectancy Evaluation (E >= 0.35R)
-    try:
-        quant_eval: TradeSetupEvaluation = analyzer.analyze(
-            candles,
-            entry_price=payload.get("entry_price"),
-            stop_loss=payload.get("stop_loss"),
-            target_price=payload.get("target_price"),
-            win_probability=payload.get("win_probability"),
-        )
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(exc),
-        ) from exc
-
-    quant_latency_ms = round((time.perf_counter() - t_start) * 1000.0, 4)
-
-    redis_client = _ensure_redis_client()
-    try:
-        redis_client.buffer_tick(
-            symbol=base_symbol,
-            ltp=quant_eval.structure.last_close,
-        )
-    except Exception as exc:
-        logger.debug("Redis tick buffer skipped: %s", exc)
-
-    # 2. Fast-Path Veto if Quantitative Expectancy < 0.35R or Structure is Neutral
-    if not quant_eval.approved:
-        veto_entry = {
-            "symbol": base_symbol,
-            "verdict": "REJECTED",
-            "approved": False,
-            "direction": "NO_TRADE",
-            "entry_price": quant_eval.entry_price,
-            "stop_loss": quant_eval.stop_loss,
-            "target_price": quant_eval.target_price,
-            "expectancy_r": quant_eval.expectancy.expectancy_r,
-            "confidence_score": 0.0,
-            "rationale": quant_eval.rationale,
-            "recorded_at": datetime.now(timezone.utc).isoformat(),
-        }
-        runtime.recent_verdicts.appendleft(veto_entry)
-
-        if runtime.telemetry_logger is not None:
-            await runtime.telemetry_logger.log_audit_trail(
-                risk_verification=veto_entry,
-                council_reports={"stage": "QUANT_PRE_FILTER_VETO"},
-            )
-        return {
-            "status": "REJECTED_BY_QUANT_GATE",
-            "region": GCP_REGION,
-            "symbol": base_symbol,
-            "signal": quant_eval.signal,
-            "approved": False,
-            "expectancy_r": quant_eval.expectancy.expectancy_r,
-            "quant_latency_ms": quant_latency_ms,
-            "rationale": quant_eval.rationale,
-        }
-
-    # 3. Multi-Agent LangGraph AI Council Verification (Quant, Derivatives, Macro, Sentiment -> Debate -> Risk Judge)
-    if runtime.ai_council is None:
-        runtime.ai_council = InstitutionalAICouncil()
-
-    verification: RiskVerificationPayload = await asyncio.to_thread(
-        runtime.ai_council.evaluate_trade_setup,
-        quant_eval,
-        symbol=base_symbol,
-        derivatives_context=payload.get("derivatives_context"),
-        macro_context=payload.get("macro_context"),
-        sentiment_context=payload.get("sentiment_context"),
-    )
-
-    verdict_dict = verification.to_dict()
-    verdict_dict["recorded_at"] = datetime.now(timezone.utc).isoformat()
-    runtime.recent_verdicts.appendleft(verdict_dict)
-
-    # 4. If Approved by Risk Judge, Stage Pending Signal & Send Interactive Telegram Alert for Manual Sign-Off
-    telegram_dispatch: dict[str, Any] | None = None
-    if verification.approved and verification.direction in ("LONG", "SHORT"):
-        if runtime.telegram_bot is None:
-            runtime.telegram_bot = TelegramSignalBot(redis_client=redis_client)
-        telegram_dispatch = await runtime.telegram_bot.stage_and_send_signal_alert(
-            symbol=base_symbol,
-            direction=verification.direction,  # type: ignore[arg-type]
-            entry_price=verification.entry_price,
-            stop_loss=verification.stop_loss,
-            target_price=verification.target_price,
-            expectancy_r=verification.expectancy_r,
-            confidence_score=verification.confidence_score,
-            rationale=verification.rationale,
-        )
-
-    # 5. Non-blocking background audit trail persistence to Firestore & BigQuery
-    if runtime.telemetry_logger is not None:
-        await runtime.telemetry_logger.log_audit_trail(
-            risk_verification=verdict_dict,
-            council_reports={"quant_setup": asdict(quant_eval)},
-        )
-
-    total_latency_ms = round((time.perf_counter() - t_start) * 1000.0, 4)
-    return {
-        "status": "AWAITING_TELEGRAM_APPROVAL" if verification.approved else verification.verdict,
-        "region": GCP_REGION,
-        "symbol": base_symbol,
-        "signal": verification.direction,
-        "approved": verification.approved,
-        "expectancy_r": verification.expectancy_r,
-        "confidence_score": verification.confidence_score,
-        "recommended_lots": verification.recommended_lots,
-        "signal_id": telegram_dispatch["signal_id"] if telegram_dispatch else None,
-        "quant_latency_ms": quant_latency_ms,
-        "total_latency_ms": total_latency_ms,
-        "risk_verification": verdict_dict,
-    }
-
-
 @app.get("/", response_class=HTMLResponse)
 @app.get("/dashboard", response_class=HTMLResponse)
 async def serve_dashboard_console(
@@ -457,7 +219,7 @@ async def serve_dashboard_console(
     action: str | None = None,
     status_param: str | None = None,
 ) -> HTMLResponse:
-    """Serve the responsive dark-mode Tailwind CSS dashboard (`templates/index.html`) at `/` and `/dashboard`.
+    """Serve the dashboard (`templates/index.html`) at `/` and `/dashboard`.
 
     Also handles Zerodha Kite OAuth redirects directly on `/` when the Cloud Run `.app` root URL
     is configured as the Redirect URL (`https://<service>.run.app/?request_token=...&action=login&status=success`).
@@ -474,14 +236,12 @@ async def serve_dashboard_console(
                 runtime.broker_executor.api_key = runner.data_feed.api_key
                 runtime.broker_executor.access_token = runner.data_feed.access_token
                 runtime.broker_executor._kite_client = None
-            await runner.run_single_cycle(force_alert=False)
+            await runner.run_single_cycle()
             logger.info("Activated live Zerodha Kite session from root /?request_token= redirect.")
         except Exception as exc:
             logger.warning("Root /?request_token= exchange skipped or failed: %s", exc)
 
-    index_path = TEMPLATES_DIR / "index.html"
-    fallback_path = TEMPLATES_DIR / "dashboard.html"
-    target_path = index_path if index_path.exists() else fallback_path
+    target_path = TEMPLATES_DIR / "index.html"
     if not target_path.exists():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -612,15 +372,15 @@ async def get_engine_runner_status() -> dict[str, Any]:
 
 
 @app.post("/api/engine/run-cycle", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
-async def trigger_engine_runner_cycle(force_alert: bool = False) -> dict[str, Any]:
-    """Trigger an immediate monitoring cycle across CRUDEOIL and CRUDEOILM."""
+async def trigger_engine_runner_cycle() -> dict[str, Any]:
+    """Trigger an immediate engine cycle (same rules as the background loop)."""
     runner = _ensure_engine_runner()
-    return await runner.run_single_cycle(force_alert=force_alert)
+    return await runner.run_single_cycle()
 
 
 @app.get("/api/v1/dashboard/state")
 async def get_dashboard_state() -> dict[str, Any]:
-    """Return live portfolio, open positions, AI Council verdict feed, and system health telemetry."""
+    """Return live portfolio, open positions, the engine state and system health telemetry."""
     ledger = _compute_ledger_snapshot()
     runner = _ensure_engine_runner()
 
@@ -628,7 +388,6 @@ async def get_dashboard_state() -> dict[str, Any]:
         "region": GCP_REGION,
         "portfolio": ledger,
         "open_positions": ledger["open_positions"],
-        "recent_verdicts": list(runtime.recent_verdicts),
         "engine_runner": runner.state.to_dict(),
         "system_health": await _measured_system_health(runner, ledger),
     }
@@ -650,8 +409,8 @@ async def _measured_system_health(runner: LiveEngineRunner, ledger: dict[str, An
                   "backend": backend, "baseline_capital_inr": ledger["baseline_capital_inr"]},
         "pubsub_webhook": {"status": "NOT_MONITORED", "endpoint": "/pubsub/candles"},
         "kite_ws_daemon": {
-            "status": "REST_POLLING" if snap["session_state"] == "ACTIVE" else snap["session_state"],
-            "contracts": ["CRUDEOIL", "CRUDEOILM"],
+            "status": runner.stream.ws_state if snap["session_state"] == "ACTIVE" else snap["session_state"],
+            "contracts": list(runner.symbols),
         },
     }
 
@@ -711,9 +470,9 @@ def _gather_admin_status(runner: LiveEngineRunner, rc: MemorystoreRedisClient, n
         reports=reports,
         journal_enabled=bool(runner.journal.enabled),
         kill_switch=risk_limits.kill_switch_on(),
-        limits={"max_trades": risk_limits.MAX_TRADES_PER_DAY, "max_loss_pct": risk_limits.MAX_DAILY_LOSS_FRACTION * 100,
-                "max_losses": risk_limits.MAX_CONSECUTIVE_LOSSES, "cooldown_min": risk_limits.COOLDOWN_MINUTES_AFTER_LOSS,
+        limits={"max_risk_pct": risk_limits.MAX_RISK_FRACTION * 100, "max_loss_pct": risk_limits.MAX_DAILY_LOSS_FRACTION * 100,
                 "max_open": risk_limits.MAX_OPEN_POSITIONS},
+        engine=runner.cfg.to_dict(),
         costs={"brokerage": costs.BROKERAGE_PER_ORDER_INR, "ctt": costs.CTT_SELL_RATE, "margin": costs.MARGIN_FRACTION,
                "exit_slip": paper_trader.PAPER_EXIT_SLIPPAGE_POINTS},
         closed_trades=int(summary.get("total_trades", 0) or 0),
@@ -768,7 +527,7 @@ async def get_today_summary() -> dict[str, Any]:
 @app.get("/healthz")
 async def health_check() -> dict[str, Any]:
     """Liveness probe. Always cheap and always 200 while the process is up."""
-    return {"status": "ok", "service": "mcx-quant-council", "region": GCP_REGION}
+    return {"status": "ok", "service": "mcx-cmv-engine", "region": GCP_REGION}
 
 
 @app.get("/api/health/deep", status_code=status.HTTP_200_OK)
@@ -805,314 +564,32 @@ async def deep_health() -> dict[str, Any]:
     return {"status": "ok" if all(c.get("ok", True) for c in checks.values()) else "degraded", "checks": checks}
 
 
-@app.get("/api/backtest/run", status_code=status.HTTP_200_OK)
-@app.post("/api/backtest/run", status_code=status.HTTP_200_OK)
-@app.post("/api/v1/backtest/run", status_code=status.HTTP_200_OK)
-async def run_quantitative_backtest_endpoint(
-    symbol: str = "CRUDEOIL",
-    interval: str = "5minute",
-    lookback_window: int = 5,
-    lots: int = 1,
-    payload: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Ingest historical intraday candles via `data_feed.py` and compute vectorized metrics & backtest via `quant_engine.py`."""
-    req = payload or {}
-    raw_symbol = str(req.get("symbol", symbol))
-    resolved_interval = str(req.get("interval", interval))
-    resolved_window = int(req.get("lookback_window", lookback_window))
-    resolved_lots = int(req.get("lots", lots))
-    csv_path = req.get("csv_path")
+@app.get("/api/v1/backtest/report", status_code=status.HTTP_200_OK)
+async def backtest_report_endpoint(trades: bool = False) -> dict[str, Any]:
+    """The stored cmv backtest report (research/cmv_backtest.py --bucket). Trade lists only on request."""
+    from cmv import report as cmv_report
 
-    try:
-        base_symbol = normalize_base_symbol(raw_symbol)
-    except (KeyError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(exc),
-        ) from exc
-
-    feed = KiteDataFeed(
-        project_id=config.project_id if (config := runtime.config) else None
-    )
-    try:
-        candle_df = await asyncio.to_thread(
-            feed.fetch_intraday_candles,
-            base_symbol,
-            interval=resolved_interval,
-            csv_path=csv_path,
-        )
-    except NoLiveDataError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-
-    quant = QuantEngine(symbol=base_symbol)
-    enriched_df = quant.enrich_dataframe(candle_df)
-    backtest_result = await asyncio.to_thread(
-        quant.run_backtest_on_frame,
-        enriched_df,
-        symbol=base_symbol,
-        lookback_window=resolved_window,
-        lots=resolved_lots,
-    )
-    backtest_result["data_source"] = feed.last_data_source
-    return backtest_result
+    rep = await asyncio.to_thread(cmv_report.load_backtest, _reports_bucket())
+    if rep is None:
+        raise HTTPException(status_code=404, detail="No backtest report stored yet (run research/cmv_backtest.py --bucket).")
+    if not trades:
+        for r in rep.get("runs", {}).values():
+            r.pop("trade_list", None)
+    return rep
 
 
-def _get_council_orchestrator() -> DeterministicAuditCouncilOrchestrator:
-    """Ensure DeterministicAuditCouncilOrchestrator is initialized even if lifespan was bypassed in tests."""
-    if runtime.council_orchestrator is None:
-        project_id = (
-            (runtime.config.project_id if runtime.config else None)
-            or os.getenv("GCP_PROJECT_ID")
-            or os.getenv("GOOGLE_CLOUD_PROJECT")
-            or "mcx01-514711"
-        )
-        rag_kb = MCXRAGKnowledgeBase(project_id=project_id, location=GCP_REGION)
-        runtime.council_orchestrator = DeterministicAuditCouncilOrchestrator(
-            rag_knowledge=rag_kb,
-            project_id=project_id,
-            location=GCP_REGION,
-        )
-    return runtime.council_orchestrator
-
-
-@app.get("/api/council/deliberate", status_code=status.HTTP_200_OK)
-@app.post("/api/council/deliberate", status_code=status.HTTP_200_OK)
-@app.post("/api/v1/council/deliberate", status_code=status.HTTP_200_OK)
-@app.get("/api/council/audit", status_code=status.HTTP_200_OK)
-@app.post("/api/council/audit", status_code=status.HTTP_200_OK)
-async def council_deliberate_endpoint(
-    symbol: str = "CRUDEOIL",
-    interval: str = "5minute",
-    inventory_event_active: bool = False,
-    capital_inr: float | None = None,
-    payload: dict[str, Any] | None = None,
-    x_admin_key: str | None = Header(default=None),
-) -> dict[str, Any]:
-    """Run the council audit. Live mode obeys the same live-data gates as the engine loop.
-
-    Supplying your own candles, a CSV path or numeric overrides is a SIMULATION: it needs the admin key,
-    is labelled as such, and never sends a Telegram alert.
-    """
-    req = payload or {}
-    override_keys = ("entry_price", "stop_loss", "target_price", "win_probability", "expectancy_r")
-    simulation = bool(
-        "candles" in req or req.get("csv_path") or any(req.get(k) is not None for k in override_keys)
-    )
-    if simulation:
-        require_admin_key(x_admin_key)
-    raw_symbol = str(req.get("symbol", symbol))
-    resolved_interval = str(req.get("interval", interval))
-    resolved_inventory_event = bool(
-        req.get("inventory_event_active", inventory_event_active)
-    )
-    csv_path = req.get("csv_path")
-    macro_notes = str(req.get("macro_notes", ""))
-
-    try:
-        base_symbol = normalize_base_symbol(raw_symbol)
-    except (KeyError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(exc),
-        ) from exc
+@app.get("/api/v1/watchdog", status_code=status.HTTP_200_OK)
+async def watchdog_endpoint() -> dict[str, Any]:
+    """Live paper results of the cmv engine next to the backtest run that matches the live configuration."""
+    from cmv import report as cmv_report
 
     runner = _ensure_engine_runner()
-    feed = runner.data_feed
-
-    has_explicit_candles = "candles" in req
-    raw_candles = req.get("candles")
-    feed_error: str | None = None
-    candle_df: Any = None
-
-    if has_explicit_candles:
-        if not raw_candles or not isinstance(raw_candles, list):
-            feed_error = "Missing or empty `candles` list in request payload."
-            data_source = "missing_request_payload_candles"
-        else:
-            normalized_rows: list[dict[str, Any]] = []
-            try:
-                for idx, item in enumerate(raw_candles):
-                    if isinstance(item, dict):
-                        normalized_rows.append(
-                            {
-                                "timestamp": str(item.get("timestamp", item.get("date", f"bar_{idx}"))),
-                                "open": float(item["open"]),
-                                "high": float(item["high"]),
-                                "low": float(item["low"]),
-                                "close": float(item["close"]),
-                                "volume": float(item.get("volume", 0.0)),
-                            }
-                        )
-                    elif isinstance(item, (list, tuple)) and len(item) >= 5:
-                        normalized_rows.append(
-                            {
-                                "timestamp": f"bar_{idx}",
-                                "open": float(item[0]),
-                                "high": float(item[1]),
-                                "low": float(item[2]),
-                                "close": float(item[3]),
-                                "volume": float(item[4]),
-                            }
-                        )
-                candle_df = feed._records_to_dataframe(normalized_rows)
-                data_source = "request_payload_candles"
-            except Exception as exc:
-                feed_error = f"Malformed candle row in payload: {exc}"
-                data_source = "malformed_request_payload_candles"
-    elif csv_path:
-        try:
-            candle_df = await asyncio.to_thread(
-                feed.fetch_intraday_candles, base_symbol, interval=resolved_interval, csv_path=csv_path
-            )
-            data_source = feed.last_data_source
-        except Exception as exc:
-            feed_error = f"Data feed ingestion error: {exc}"
-            data_source = "failed_data_feed"
-    else:
-        live = await runner.acquire_live_data(base_symbol)
-        if not live.ok:
-            return {
-                "symbol": base_symbol,
-                "status": live.status,
-                "decision": live.status,
-                "approved": False,
-                "mode": "LIVE",
-                "reason": live.reason,
-                "data_source": live.candle_source,
-                "votes_for_approve": 0,
-                "total_agents": 0,
-            }
-        candle_df = live.candle_df
-        data_source = live.candle_source
-
-    quant = QuantEngine(symbol=base_symbol)
-    if feed_error is None and candle_df is not None:
-        try:
-            session_kwargs = (
-                {} if simulation else {"now": runner._clock(), "interval_minutes": interval_minutes(runner.interval)}
-            )
-            quant_metrics_obj = await asyncio.to_thread(
-                quant.evaluate_frame,
-                candle_df,
-                symbol=base_symbol,
-                **session_kwargs,
-            )
-            quant_metrics = quant_metrics_obj.to_dict()
-        except InsufficientHistoryError as exc:
-            return {
-                "symbol": base_symbol, "status": "INSUFFICIENT_HISTORY", "decision": "INSUFFICIENT_HISTORY",
-                "approved": False, "mode": "LIVE", "reason": str(exc), "data_source": data_source,
-                "votes_for_approve": 0, "total_agents": 0,
-            }
-        except Exception as exc:
-            feed_error = str(exc)
-            quant_metrics = {
-                "symbol": base_symbol,
-                "signal": "NO_TRADE",
-                "regime": "MISSING_DATA_FEED",
-                "trend_bias": "NEUTRAL",
-                "expectancy_r": 0.0,
-                "atr_14": 0.0,
-                "cpr_width_pct": 0.0,
-                "cpr_is_compressed": False,
-                "poc_price": 0.0,
-                "total_volume": 0.0,
-                "entry_price": 0.0,
-                "stop_loss": 0.0,
-                "target_price": 0.0,
-                "reward_to_risk_ratio": 0.0,
-                "win_probability": 0.0,
-                "passes_expectancy_gate": False,
-                "feed_error": feed_error,
-            }
-    else:
-        quant_metrics = {
-            "symbol": base_symbol,
-            "signal": "NO_TRADE",
-            "regime": "MISSING_DATA_FEED",
-            "trend_bias": "NEUTRAL",
-            "expectancy_r": 0.0,
-            "atr_14": 0.0,
-            "cpr_width_pct": 0.0,
-            "cpr_is_compressed": False,
-            "poc_price": 0.0,
-            "total_volume": 0.0,
-            "entry_price": 0.0,
-            "stop_loss": 0.0,
-            "target_price": 0.0,
-            "reward_to_risk_ratio": 0.0,
-            "win_probability": 0.0,
-            "passes_expectancy_gate": False,
-            "feed_error": feed_error or "Missing candle frame",
-        }
-
-    for override_key in ("entry_price", "stop_loss", "target_price", "win_probability", "expectancy_r"):
-        if req.get(override_key) is not None:
-            quant_metrics[override_key] = float(req[override_key])
-
-    redis_client = _ensure_redis_client()
-    ledger_snapshot = _compute_ledger_snapshot()
-    resolved_capital_inr = float(
-        req.get(
-            "current_equity_inr",
-            req.get(
-                "capital_inr",
-                capital_inr
-                if capital_inr is not None
-                else ledger_snapshot.get("current_equity_inr", 20000.0),
-            ),
-        )
-    )
-
-    orchestrator = _get_council_orchestrator()
-    result = await asyncio.to_thread(
-        orchestrator.audit,
-        quant_metrics,
-        symbol=base_symbol,
-        current_equity_inr=resolved_capital_inr,
-        capital_inr=resolved_capital_inr,
-        inventory_event_active=resolved_inventory_event,
-        macro_notes=macro_notes,
-    )
-    result["data_source"] = data_source
-
-    result["mode"] = "SIMULATION" if simulation else "LIVE"
-    result["status"] = "OK"
-    if not simulation and result.get("approved") and req.get("dispatch_telegram", True):
-        bar_ts = str(quant_metrics.get("latest_timestamp", ""))
-        direction = str(result.get("direction", ""))
-        if redis_client.acquire_alert_dedup_lock(base_symbol, bar_ts, direction):
-            result["telegram_alert"] = await dispatch_council_alert(
-                result,
-                quant_metrics,
-                redis_client=redis_client,
-            )
-        else:
-            result["telegram_alert"] = {"sent": False, "reason": "already alerted for this bar"}
-
-    # Record in live dashboard telemetry feed
-    exec_plan = result.get("execution_plan", {})
-    runtime.recent_verdicts.appendleft(
-        {
-            "symbol": base_symbol,
-            "verdict": result["decision"],
-            "approved": result["approved"],
-            "direction": result["direction"],
-            "entry_price": exec_plan.get("entry_price", quant_metrics["entry_price"]),
-            "stop_loss": exec_plan.get("stop_loss", quant_metrics["stop_loss"]),
-            "target_price": exec_plan.get("take_profit_t2", quant_metrics["target_price"]),
-            "expectancy_r": quant_metrics["expectancy_r"],
-            "confidence_score": round(
-                sum(v["confidence"] for v in result["agent_votes"])
-                / max(len(result["agent_votes"]), 1),
-                4,
-            ),
-            "rationale": result["summary_rationale"],
-            "recorded_at": result["deliberated_at"],
-        }
-    )
-
-    return result
+    rc = _ensure_redis_client()
+    try:
+        bt = await asyncio.to_thread(cmv_report.load_backtest, _reports_bucket())
+    except HTTPException:
+        bt = None
+    return cmv_report.watchdog(rc.list_closed_trades(limit=1000), bt, runner.cfg)
 
 
 @app.post("/routines/pre-market", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
@@ -1417,7 +894,7 @@ async def kite_oauth_callback_endpoint(
         runtime.broker_executor.access_token = runner.data_feed.access_token
         runtime.broker_executor._kite_client = None
 
-    await runner.run_single_cycle(force_alert=False)
+    await runner.run_single_cycle()
     if format.lower() == "json":
         return session_info
     return RedirectResponse(url="/?kite_connected=1", status_code=status.HTTP_302_FOUND)
@@ -1446,20 +923,9 @@ async def activate_kite_session_endpoint(payload: dict[str, Any]) -> dict[str, A
         runtime.broker_executor.access_token = runner.data_feed.access_token
         runtime.broker_executor._kite_client = None
 
-    cycle = await runner.run_single_cycle(force_alert=False)
+    cycle = await runner.run_single_cycle()
     session_info["initial_live_cycle"] = cycle
     return session_info
-
-
-@app.post("/pubsub/candles", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
-@app.post("/api/v1/pubsub/candles", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
-async def pubsub_closed_candles_subscriber(
-    envelope: PubSubEnvelope,
-    request: Request,
-) -> dict[str, Any]:
-    """Pub/Sub push subscriber endpoint receiving 5-minute closed candles from Kite WebSocket daemon."""
-    payload = decode_pubsub_candle_payload(envelope)
-    return await evaluate_closed_candle_flow(payload)
 
 
 if __name__ == "__main__":  # pragma: no cover
