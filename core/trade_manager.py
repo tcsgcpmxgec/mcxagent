@@ -24,6 +24,13 @@ TRAIL_START_R: Final[float] = float(os.getenv("TRAIL_START_R", "1.5"))     # sta
 TRAIL_ATR_MULT: Final[float] = float(os.getenv("TRAIL_ATR_MULT", "1.0"))   # stay 1 ATR behind the best price
 STALE_AFTER_MIN: Final[int] = int(os.getenv("STALE_AFTER_MIN", "60"))      # no progress for 60 min -> exit
 STALE_MIN_PROGRESS_R: Final[float] = float(os.getenv("STALE_MIN_PROGRESS_R", "0.5"))
+# Points mode (scalps): breakeven, trail and give-back measured in crude points, not in R of the stop.
+TRAIL_MODE: Final[str] = os.getenv("TRAIL_MODE", "r").strip().lower()                  # r | points
+BE_AT_POINTS: Final[float] = float(os.getenv("BE_AT_POINTS", "8"))                     # stop to entry once +8 points
+TRAIL_START_POINTS: Final[float] = float(os.getenv("TRAIL_START_POINTS", "20"))        # start trailing at +20 points
+TRAIL_GAP_POINTS: Final[float] = float(os.getenv("TRAIL_GAP_POINTS", "12"))            # stay 12 points behind the best price
+GIVEBACK_MIN_POINTS: Final[float] = float(os.getenv("GIVEBACK_MIN_POINTS", "20"))      # after +20 points ...
+GIVEBACK_FRACTION: Final[float] = float(os.getenv("GIVEBACK_FRACTION", "0.5"))         # ... exit if half the best gain is gone
 # Event-scalp mode (EIA window): take profit sooner, trail closer, give up on stale trades faster.
 SCALP_BREAKEVEN_AT_R: Final[float] = float(os.getenv("SCALP_BREAKEVEN_AT_R", "0.75"))
 SCALP_TRAIL_START_R: Final[float] = float(os.getenv("SCALP_TRAIL_START_R", "1.0"))
@@ -95,6 +102,25 @@ def decide(
 
     best_stop = stop
     why = ""
+    if TRAIL_MODE == "points" and ev.mode != MODE_SCALP:
+        peak_pts = (peak - entry) * sign
+        now_pts = (ltp - entry) * sign
+        if peak_pts >= GIVEBACK_MIN_POINTS and now_pts <= peak_pts * (1.0 - GIVEBACK_FRACTION):
+            return ManagerAction("EXIT", f"gave back {GIVEBACK_FRACTION:.0%} of the best gain (+{peak_pts:.0f} pts peak, +{now_pts:.0f} now)")
+        if peak_pts >= BE_AT_POINTS:
+            be = entry + sign * BREAKEVEN_LOCK_POINTS
+            if _tighter(side, be, best_stop):
+                best_stop, why = be, f"+{peak_pts:.0f} pts reached; stop to breakeven"
+        if peak_pts >= TRAIL_START_POINTS:
+            trail = peak - sign * TRAIL_GAP_POINTS
+            if _tighter(side, trail, best_stop):
+                best_stop, why = trail, f"trailing {TRAIL_GAP_POINTS:g} pts behind best price {peak:.2f}"
+        if best_stop != stop:
+            return ManagerAction("MOVE_STOP", why, round(best_stop, 2))
+        opened = parse_timestamp(pos.opened_at)
+        if opened is not None and now - opened >= timedelta(minutes=stale_min) and peak_pts < BE_AT_POINTS:
+            return ManagerAction("EXIT", f"stale: {stale_min} min without reaching +{BE_AT_POINTS:g} pts")
+        return ManagerAction("HOLD", f"{now_pts:+.0f} pts (best {peak_pts:+.0f})")
     # 3. Breakeven protection.
     if r_peak >= be_at:
         be = entry + sign * BREAKEVEN_LOCK_POINTS
