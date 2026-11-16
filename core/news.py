@@ -31,6 +31,8 @@ REFRESH_SECONDS: Final[int] = int(os.getenv("NEWS_REFRESH_SECONDS", "300"))
 HIGH_IMPACT_WINDOW_MIN: Final[int] = int(os.getenv("NEWS_HIGH_IMPACT_WINDOW_MIN", "30"))
 MAX_ITEMS: Final[int] = 40
 FETCH_TIMEOUT_S: Final[float] = 6.0
+# ASSUMPTION: after a failed fetch, headlines fetched within this long ago are still used (one bad request must not switch the veto off).
+STALE_OK_SECONDS: Final[int] = int(os.getenv("NEWS_STALE_OK_SECONDS", "1800"))
 
 # Terms that, in a crude-oil headline, usually mean a sudden move. A flag means "wait", not a direction.
 HIGH_IMPACT_TERMS: Final[tuple[str, ...]] = (
@@ -137,6 +139,7 @@ class NewsFeed:
         self._headlines: list[Headline] = []
         self._fetched_at: float = 0.0
         self._error: str = ""
+        self._good_at: float | None = None  # monotonic time of the last successful fetch
 
     def context(self) -> NewsContext:
         now = self._clock()
@@ -145,10 +148,15 @@ class NewsFeed:
             try:
                 self._headlines = parse_rss(self._fetch(FEED_URL.format(q=quote(QUERY))))
                 self._error = ""
+                self._good_at = time.monotonic()
             except Exception as exc:  # network, parse, anything
-                self._error = f"{type(exc).__name__}: {exc}"[:200]
-                logger.warning("News fetch failed: %s", self._error)
-                self._headlines = []
+                err = f"{type(exc).__name__}: {exc}"[:200]
+                logger.warning("News fetch failed: %s", err)
+                if self._good_at is not None and time.monotonic() - self._good_at < STALE_OK_SECONDS:
+                    logger.warning("News: keeping the headlines fetched %ds ago", int(time.monotonic() - self._good_at))
+                else:
+                    self._error = err
+                    self._headlines = []
         if self._error:
             return NewsContext("UNAVAILABLE", now, error=self._error)
         return build_context(self._headlines, now)

@@ -380,18 +380,21 @@ def range_configs() -> list[tuple[str, engine_config.EngineConfig]]:
 
 
 def live_configs() -> list[tuple[str, engine_config.EngineConfig]]:
-    """Fifth fixed list: the settings deployed on 2026-11-16 and their nearest alternatives (fixed before any result).
-    The replay uses the plan's stop and target only; the live points trail (breakeven +8, trail 12) is not simulated."""
-    base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY, level_mode="zones")
-    live = replace(base, plan_mode="points", stop_points=30, target_points=50, min_rr=1.5,
-                   range_mode="on", range_target_points=50, range_max_stop_points=30)
+    """Fifth fixed list: which CONCEPT wins, without point limits (fixed before any result).
+    Stops and targets come from the market (zones, ATR), not from a number of points; the fixed-points concept
+    is row L5 for comparison only. Risk per trade is 3% as deployed. The replay uses each plan's stop and target;
+    the live points trail (breakeven +8, trail 12, give-back) is not simulated."""
+    base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY, level_mode="zones", max_risk_fraction=0.03)
+    levels = replace(base, plan_mode="levels")
+    free_range = dict(range_mode="on", range_target_points=100.0, range_max_stop_points=0.0, range_min_rr=1.0)
+    atr = replace(base, plan_mode="atr", atr_stop_mult=1.5, atr_target_rr=1.5)
     return [
-        ("L1 LIVE: zones, 30 stop / 50 target + range bounce", live),
-        ("L2 = L1, trend trades only (range off)", replace(live, range_mode="off")),
-        ("L3 = L1, 30 stop / 25 target", replace(live, target_points=25, min_rr=0.8, range_target_points=25)),
-        ("L4 = L1, 20 stop / 30 target", replace(live, stop_points=20, target_points=30, range_max_stop_points=20, range_target_points=30)),
-        ("L5 zones, stop beyond zone / target next zone + range", replace(base, range_mode="on", range_target_points=50, range_max_stop_points=30)),
-        ("L6 reference: raw swing levels, upgraded engine", replace(base, level_mode="raw")),
+        ("L1 zones: stop beyond zone, target next zone (trend only)", levels),
+        ("L2 = L1 + range bounce when trend is neutral (market-sized)", replace(levels, **free_range)),
+        ("L3 volatility: 1.5 ATR stop, 1.5R target (trend only)", atr),
+        ("L4 = L3 + range bounce when trend is neutral", replace(atr, **free_range)),
+        ("L5 fixed points 30 stop / 50 target (point-limit concept)", replace(base, plan_mode="points", stop_points=30, target_points=50, min_rr=1.5)),
+        ("L6 reference: raw swing levels, upgraded engine", replace(base, level_mode="raw", plan_mode="levels")),
     ]
 
 
