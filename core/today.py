@@ -58,6 +58,7 @@ def position_view(pos: Any) -> dict[str, Any]:
     log = str(pos.management_log or "")
     last_action = log.split("|")[-1] if "|" in log else ""
     return {
+        "engine": str(getattr(pos, "strategy_tag", "") or "cmv").split("|")[0].upper(),
         "symbol": pos.symbol, "side": pos.side, "lots": pos.lots,
         "entry": entry, "price": price, "stop": stop, "initial_stop": initial,
         "target": _f(pos.target_price), "r_now": round(pts / risk, 2) if risk > 0 else None,
@@ -80,6 +81,7 @@ def symbol_view(symbol: str, rep: dict[str, Any]) -> dict[str, Any]:
         "spread": rep.get("spread"), "curve": rep.get("curve"), "curve_value": rep.get("curve_value"),
         "spread_method": rep.get("spread_method"), "atr": rep.get("atr"), "lots": rep.get("lots"),
         "sizing": rep.get("sizing_reason"), "curve_mode": rep.get("curve_mode"), "watch": rep.get("watch") or {},
+        "ver": rep.get("ver") or {},
     }
 
 
@@ -167,7 +169,8 @@ def build_today(
         "today": {"trades": len(todays), "gross_inr": round(gross, 2), "costs_inr": round(costs, 2), "net_inr": round(net, 2)},
         "open_positions": [position_view(p) for p in open_positions],
         "closed_today": [
-            {"symbol": t.get("symbol"), "side": t.get("side"), "lots": t.get("lots"), "entry": t.get("entry_price"), "exit": t.get("exit_price"),
+            {"engine": "-".join(x for x in (str(t.get("setup") or "cmv").split("|")[0].upper(),
+                                            (str(t.get("setup") or "").split("|") + ["", "", "", ""])[3]) if x), "symbol": t.get("symbol"), "side": t.get("side"), "lots": t.get("lots"), "entry": t.get("entry_price"), "exit": t.get("exit_price"),
              "reason": t.get("exit_reason"), "r": t.get("realized_r_multiple"), "points": t.get("realized_points"),
              "gross_inr": t.get("gross_pnl_inr", t.get("realized_pnl_inr")), "costs_inr": t.get("costs_inr", 0.0),
              "net_inr": t.get("realized_pnl_inr"), "closed_at": t.get("closed_at")}

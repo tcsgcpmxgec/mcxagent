@@ -19,18 +19,20 @@ NO_TARGET_POINTS: Final[float] = 100000.0
 
 
 def open_position(*, redis_client: Any, journal: Any, symbol: str, side: str, ltp: float, stop_points: float,
-                  lots: int, atr: float, bar_ts: str, reason: str, context: dict[str, Any]) -> Any:
+                  lots: int, atr: float, bar_ts: str, reason: str, context: dict[str, Any],
+                  strategy_tag: str | None = None) -> Any:
     sgn = 1.0 if side == "LONG" else -1.0
     entry = float(ltp) + sgn * PAPER_SLIPPAGE_POINTS
     stop = entry - sgn * stop_points
     pos = redis_client.open_paper_position(
         symbol=symbol, entry_price=entry, stop_loss=stop, side=side, lots=lots,
         target_price=max(1.0, entry + sgn * NO_TARGET_POINTS), expectancy_r=0.0,
-        strategy_tag=f"{STRATEGY_TAG}|{context.get('spread_method')}|{side}", atr=atr or None,
+        strategy_tag=strategy_tag or f"{STRATEGY_TAG}|{context.get('spread_method')}|{side}", atr=atr or None,
     )
     journal.record({"event": "PAPER_OPENED", "trade_id": pos.trade_id, "symbol": symbol, "bar_ts": bar_ts,
                     "side": side, "entry": entry, "ltp": ltp, "stop": round(stop, 2), "lots": pos.lots,
-                    "slippage_points": PAPER_SLIPPAGE_POINTS, "reason": reason, "context": context})
+                    "slippage_points": PAPER_SLIPPAGE_POINTS, "reason": reason, "context": context,
+                    "engine": (strategy_tag or STRATEGY_TAG).split("|")[0].upper()})
     return pos
 
 
