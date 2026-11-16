@@ -25,8 +25,8 @@ one position, kill switch (cooldown, max trades/day and consecutive-loss limits 
 ## Known limits (2026-11-17)
 - Curve evidence is thin: stored M1+M2 overlap only 19 Oct - 11 Nov 2026 (about 17 sessions). The daily job now stores
   M1, M2 and M3 so the curve history grows every day. Momentum alone: 62 liquid sessions.
-- At Rs 20,000 the margin assumption (core/costs.py) caps every trade at 1 lot, so vol sizing only matters once capital
-  grows. CRUDEOIL (x100) never fits the risk cap at this capital.
+- Paper capital is PAPER_CAPITAL_INR (default Rs 20,000). At Rs 40,000 the margin assumption (core/costs.py) allows up
+  to 3 CRUDEOILM lots. CRUDEOIL (x100) still rarely fits the risk cap.
 - MAX_RISK_FRACTION defaults to 0.02 in code; with 2 ATR stops that is usually under 1 lot. Live env sets 0.05.
 - KiteTicker cannot restart inside one process: after a new daily login the engine runs on REST quotes until a restart.
 - Costs are about 7-8 points per round trip and are unverified against Kite calculators.

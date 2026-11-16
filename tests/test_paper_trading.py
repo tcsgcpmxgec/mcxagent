@@ -103,5 +103,29 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual(max_lots_by_margin(price=8400, multiplier=100, equity=20000), 0)
 
 
+class CapitalTests(unittest.TestCase):
+    def test_changed_capital_tops_up_the_ledger_and_keeps_history(self):
+        from decimal import Decimal
+
+        rc = MemorystoreRedisClient()
+        rc.initialize_paper_ledger(force_reset=True)
+        store = rc.client
+        store.hset(rc._capital_key(), mapping={"realized_capital_inr": "19400.00", "realized_pnl_inr": "-600.00"})
+        store.rpush(rc._closed_trades_list_key(), '{"trade_id": "old"}')
+        rc40 = MemorystoreRedisClient(redis_client=store, initial_capital_inr=Decimal("40000"))
+        with mock.patch.dict(os.environ, {"PAPER_CAPITAL_INR": "40000"}):
+            rc40.initialize_paper_ledger(force_reset=False)
+            raw = store.hgetall(rc40._capital_key())
+            self.assertEqual(raw["baseline_capital_inr"], "40000.00")
+            self.assertEqual(raw["realized_capital_inr"], "39400.00")  # the -600 already made is kept
+            self.assertEqual(len(store.lrange(rc40._closed_trades_list_key(), 0, -1)), 1)
+            rc40.initialize_paper_ledger(force_reset=False)  # idempotent
+            self.assertEqual(store.hgetall(rc40._capital_key())["realized_capital_inr"], "39400.00")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("PAPER_CAPITAL_INR", None)
+            MemorystoreRedisClient(redis_client=store).initialize_paper_ledger(force_reset=False)  # no env: untouched
+            self.assertEqual(store.hgetall(rc40._capital_key())["baseline_capital_inr"], "40000.00")
+
+
 if __name__ == "__main__":
     unittest.main()

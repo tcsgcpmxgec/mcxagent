@@ -242,7 +242,7 @@ class LiveEngineRunner:
         summary = rc.get_portfolio_summary()
         unreal = sum(float(p.unrealized_pnl_inr) for p in positions)
         loss = risk_limits.daily_loss_hit(closed_trades=rc.list_closed_trades(limit=200), unrealized_inr=unreal,
-                                          baseline_capital_inr=float(summary.get("baseline_capital_inr", 20000.0)), now=now)
+                                          baseline_capital_inr=float(summary.get("baseline_capital_inr", INITIAL_PAPER_CAPITAL_INR)), now=now)
         if loss:
             return paper_trader.flatten_all(redis_client=rc, journal=self.journal, symbol=sym, ltp=ltp, reason="DAILY_LOSS_LIMIT")
         if ist.hour * 60 + ist.minute >= FLATTEN_AT_IST_MINUTES:

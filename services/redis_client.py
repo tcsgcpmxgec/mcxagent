@@ -22,7 +22,9 @@ except ImportError:  # pragma: no cover - optional at import time until connecti
 
 logger = logging.getLogger(__name__)
 
-INITIAL_PAPER_CAPITAL_INR: Final[Decimal] = Decimal("20000.00")
+# Paper capital. PAPER_CAPITAL_INR (env) changes it; an existing ledger is topped up (or reduced) by the difference,
+# keeping its trade history (see initialize_paper_ledger).
+INITIAL_PAPER_CAPITAL_INR: Final[Decimal] = Decimal(os.getenv("PAPER_CAPITAL_INR", "20000.00")).quantize(Decimal("0.01"))
 DEFAULT_TICK_BUFFER_SIZE: Final[int] = 1500
 KEY_PREFIX: Final[str] = "mcx"
 
@@ -361,7 +363,7 @@ class MemorystoreRedisClient:
         initial_capital: Decimal | float | None = None,
         force_reset: bool = False,
     ) -> _AwaitableDict:
-        """Initialize the ₹20,000 paper-trading capital ledger in Memorystore if not already set."""
+        """Create the paper ledger if missing; if PAPER_CAPITAL_INR changed, adjust the existing baseline to it."""
         if initial_capital is not None:
             self.initial_capital_inr = Decimal(str(initial_capital)).quantize(Decimal("0.01"))
         cap_key = self._capital_key()
@@ -380,6 +382,20 @@ class MemorystoreRedisClient:
             if force_reset:
                 self.client.delete(self._positions_hash_key())
                 self.client.delete(self._closed_trades_list_key())
+        elif os.getenv("PAPER_CAPITAL_INR"):
+            # Configured capital differs from the stored baseline: add the difference to the baseline and to the
+            # realized capital (a deposit or withdrawal), so past trades and their P&L are kept.
+            raw = self.client.hgetall(cap_key)
+            stored = Decimal(str(raw.get("baseline_capital_inr", self.initial_capital_inr)))
+            diff = self.initial_capital_inr - stored
+            if diff != 0:
+                realized = Decimal(str(raw.get("realized_capital_inr", stored)))
+                self.client.hset(cap_key, mapping={
+                    "baseline_capital_inr": str(self.initial_capital_inr),
+                    "realized_capital_inr": str((realized + diff).quantize(Decimal("0.01"))),
+                    "last_capital_adjustment": f"{datetime.now(timezone.utc).isoformat()} {stored} -> {self.initial_capital_inr}",
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                })
         return _AwaitableDict(self.get_portfolio_summary())
 
     def get_portfolio_summary(self) -> dict[str, Any]:
