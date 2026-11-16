@@ -167,6 +167,25 @@
       </div>
     </section>
 
+    <!-- 3b. Second engine: VWAP + 9 EMA + RSI (separate from CMV) -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+        <h2 class="text-sm font-semibold text-white">VER engine: VWAP + 9 EMA + RSI <span class="text-slate-400 font-normal">(separate from CMV, 5-minute bars)</span></h2>
+        <span id="ver-status" class="text-[11px] font-mono text-slate-400"></span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-[11px] font-mono">
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">Bias (VWAP)</div><div id="ver-bias" class="font-bold mt-0.5">--</div></div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">VWAP</div><div id="ver-vwap" class="font-bold mt-0.5 text-white">--</div></div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">9 EMA</div><div id="ver-ema" class="font-bold mt-0.5 text-white">--</div></div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">RSI 14 (entry 40-60)</div><div id="ver-rsi" class="font-bold mt-0.5 text-white">--</div></div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">Position</div><div id="ver-pos" class="font-bold mt-0.5 text-slate-300">none</div></div>
+      </div>
+      <div id="ver-reason" class="mt-2 text-[11px] font-mono text-slate-300"></div>
+      <div id="ver-last" class="mt-1 text-[11px] font-mono text-slate-400"></div>
+      <div class="mt-1 text-[10px] text-slate-500">Rules: price above VWAP = longs only, below = shorts only. Entry: pullback to the 9 EMA with RSI 40-60.
+        Exit: opposite VWAP cross or RSI 75/25 (checked on every live price). Window 18:00-22:30, flat 23:15, EIA pause, 1 lot.</div>
+    </section>
+
     <!-- 4. Feeds -->
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
@@ -192,7 +211,7 @@
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs font-mono">
             <thead class="text-slate-400 border-b border-slate-800"><tr>
-              <th class="pb-2">Side</th><th class="pb-2">Lots</th><th class="pb-2">Entry</th><th class="pb-2">Exit</th><th class="pb-2">Why</th>
+              <th class="pb-2">Engine</th><th class="pb-2">Side</th><th class="pb-2">Lots</th><th class="pb-2">Entry</th><th class="pb-2">Exit</th><th class="pb-2">Why</th>
               <th class="pb-2 text-right">Pts</th><th class="pb-2 text-right">Costs</th><th class="pb-2 text-right">Net</th>
             </tr></thead>
             <tbody id="closed-today-tbody" class="divide-y divide-slate-800/60"><tr><td colspan="8" class="py-3 text-slate-500">No closed trades today</td></tr></tbody>
@@ -332,6 +351,19 @@
       return '<div>' + head + '<div class="' + (x.ready ? 'text-slate-200' : 'text-slate-500') + '">' + plan + '</div>' + needs + '</div>';
     }
 
+    function renderVer(r) {
+      const b = document.getElementById('ver-bias'); b.textContent = r.bias || '--'; b.className = 'font-bold mt-0.5 ' + sideCls(r.bias);
+      document.getElementById('ver-vwap').textContent = num(r.vwap, 0);
+      document.getElementById('ver-ema').textContent = num(r.ema, 0);
+      document.getElementById('ver-rsi').textContent = num(r.rsi, 1);
+      const p = r.position;
+      document.getElementById('ver-pos').innerHTML = p ? '<span class="' + sideCls(p.side) + '">' + esc(p.side) + '</span> x' + p.lots + ' @ ' + num(p.entry, 0) : 'none';
+      document.getElementById('ver-status').textContent = (r.error ? 'error: ' + r.error : (r.bar ? 'last 5m bar ' + r.bar : 'waiting for live 5m bars')) + (r.window ? ' | window ' + r.window : '');
+      document.getElementById('ver-reason').textContent = r.reason ? (r.action ? r.action + ': ' : '') + r.reason : '';
+      const l = r.last_decision;
+      document.getElementById('ver-last').textContent = l ? 'Last trade action ' + l.time + ': ' + l.action + ' ' + (l.side || '') + ' - ' + l.reason : '';
+    }
+
     function renderPlan(v, open) {
       const w = v.watch || {};
       document.getElementById('plan-contract').textContent = v.m1 ? v.m1 + (v.m2 ? ' vs ' + v.m2 : '') : '';
@@ -387,16 +419,17 @@
         const lr = d.limits.allowed || /already open/.test(d.limits.reason || '') ? '' : ' | ' + d.limits.reason;
         document.getElementById('td-limits').textContent = 'Daily loss stop at -' + money(d.limits.loss_limit_inr) + ' | day ' + money(d.limits.day_net_inr) + lr;
         document.getElementById('td-open').innerHTML = d.open_positions.length ? d.open_positions.map((p) =>
-          '<div class="text-slate-200"><b class="' + sideCls(p.side) + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
+          '<div class="text-slate-200 mb-2"><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">' + esc(p.engine || 'CMV') + '</span> <b class="' + sideCls(p.side) + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
           '<br>entry ' + num(p.entry, 2) + ' | now ' + num(p.price, 2) + '<br><span class="' + tone(p.pnl_inr) + '">' + money(p.pnl_inr) + '</span>' +
-          '<br>stop ' + num(p.stop, 0) + (p.stop_moved ? ' <span class="text-sky-300">(trailed from ' + num(p.initial_stop, 0) + ')</span>' : '') +
-          '<br><span class="text-slate-500">no fixed target: ATR trail</span></div>').join('') : 'No open trade.';
+          (p.engine === 'VER' ? '' : '<br>stop ' + num(p.stop, 0) + (p.stop_moved ? ' <span class="text-sky-300">(trailed from ' + num(p.initial_stop, 0) + ')</span>' : '')) +
+          '<br><span class="text-slate-500">' + (p.engine === 'VER' ? 'exit: VWAP cross or RSI 75/25' : 'no fixed target: ATR trail') + '</span></div>').join('') : 'No open trade.';
         const v = (d.symbols || [])[0];
-        if (v) renderPlan(v, d.open_positions);
-        document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => '<tr><td class="py-1.5 ' + sideCls(t.side) + '">' + esc(t.side) +
+        if (v) renderPlan(v, (d.open_positions || []).filter((p) => p.engine !== 'VER'));
+        if (v) renderVer(v.ver || {});
+        document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => '<tr><td class="py-1.5 text-slate-300">' + esc(t.engine || 'CMV') + '</td><td class="' + sideCls(t.side) + '">' + esc(t.side) +
           '</td><td>' + esc(t.lots ?? '') + '</td><td>' + num(t.entry, 0) + '</td><td>' + num(t.exit, 0) + '</td><td>' + esc(t.reason) + '</td><td class="text-right">' + num(t.points, 1) +
           '</td><td class="text-right text-slate-400">' + money(t.costs_inr) + '</td><td class="text-right font-semibold ' + tone(t.net_inr) + '">' + money(t.net_inr) + '</td></tr>').join('')
-          : '<tr><td colspan="8" class="py-3 text-slate-500">No closed trades today</td></tr>';
+          : '<tr><td colspan="9" class="py-3 text-slate-500">No closed trades today</td></tr>';
         document.getElementById('whatsnew-list').innerHTML = d.whats_new.map((t) => '<li>' + esc(t) + '</li>').join('');
       } catch (err) {
         document.getElementById('state-text').textContent = 'Could not load live status';

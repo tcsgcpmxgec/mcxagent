@@ -27,6 +27,7 @@ from cmv.bars import Bar, closed, from_rows
 from cmv.config import CmvConfig
 from cmv.contracts import CurvePair, futures_from_dump, select
 from cmv.ticks import PriceStream
+from ver.live import VerRunner
 from core import paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
@@ -136,6 +137,7 @@ class LiveEngineRunner:
         self._last_blocked: dict[str, tuple[str, float]] = {}
         self._last_flush = 0.0
         self._chart: dict[str, dict[str, Any]] = {}
+        self.ver = VerRunner(self)  # second, separate engine (VWAP + 9 EMA + RSI); VER_ENABLED=false turns it off
 
     # ------------------------------------------------------------------ helpers
     def _blocked(self, sym: str, status: str, reason: str) -> dict[str, Any]:
@@ -208,6 +210,11 @@ class LiveEngineRunner:
                                  "ws_state": self.stream.ws_state, "active_contract": pair.m1.tradingsymbol,
                                  "expiry": str(pair.m1.expiry), "m2_contract": pair.m2.tradingsymbol if pair.m2 else None}
         closed_ids = self._manage(sym, ltp, now)
+        try:
+            ver_rep = await asyncio.to_thread(self.ver.on_cycle, sym, pair, ltp, now)
+        except Exception as exc:  # noqa: BLE001 - the VER engine must never stop CMV
+            logger.warning("VER engine error for %s: %s", sym, exc)
+            ver_rep = {"error": f"{type(exc).__name__}: {exc}"[:200]}
 
         rep = self.state.last_reports.get(sym, {})
         bar_end = last_bar_end(now, self.cfg.timeframe_min)
@@ -224,7 +231,7 @@ class LiveEngineRunner:
         rep = {**rep, "symbol": sym, "status": "OK", "status_reason": "", "ltp": ltp, "m2_ltp": m2_ltp,
                "live_spread": live_spread, "price_source": source, "m1": pair.m1.tradingsymbol,
                "m2": pair.m2.tradingsymbol if pair.m2 else None, "timestamp": now.isoformat(),
-               "auto_closed_trades": closed_ids}
+               "auto_closed_trades": closed_ids, "ver": ver_rep}
         self.state.last_reports[sym] = rep
         try:
             self.feed.observe(sym, ltp=ltp, view=rep, why=str(rep.get("reason") or ""))
@@ -232,11 +239,16 @@ class LiveEngineRunner:
             logger.warning("feed observe failed: %s", exc)
         return rep
 
+    def _cmv_positions(self, sym: str) -> list[Any]:
+        """CMV manages and counts only its own positions (VER positions belong to the VER engine)."""
+        return [p for p in self.redis_client.list_open_positions(symbol=sym)
+                if str(getattr(p, "strategy_tag", "") or "").startswith(paper_trader.STRATEGY_TAG)]
+
     def _manage(self, sym: str, ltp: float, now: datetime) -> list[str]:
         """Every live price: MTM, daily-loss hard stop, flatten time, stop and ATR trail."""
         rc = self.redis_client
         rc.update_mark_to_market(symbol=sym, current_price=ltp)
-        positions = rc.list_open_positions(symbol=sym)
+        positions = self._cmv_positions(sym)
         if not positions:
             return []
         ist = now.astimezone(IST_TZ)
@@ -244,11 +256,10 @@ class LiveEngineRunner:
         unreal = sum(float(p.unrealized_pnl_inr) for p in positions)
         loss = risk_limits.daily_loss_hit(closed_trades=rc.list_closed_trades(limit=200), unrealized_inr=unreal,
                                           baseline_capital_inr=float(summary.get("baseline_capital_inr", INITIAL_PAPER_CAPITAL_INR)), now=now)
-        if loss:
-            return paper_trader.flatten_all(redis_client=rc, journal=self.journal, symbol=sym, ltp=ltp, reason="DAILY_LOSS_LIMIT")
-        if ist.hour * 60 + ist.minute >= FLATTEN_AT_IST_MINUTES:
-            return paper_trader.flatten_all(redis_client=rc, journal=self.journal, symbol=sym, ltp=ltp,
-                                            reason="END_OF_DAY_FLATTEN")
+        if loss or ist.hour * 60 + ist.minute >= FLATTEN_AT_IST_MINUTES:
+            reason = "DAILY_LOSS_LIMIT" if loss else "END_OF_DAY_FLATTEN"
+            return [paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp, exit_reason=reason).trade_id
+                    for p in positions]
         out = []
         for p in positions:
             ot = decision.OpenTrade(p.side, float(p.entry_price), float(p.stop_loss),
@@ -289,12 +300,12 @@ class LiveEngineRunner:
             d2 = {x.start.date(): x.c for x in self._daily_bars(sym, pair.m2.instrument_token, ist_today)}
             dsp = [x.c - d2[x.start.date()] for x in days if x.start.date() in d2]
         rc = self.redis_client
-        positions = rc.list_open_positions(symbol=sym)
+        positions = self._cmv_positions(sym)
         summary = rc.get_portfolio_summary()
         baseline = float(summary.get("baseline_capital_inr", INITIAL_PAPER_CAPITAL_INR))
         equity = float(summary.get("current_equity_inr", baseline))
         closed_trades = rc.list_closed_trades(limit=200)
-        unreal = sum(float(p.unrealized_pnl_inr) for p in positions)
+        unreal = sum(float(p.unrealized_pnl_inr) for p in rc.list_open_positions(symbol=sym))
         pos = None
         if positions:
             p = positions[0]
@@ -384,7 +395,7 @@ class LiveEngineRunner:
                                                      "exit_reason", "realized_pnl_inr")})
         base["trades"] = trades
         base["open"] = [{"side": p.side, "entry": float(p.entry_price), "stop": float(p.stop_loss),
-                         "opened_at": p.opened_at, "lots": p.lots} for p in rc.list_open_positions(symbol=sym)]
+                         "opened_at": p.opened_at, "lots": p.lots} for p in self._cmv_positions(sym)]
         return base
 
     # ------------------------------------------------------------------ loop
