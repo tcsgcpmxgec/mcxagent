@@ -36,6 +36,8 @@ class VerConfig:
                                  # in strong trends; real MCX Aug-Nov 2026: +832 pts vs +798 at 75/25)
     stop_atr: float = 3.0        # protective stop = 3 x ATR14 (5m) from entry: wide enough not to be wicked out
     max_lots: int = 1            # ATR sizing decides the lots, capped here (raise after live results)
+    macd_filter: bool = True     # trade only with the 4H trend: MACD(12,26,9) above/below signal AND close above/below EMA50
+    macd_hours: int = 4
 
     @classmethod
     def from_env(cls) -> "VerConfig":
@@ -122,6 +124,40 @@ def session_of(t: datetime) -> str:
     """LONDON 12:30-18:00 IST, US from 18:00 IST, else ASIA (label only; the window setting decides trading)."""
     m = t.astimezone(IST_TZ).hour * 60 + t.astimezone(IST_TZ).minute
     return "US" if m >= 18 * 60 else "LONDON" if m >= 12 * 60 + 30 else "ASIA"
+
+
+def _ema(xs: list[float], n: int) -> list[float]:
+    k, out = 2 / (n + 1), []
+    for i, x in enumerate(xs):
+        out.append(x if i == 0 else x * k + out[-1] * (1 - k))
+    return out
+
+
+def trend_htf(rows: list[dict[str, Any]], now: datetime, hours: int = 4) -> tuple[str, str]:
+    """(UP/DOWN/NONE/UNAVAILABLE, reason) on the last COMPLETED `hours` bar (anchored 09:00 IST) built from 5m rows:
+    UP = MACD(12,26,9) above its signal (histogram positive) AND close above EMA50; DOWN mirrored."""
+    bars: list[list[Any]] = []   # [start, end, close]
+    for r in rows:
+        t = r.get("timestamp", r.get("date"))
+        t = (t if isinstance(t, datetime) else parse_timestamp(t))
+        t = (t if t.tzinfo else t.replace(tzinfo=IST_TZ)).astimezone(IST_TZ)
+        anchor = t.replace(hour=9, minute=0, second=0, microsecond=0)
+        start = anchor + timedelta(hours=hours * int((t - anchor) // timedelta(hours=hours)))
+        end = t + timedelta(minutes=5)
+        if bars and bars[-1][0] == start:
+            bars[-1][1], bars[-1][2] = end, float(r["close"])
+        else:
+            bars.append([start, end, float(r["close"])])
+    done = [b for b in bars if b[0] + timedelta(hours=hours) <= now or (b[1] <= now and b is not bars[-1])]
+    if len(done) < 60:
+        return "UNAVAILABLE", f"{hours}H trend: {len(done)} bars of history, need 60"
+    c = [b[2] for b in done]
+    m = [a - b for a, b in zip(_ema(c, 12), _ema(c, 26))]
+    sig = _ema(m, 9)
+    e50 = _ema(c, 50)
+    up, down = m[-1] > sig[-1] and c[-1] > e50[-1], m[-1] < sig[-1] and c[-1] < e50[-1]
+    st = "UP" if up else "DOWN" if down else "NONE"
+    return st, (f"{hours}H trend {st}: MACD {m[-1]:+.1f} vs signal {sig[-1]:+.1f}, close {c[-1]:.0f} vs EMA50 {e50[-1]:.0f}")
 
 
 def eia_time(d: Any) -> time | None:

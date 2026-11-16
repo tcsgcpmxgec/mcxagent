@@ -170,10 +170,11 @@
     <!-- 3b. Second engine: VWAP + 9 EMA + RSI (separate from CMV) -->
     <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
       <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-        <h2 class="text-sm font-semibold text-white">VER engine: VWAP + 9 EMA + RSI <span class="text-slate-400 font-normal">(separate from CMV, 5-minute bars)</span></h2>
+        <h2 class="text-sm font-semibold text-white">VER engine: VWAP + 9 EMA + RSI + 4H MACD trend <span class="text-slate-400 font-normal">(separate from CMV, 5-minute bars)</span></h2>
         <span id="ver-status" class="text-[11px] font-mono text-slate-400"></span>
       </div>
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-[11px] font-mono">
+      <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 text-[11px] font-mono">
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">4H trend (MACD + EMA50)</div><div id="ver-trend" class="font-bold mt-0.5">--</div></div>
         <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">Bias (VWAP)</div><div id="ver-bias" class="font-bold mt-0.5">--</div></div>
         <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">VWAP</div><div id="ver-vwap" class="font-bold mt-0.5 text-white">--</div></div>
         <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">9 EMA</div><div id="ver-ema" class="font-bold mt-0.5 text-white">--</div></div>
@@ -182,7 +183,7 @@
       </div>
       <div id="ver-reason" class="mt-2 text-[11px] font-mono text-slate-300"></div>
       <div id="ver-last" class="mt-1 text-[11px] font-mono text-slate-400"></div>
-      <div class="mt-1 text-[10px] text-slate-500">Rules: price above VWAP = longs only, below = shorts only. Entry: pullback to the 9 EMA with RSI 40-60.
+      <div class="mt-1 text-[10px] text-slate-500">Rules: 4H trend (MACD above signal and price above EMA50 = longs only; mirrored for shorts) and VWAP side must agree. Entry: pullback to the 9 EMA with RSI 40-60.
         Exit: opposite VWAP cross or RSI 80/20 (checked on every live price); protective stop 3 x ATR(14), ATR also sizes the lots. Window shown top right (London 12:30-18:00, US 18:00-22:30), flat 23:15, EIA pause, 1 lot. Trades are labelled LONDON or US.</div>
     </section>
 
@@ -352,13 +353,15 @@
     }
 
     function renderVer(r) {
+      const tr = document.getElementById('ver-trend'); tr.textContent = r.trend_4h || '--'; tr.className = 'font-bold mt-0.5 ' + sideCls(r.trend_4h); tr.title = r.trend_4h_reason || '';
       const b = document.getElementById('ver-bias'); b.textContent = r.bias || '--'; b.className = 'font-bold mt-0.5 ' + sideCls(r.bias);
       document.getElementById('ver-vwap').textContent = num(r.vwap, 0);
       document.getElementById('ver-ema').textContent = num(r.ema, 0);
       document.getElementById('ver-rsi').textContent = num(r.rsi, 1) + (r.atr ? ' | ATR ' + num(r.atr, 1) + ', stop ' + num(r.stop_pts, 0) + ' pts' : '');
       const p = r.position;
       document.getElementById('ver-pos').innerHTML = p ? '<span class="' + sideCls(p.side) + '">' + esc(p.side) + '</span> x' + p.lots + ' @ ' + num(p.entry, 0) : 'none';
-      document.getElementById('ver-status').textContent = (r.error ? 'error: ' + r.error : (r.bar ? 'last 5m bar ' + r.bar : 'waiting for live 5m bars')) + (r.window ? ' | window ' + r.window : '');
+      document.getElementById('ver-status').textContent = (r.error ? 'error: ' + r.error : (r.bar ? 'last 5m bar ' + r.bar : 'waiting for live 5m bars'))
+        + (r.lag_s != null ? ' | decided ' + num(r.lag_s, 1) + ' s after the bar closed' : '') + (r.window ? ' | window ' + r.window : '');
       document.getElementById('ver-reason').textContent = r.reason ? (r.action ? r.action + ': ' : '') + r.reason : '';
       const l = r.last_decision;
       document.getElementById('ver-last').textContent = l ? 'Last trade action ' + l.time + ': ' + l.action + ' ' + (l.side || '') + ' - ' + l.reason : '';

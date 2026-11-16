@@ -125,3 +125,20 @@ class VerRunnerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VerTrendTests(unittest.TestCase):
+    def test_4h_trend_up_down_and_unavailable(self):
+        d0 = datetime(2026, 10, 1, 9, 0, tzinfo=IST_TZ)
+        up, down = [], []
+        k = 0
+        for day in range(30):
+            for i in range(174):
+                t = d0 + timedelta(days=day, minutes=5 * i)
+                k += 1  # accelerating trend: MACD keeps rising above its signal (a straight line makes them converge)
+                up.append({"timestamp": t, "open": 0, "high": 0, "low": 0, "close": 8000 + 0.0002 * k * k})
+                down.append({"timestamp": t, "open": 0, "high": 0, "low": 0, "close": 9000 - 0.0002 * k * k})
+        now = d0 + timedelta(days=30)
+        self.assertEqual(rules.trend_htf(up, now)[0], "UP")
+        self.assertEqual(rules.trend_htf(down, now)[0], "DOWN")
+        self.assertEqual(rules.trend_htf(up[:300], now)[0], "UNAVAILABLE")

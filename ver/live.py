@@ -28,6 +28,7 @@ TAG: Final[str] = "ver"
 SETTLE_S: Final[float] = 5.0
 GIVE_UP_S: Final[float] = 120.0
 CANDLE_DAYS: Final[int] = 4
+HTF_DAYS: Final[int] = 30          # 5m history for the 4H MACD/EMA50 trend (needs ~60 completed 4H bars)
 
 
 def is_ver(pos: Any) -> bool:
@@ -47,6 +48,7 @@ class VerRunner:
         self._bars: dict[str, list[rules.Bar5]] = {}
         self._last_bar: dict[str, datetime] = {}
         self.report: dict[str, dict[str, Any]] = {}
+        self._htf: dict[str, tuple[datetime, str, str]] = {}   # sym -> (computed for 4H bar end, state, reason)
 
     def positions(self, sym: str) -> list[Any]:
         return [p for p in self.o.redis_client.list_open_positions(symbol=sym) if is_ver(p)]
@@ -67,7 +69,7 @@ class VerRunner:
                 return rep
             self._last_bar[sym] = bar_end
             self._bars[sym] = bars
-            self._decide(sym, bars, ltp, now, rep)
+            self._decide(sym, bars, ltp, now, rep, pair)
         pos = self.positions(sym)
         rep.update({"ltp": ltp, "position": ({"side": pos[0].side, "entry": float(pos[0].entry_price), "lots": pos[0].lots,
                                                "stop": float(pos[0].stop_loss), "opened_at": pos[0].opened_at} if pos else None),
@@ -101,9 +103,31 @@ class VerRunner:
                                        "reason": why, "ltp": ltp, "engine": "VER"})
                 rep["last_decision"] = {"action": "EXIT", "side": p.side, "reason": why, "time": now.astimezone(IST_TZ).strftime("%H:%M:%S")}
 
-    def _decide(self, sym: str, bars: list[rules.Bar5], ltp: float, now: datetime, rep: dict[str, Any]) -> None:
+    def _trend(self, sym: str, pair: Any, now: datetime) -> tuple[str, str]:
+        """4H MACD/EMA50 trend, recomputed only when a new 4H bar has completed."""
+        ist = now.astimezone(IST_TZ)
+        anchor = ist.replace(hour=9, minute=0, second=0, microsecond=0)
+        key = anchor + timedelta(hours=self.cfg.macd_hours * int((ist - anchor) // timedelta(hours=self.cfg.macd_hours)))
+        hit = self._htf.get(sym)
+        if hit and hit[0] == key:
+            return hit[1], hit[2]
+        rows = self.o._candles(sym, pair.m1.instrument_token, "5minute", HTF_DAYS)
+        st, why = rules.trend_htf(rows, now, self.cfg.macd_hours)
+        self._htf[sym] = (key, st, why)
+        return st, why
+
+    def _decide(self, sym: str, bars: list[rules.Bar5], ltp: float, now: datetime, rep: dict[str, Any],
+                pair: Any = None) -> None:
         side, why, ctx = rules.entry_signal(bars, self.cfg)
-        rep.update({"bias": ctx.get("bias"), "vwap": ctx.get("vwap"), "ema": ctx.get("ema"), "rsi": ctx.get("rsi"),
+        ctx["lag_s"] = round((now - bars[-1].end).total_seconds(), 1)   # bar close -> this decision
+        if self.cfg.macd_filter and pair is not None:
+            st, twhy = self._trend(sym, pair, now)
+            ctx["trend_4h"], ctx["trend_4h_reason"] = st, twhy
+            if side and st != ("UP" if side == "LONG" else "DOWN"):
+                why = f"{side} setup skipped: {twhy} (trade only with the 4H trend)"
+                side = None
+        rep.update({"trend_4h": ctx.get("trend_4h"), "trend_4h_reason": ctx.get("trend_4h_reason"), "lag_s": ctx.get("lag_s"),
+                    "bias": ctx.get("bias"), "vwap": ctx.get("vwap"), "ema": ctx.get("ema"), "rsi": ctx.get("rsi"),
                     "atr": ctx.get("atr"), "stop_pts": round(self.cfg.stop_atr * (ctx.get("atr") or 0), 1),
                     "bar": ctx.get("bar"), "reason": why})
         action = "NONE"
