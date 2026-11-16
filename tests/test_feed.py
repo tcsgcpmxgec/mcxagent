@@ -37,11 +37,12 @@ class NarratorTests(unittest.TestCase):
              "spread_method": "carrymom", "curve_value": -0.8, "spread": 42.0, "atr": 25.0, "lots": 0}
         kind, level, sym, text = narrator.narrate_journal(e)[0]
         self.assertEqual((kind, level), ("AGENT", "warn"))
-        self.assertIn("BLOCK LONG", text)
-        self.assertIn("curve LOOSE", text)
-        self.assertEqual(narrator.narrate_journal({**e, "action": "NONE"}), [])  # no-setup bars are not narrated
-        enter = narrator.narrate_journal({**e, "action": "ENTER", "lots": 2})[0][3]
-        self.assertIn("ENTER LONG x2", enter)
+        self.assertIn("BLOCK LONG: curve LOOSE is against a LONG", text)
+        wait = narrator.narrate_journal({**e, "action": "NONE", "bar_start": "2026-11-17T10:00:00+05:30",
+                                         "looking_for": "Looking for: BUY on a 15m close above 8245 at 10:30"})[0]
+        self.assertEqual(wait[3], "10:00 bar: Looking for: BUY on a 15m close above 8245 at 10:30")
+        enter = narrator.narrate_journal({**e, "action": "ENTER", "lots": 2, "ltp": 8240.0, "breakout": True})[0][3]
+        self.assertTrue(enter.startswith("ENTER LONG x2 at ~8,240 | trend UP + breakout, curve LOOSE"), enter)
 
     def test_roll_is_narrated(self):
         t = narrator.narrate_journal({"event": "CURVE_ROLL", "symbol": "CRUDEOILM", "m1": "CRUDEOILM27JANFUT",
@@ -55,6 +56,10 @@ class NarratorTests(unittest.TestCase):
         self.assertIn("moved +25 pts (2.5 ATR)", text)
         self.assertIn("curve: TIGHT -> LOOSENING", text)
         self.assertIn("display only", narrator.observe(base, {**base, "news_flag": "Tanker sinks"})[0][2])
+        trig = {**base, "buy_trigger": 8410.0, "next_check": "10:30"}
+        crossed = " | ".join(t for *_, t in narrator.observe(trig, {**trig, "ltp": 8412.0}))
+        self.assertIn("above the BUY trigger 8,410".replace(",", ""), crossed.replace(",", ""))
+        self.assertIn("10:30 15m close", crossed)
         self.assertEqual(narrator.observe(base, dict(base)), [])  # nothing changed, nothing said
 
 

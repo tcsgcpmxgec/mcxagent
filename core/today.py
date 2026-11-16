@@ -79,7 +79,7 @@ def symbol_view(symbol: str, rep: dict[str, Any]) -> dict[str, Any]:
         "trend": rep.get("trend"), "breakout": rep.get("breakout"), "strength": rep.get("strength"), "daily": rep.get("daily"),
         "spread": rep.get("spread"), "curve": rep.get("curve"), "curve_value": rep.get("curve_value"),
         "spread_method": rep.get("spread_method"), "atr": rep.get("atr"), "lots": rep.get("lots"),
-        "sizing": rep.get("sizing_reason"),
+        "sizing": rep.get("sizing_reason"), "curve_mode": rep.get("curve_mode"), "watch": rep.get("watch") or {},
     }
 
 
@@ -167,7 +167,7 @@ def build_today(
         "today": {"trades": len(todays), "gross_inr": round(gross, 2), "costs_inr": round(costs, 2), "net_inr": round(net, 2)},
         "open_positions": [position_view(p) for p in open_positions],
         "closed_today": [
-            {"symbol": t.get("symbol"), "side": t.get("side"), "entry": t.get("entry_price"), "exit": t.get("exit_price"),
+            {"symbol": t.get("symbol"), "side": t.get("side"), "lots": t.get("lots"), "entry": t.get("entry_price"), "exit": t.get("exit_price"),
              "reason": t.get("exit_reason"), "r": t.get("realized_r_multiple"), "points": t.get("realized_points"),
              "gross_inr": t.get("gross_pnl_inr", t.get("realized_pnl_inr")), "costs_inr": t.get("costs_inr", 0.0),
              "net_inr": t.get("realized_pnl_inr"), "closed_at": t.get("closed_at")}

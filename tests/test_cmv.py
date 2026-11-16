@@ -271,3 +271,39 @@ class ConfigTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlanTests(unittest.TestCase):
+    cfg = replace(CFG, daily_bias=False, spread_method="carrymom", carry_days=5)
+
+    def watch(self, closes, spreads, pos=None, cfg=None):
+        d = decision.on_bar(now=NOW, bars=bars(closes), days=[], spreads=spreads, m1_closes=[closes[-1]] * len(spreads),
+                            days_between=None, position=pos, daily_spreads=[50.0] * 5, capital=20000.0,
+                            max_risk_fraction=0.05, cfg=cfg or self.cfg)
+        return d.context["watch"]
+
+    def test_flat_up_trend_gives_buy_trigger_stop_and_no_target(self):
+        closes = [8000.0 + 10 * i for i in range(80)]
+        w = self.watch(closes, [62.0] * 6)
+        self.assertTrue(w["buy"]["ready"])
+        self.assertEqual(w["buy"]["trigger"], max(c + 5 for c in closes[-8:]))  # the 8-bar high the next close must beat
+        self.assertAlmostEqual(w["buy"]["stop"], w["buy"]["trigger"] - 2 * w["atr"], delta=0.11)
+        self.assertFalse(w["sell"]["ready"])
+        self.assertIn("MA20", " ".join(w["sell"]["needs"]))
+        self.assertTrue(w["summary"].startswith("Looking for: BUY"))
+        self.assertIn("trailing stop", w["target"])
+        self.assertEqual(w["next_check"], "05:15")  # bar times are IST in the test helper; next close after the last bar
+
+    def test_require_mode_lists_the_curve_condition_and_veto_does_not(self):
+        closes = [8000.0 + 10 * i for i in range(80)]
+        self.assertIn("curve TIGHT/TIGHTENING (now NEUTRAL)", self.watch(closes, [50.0] * 6)["buy"]["needs"])
+        veto = self.watch(closes, [50.0] * 6, cfg=replace(self.cfg, curve_mode="veto"))
+        self.assertTrue(veto["buy"]["ready"])
+        self.assertEqual(veto["buy"]["curve_role"], "momentum only (curve neutral)")
+
+    def test_in_a_trade_lists_the_exits(self):
+        pos = decision.OpenTrade("LONG", 8700.0, 8650.0, 8790.0, 1, 10.0)
+        w = self.watch([8000.0 + 10 * i for i in range(80)], [62.0] * 6, pos=pos)
+        self.assertEqual(w["position"]["stop"], 8650.0)
+        self.assertTrue(any("trail" in x for x in w["position"]["exits"]))
+        self.assertTrue(any("23:15" in x for x in w["position"]["exits"]))

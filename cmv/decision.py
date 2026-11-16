@@ -23,6 +23,7 @@ from typing import Any
 
 from cmv import curve as curve_mod
 from cmv import momentum as momentum_mod
+from cmv import plan as plan_mod
 from cmv import sizing as sizing_mod
 from cmv.bars import Bar, atr
 from cmv.config import CmvConfig
@@ -64,7 +65,9 @@ def on_bar(*, now: datetime, bars: list[Bar], days: list[Bar], spreads: list[flo
     ctx = {"trend": mom.trend, "breakout": mom.breakout, "strength": mom.strength, "daily": mom.daily,
            "spread": cur.spread, "curve": cur.signal, "curve_value": cur.value, "curve_change": cur.change,
            "spread_method": cfg.spread_method, "atr": round(a, 2), "price": bars[-1].c if bars else None,
-           "momentum_reason": mom.reason, "curve_reason": cur.reason}
+           "momentum_reason": mom.reason, "curve_reason": cur.reason, "curve_mode": cfg.curve_mode}
+    ctx["watch"] = plan_mod.watch(bars=bars, mom=mom, cur=cur, a=a, cfg=cfg, position=position, capital=capital,
+                                  max_risk_fraction=max_risk_fraction)
 
     if position is not None:
         opp = "DOWN" if position.side == "LONG" else "UP"

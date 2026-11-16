@@ -53,13 +53,20 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
         return [("SYSTEM", "warn", sym, f"{sym}: cannot manage the open trade, no fresh price ({e.get('reason') or 'stale tick'})")]
     if ev == "CMV_DECISION":
         act = e.get("action")
-        if act == "NONE":
-            return []  # "no setup" every bar is noise; the dashboard shows the latest reason
-        level = {"ENTER": "good", "EXIT": "info", "BLOCK": "warn", "SKIP": "warn", "HOLD": "info"}.get(str(act), "info")
-        ctx = (f"trend {e.get('trend')}, curve {e.get('curve')} ({e.get('spread_method')} {_n(e.get('curve_value'), 2)}), "
-               f"spread {_n(e.get('spread'))}, ATR {_n(e.get('atr'), 1)}")
+        if act in ("NONE", "HOLD"):
+            look = e.get("looking_for") or e.get("reason") or ""
+            bar = str(e.get("bar_start") or "")[11:16]
+            return [("AGENT", "info", sym, f"{bar} bar: {look}")] if look else []
+        level = {"ENTER": "good", "EXIT": "info", "BLOCK": "warn", "SKIP": "warn"}.get(str(act), "info")
         lots = f" x{e.get('lots')}" if e.get("lots") else ""
-        return [("AGENT", level, sym, f"{act} {e.get('side') or ''}{lots} {sym}: {e.get('reason')} | {ctx}".replace("  ", " "))]
+        ctx = (f"trend {e.get('trend')}{' + breakout' if e.get('breakout') else ''}, curve {e.get('curve')} "
+               f"({e.get('spread_method')} {_n(e.get('curve_value'), 2)}), ATR {_n(e.get('atr'), 1)}")
+        if act == "ENTER":
+            return [("AGENT", level, sym, f"ENTER {e.get('side')}{lots} at ~{_n(e.get('ltp'), 0)} | {ctx}")]
+        why = str(e.get("reason") or "")
+        if act == "BLOCK" and "disagree" in why:
+            why = f"curve {e.get('curve')} is against a {e.get('side')}"
+        return [("AGENT", level, sym, f"{act} {e.get('side') or ''}: {why[:160]} | {ctx}".replace(" :", ":"))]
     if ev in ("CURVE_ROLL", "CURVE_CONTRACTS"):
         verb = "Rolled to" if ev == "CURVE_ROLL" else "Trading"
         return [("SYSTEM", "info", sym, f"{verb} {e.get('m1')} (expiry {e.get('m1_expiry')}); curve vs {e.get('m2')}")]
@@ -83,6 +90,16 @@ def observe(prev: dict[str, Any] | None, cur: dict[str, Any]) -> list[Line]:
         move = float(ltp) - float(p_ltp)
         if abs(move) >= FAST_MOVE_ATR * atr:
             out.append(("MARKET", "warn", f"{sym} moved {move:+.0f} pts ({abs(move) / atr:.1f} ATR) since the last check, now {_n(ltp, 2)}"))
+    if p_ltp is not None:
+        for key, word, up in (("buy_trigger", "BUY", True), ("sell_trigger", "SELL", False)):
+            lvl = cur.get(key)
+            if lvl is None:
+                continue
+            crossed = (float(p_ltp) <= float(lvl) < float(ltp)) if up else (float(p_ltp) >= float(lvl) > float(ltp))
+            if crossed:
+                out.append(("MARKET", "warn", f"{sym} {'above' if up else 'below'} the {word} trigger {_n(lvl)} at {_n(ltp)}: "
+                                              f"a {word} needs the {cur.get('next_check') or 'next'} 15m close "
+                                              f"{'above' if up else 'below'} it"))
     for key, label in (("trend", "Trend"), ("curve", "Curve")):
         a, b = prev.get(key), cur.get(key)
         if b and a != b:

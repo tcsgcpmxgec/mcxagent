@@ -48,6 +48,11 @@ class LiveFeed:
         cur = {
             "symbol": symbol, "ltp": ltp, "atr": view.get("atr"), "trend": view.get("trend"), "curve": view.get("curve"),
             "live_spread": view.get("live_spread"), "news_flag": view.get("news_flag"), "why": why,
+            "buy_trigger": ((view.get("watch") or {}).get("buy") or {}).get("trigger")
+            if ((view.get("watch") or {}).get("buy") or {}).get("ready") else None,
+            "sell_trigger": ((view.get("watch") or {}).get("sell") or {}).get("trigger")
+            if ((view.get("watch") or {}).get("sell") or {}).get("ready") else None,
+            "next_check": (view.get("watch") or {}).get("next_check"),
         }
         now = self._clock()
         lines = narrator.observe(self._prev.get(symbol), cur)

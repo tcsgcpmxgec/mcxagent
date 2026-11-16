@@ -25,18 +25,18 @@
   <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-lg font-bold tracking-tight text-white">MCX Crude Oil Trading Engine</h1>
+        <h1 class="text-lg font-bold tracking-tight text-white">MCX Crude &middot; Curve + Momentum + Volatility</h1>
         <p class="text-xs text-slate-400">Cloud Run <span id="region-badge" class="text-sky-400 font-mono">asia-south1</span> &bull; paper trading on live Kite data</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <span id="kite-feed-badge" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">FEED: CHECKING...</span>
         <button onclick="document.getElementById('kite-modal').classList.remove('hidden')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-3 py-2 rounded-lg">Connect Kite</button>
-        <button onclick="runEngineCycle()" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold px-3 py-2 rounded-lg">Poll now</button>
         <button onclick="refreshAll()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg">Refresh</button>
         <a href="/admin" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg">Admin</a>
       </div>
     </div>
   </header>
+
 
   <!-- Zerodha Kite Live Session Modal -->
   <div id="kite-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -76,8 +76,8 @@
   </div>
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
-    <!-- 1. One clear state: is the engine trading, in a trade, only observing, or not observing -->
-    <section id="state-banner" class="rounded-xl border border-slate-700 bg-slate-900/80 p-5">
+    <!-- 1. State -->
+    <section id="state-banner" class="rounded-xl border border-slate-700 bg-slate-900/80 p-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-4">
           <span id="state-badge" class="px-3 py-1.5 rounded-lg text-sm font-bold font-mono bg-slate-800 text-slate-300">--</span>
@@ -91,93 +91,124 @@
           <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold bg-sky-500/10 text-sky-300 border border-sky-500/30">PAPER &mdash; no real orders</span>
         </div>
       </div>
-      <div id="gates" class="mt-4 flex flex-wrap gap-2 text-[11px] font-mono"></div>
+      <div id="gates" class="mt-3 flex flex-wrap gap-2 text-[11px] font-mono"></div>
     </section>
 
-    <!-- 2. What the agents are deciding, and what the market is doing -->
+    <!-- 2. Engine plan (C / M / V + what it is looking for) and the account -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-sm font-semibold text-white">Engine plan <span id="plan-contract" class="text-slate-400 font-mono font-normal"></span></h2>
+          <span id="plan-next" class="text-[11px] font-mono text-slate-400"></span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] font-mono">
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+            <div class="flex justify-between"><span class="text-slate-400">C &middot; Curve (M1&minus;M2)</span><span id="c-signal" class="font-bold">--</span></div>
+            <div id="c-detail" class="text-slate-400 mt-1.5 leading-relaxed">--</div>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+            <div class="flex justify-between"><span class="text-slate-400">M &middot; Momentum</span><span id="m-trend" class="font-bold">--</span></div>
+            <div id="m-detail" class="text-slate-400 mt-1.5 leading-relaxed">--</div>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+            <div class="flex justify-between"><span class="text-slate-400">V &middot; Volatility</span><span id="v-atr" class="font-bold">--</span></div>
+            <div id="v-detail" class="text-slate-400 mt-1.5 leading-relaxed">--</div>
+          </div>
+        </div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+          <div class="text-xs font-semibold text-white mb-2">Looking for</div>
+          <div id="looking-for" class="space-y-2 text-[11px] font-mono text-slate-300">Waiting for the first 15-minute close with live data.</div>
+          <div id="last-decision" class="mt-2 pt-2 border-t border-slate-800 text-[11px] font-mono text-slate-400"></div>
+        </div>
+      </div>
+
+      <div class="space-y-5">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+          <h2 class="text-sm font-semibold text-white mb-2">Open trade</h2>
+          <div id="td-open" class="text-xs font-mono text-slate-400">No open trade.</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+          <h2 class="text-sm font-semibold text-white mb-1">Today (after costs)</h2>
+          <div id="td-net" class="text-2xl font-bold font-mono text-white">--</div>
+          <div id="td-detail" class="text-[11px] font-mono text-slate-500 mt-1"></div>
+          <div id="td-limits" class="text-[11px] font-mono text-slate-400 mt-1"></div>
+          <div class="grid grid-cols-2 gap-y-1 text-xs font-mono mt-3 pt-3 border-t border-slate-800">
+            <span class="text-slate-400">Equity</span><span id="kpi-equity" class="text-right text-white">--</span>
+            <span class="text-slate-400">Capital</span><span id="kpi-capital" class="text-right text-slate-300">--</span>
+            <span class="text-slate-400">Realized (net)</span><span id="kpi-realized" class="text-right">--</span>
+            <span class="text-slate-400">Unrealized</span><span id="kpi-unrealized" class="text-right">--</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Live CMV chart -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+        <h2 class="text-sm font-semibold text-white">Live CMV chart <span id="chart-title" class="text-slate-400 font-mono font-normal"></span></h2>
+        <span id="chart-status" class="text-[11px] font-mono text-slate-400"></span>
+      </div>
+      <div class="flex flex-wrap gap-3 text-[10px] font-mono text-slate-400 mb-2">
+        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#f59e0b"></span> MA fast</span>
+        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#38bdf8"></span> MA slow</span>
+        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#34d399"></span> breakout high</span>
+        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#fb7185"></span> breakout low</span>
+        <span>dotted = BUY/SELL trigger, stop &bull; arrows = entries, circles = exits</span>
+      </div>
+      <div id="chart-price" class="w-full" style="height:340px"></div>
+      <div class="flex flex-wrap gap-3 text-[10px] font-mono text-slate-400 mt-2 mb-1">
+        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#a78bfa"></span> spread M1&minus;M2 (pts, right)</span>
+        <span><span class="inline-block w-3 h-2 align-middle" style="background:#64748b"></span> curve value (left; green = tight, red = loose, dashed = &plusmn;level)</span>
+      </div>
+      <div id="chart-curve" class="w-full" style="height:150px"></div>
+      <div id="chart-empty" class="hidden text-xs text-slate-500 py-6 text-center">The chart fills at the next 15-minute close once the engine has live Kite data.</div>
+    </section>
+
+    <!-- 4. Feeds -->
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
         <div class="flex items-baseline justify-between mb-2">
           <h2 class="text-sm font-semibold text-white">Engine feed</h2>
-          <span class="text-[11px] text-slate-500">what the agents decide, trades opened, managed, closed</span>
+          <span class="text-[11px] text-slate-500">each 15m decision, what it waits for, trades</span>
         </div>
-        <div id="feed-agent" class="space-y-1.5 max-h-96 overflow-y-auto pr-1 text-xs font-mono"><div class="text-slate-500">Waiting for the first cycle...</div></div>
+        <div id="feed-agent" class="space-y-1.5 max-h-80 overflow-y-auto pr-1 text-xs font-mono"><div class="text-slate-500">Waiting for the first cycle...</div></div>
       </div>
       <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
         <div class="flex items-baseline justify-between mb-2">
           <h2 class="text-sm font-semibold text-white">Market feed</h2>
-          <span class="text-[11px] text-slate-500">price moves, levels, news, EIA</span>
+          <span class="text-[11px] text-slate-500">fast moves, trigger crossings, trend/curve changes</span>
         </div>
-        <div id="feed-market" class="space-y-1.5 max-h-96 overflow-y-auto pr-1 text-xs font-mono"><div class="text-slate-500">Waiting for the first cycle...</div></div>
+        <div id="feed-market" class="space-y-1.5 max-h-80 overflow-y-auto pr-1 text-xs font-mono"><div class="text-slate-500">Waiting for the first cycle...</div></div>
       </div>
     </section>
 
-    <!-- 3. The trade, today's result, limits -->
-    <section class="grid grid-cols-1 md:grid-cols-3 gap-5">
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-        <h2 class="text-sm font-semibold text-white mb-2">Open trade</h2>
-        <div id="td-open" class="text-xs font-mono text-slate-400">No open trade.</div>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-        <h2 class="text-sm font-semibold text-white mb-2">Today (after costs)</h2>
-        <div id="td-net" class="text-2xl font-bold font-mono text-white">--</div>
-        <div id="td-detail" class="text-[11px] font-mono text-slate-500 mt-1"></div>
-        <div id="td-limits" class="text-[11px] font-mono text-slate-400 mt-2"></div>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-        <h2 class="text-sm font-semibold text-white mb-2">Account (paper)</h2>
-        <div class="grid grid-cols-2 gap-y-1 text-xs font-mono">
-          <span class="text-slate-400">Equity</span><span id="kpi-equity" class="text-right text-white">--</span>
-          <span class="text-slate-400">Realized (net)</span><span id="kpi-realized" class="text-right">--</span>
-          <span class="text-slate-400">Unrealized</span><span id="kpi-unrealized" class="text-right">--</span>
-          <span class="text-slate-400">Est. margin used</span><span id="kpi-active-margin" class="text-right">--</span>
+    <!-- 5. Trades today and the watchdog -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-white mb-2">Trades closed today</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="text-slate-400 border-b border-slate-800"><tr>
+              <th class="pb-2">Side</th><th class="pb-2">Lots</th><th class="pb-2">Entry</th><th class="pb-2">Exit</th><th class="pb-2">Why</th>
+              <th class="pb-2 text-right">Pts</th><th class="pb-2 text-right">Costs</th><th class="pb-2 text-right">Net</th>
+            </tr></thead>
+            <tbody id="closed-today-tbody" class="divide-y divide-slate-800/60"><tr><td colspan="8" class="py-3 text-slate-500">No closed trades today</td></tr></tbody>
+          </table>
         </div>
-        <div id="kpi-margin-util" class="text-[10px] text-slate-500 mt-1"></div>
-        <div id="last-updated" class="text-[10px] text-slate-600 mt-1"></div>
       </div>
-    </section>
-
-    <!-- 4. What the engine sees on each contract -->
-    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-      <h2 class="text-sm font-semibold text-white mb-2">What the engine sees now</h2>
-      <div class="overflow-x-auto">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-white mb-1">Watchdog: live vs backtest</h2>
+        <div id="watchdog-verdict" class="text-[11px] font-mono text-slate-400 mb-2">Loading...</div>
         <table class="w-full text-left text-[11px] font-mono">
-          <thead class="text-slate-400 border-b border-slate-800"><tr>
-            <th class="pb-1.5">Contract (M1)</th><th class="pb-1.5">Momentum</th><th class="pb-1.5">Curve M1-M2</th>
-            <th class="pb-1.5">ATR / size</th><th class="pb-1.5">Last decision</th><th class="pb-1.5">Why / why not</th>
-          </tr></thead>
-          <tbody id="engine-view-tbody" class="divide-y divide-slate-800/60"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-      <h2 class="text-sm font-semibold text-white mb-2">Trades closed today</h2>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs font-mono">
-          <thead class="text-slate-400 border-b border-slate-800"><tr>
-            <th class="pb-2">Side</th><th class="pb-2">Entry</th><th class="pb-2">Exit</th><th class="pb-2">Why</th>
-            <th class="pb-2 text-right">Pts</th><th class="pb-2 text-right">Gross</th><th class="pb-2 text-right">Costs</th><th class="pb-2 text-right">Net</th>
-          </tr></thead>
-          <tbody id="closed-today-tbody" class="divide-y divide-slate-800/60"><tr><td colspan="8" class="py-3 text-slate-500">No closed trades today</td></tr></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-      <h2 class="text-sm font-semibold text-white mb-1">Watchdog: live paper vs backtest</h2>
-      <div id="watchdog-verdict" class="text-xs font-mono text-slate-400 mb-2">Loading...</div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-[11px] font-mono">
-          <thead class="text-slate-400 border-b border-slate-800"><tr><th class="pb-1.5">Metric</th><th class="pb-1.5 text-right">Live paper</th><th class="pb-1.5 text-right">Backtest</th></tr></thead>
+          <thead class="text-slate-400 border-b border-slate-800"><tr><th class="pb-1.5">Metric</th><th class="pb-1.5 text-right">Live</th><th class="pb-1.5 text-right">Backtest</th></tr></thead>
           <tbody id="watchdog-tbody" class="divide-y divide-slate-800/60"></tbody>
         </table>
       </div>
     </section>
 
-    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-      <h2 class="text-sm font-semibold text-white mb-1">Backtest (stored history, costs included)</h2>
-      <div id="backtest-meta" class="text-[11px] text-slate-400 mb-2">Loading...</div>
+    <details class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <summary class="text-sm font-semibold text-white cursor-pointer">Backtest (stored history, costs included)</summary>
+      <div id="backtest-meta" class="text-[11px] text-slate-400 my-2">Loading...</div>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-[11px] font-mono">
           <thead class="text-slate-400 border-b border-slate-800"><tr>
@@ -188,23 +219,24 @@
           <tbody id="backtest-tbody" class="divide-y divide-slate-800/60"></tbody>
         </table>
       </div>
-    </section>
+    </details>
 
     <details class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-      <summary class="text-sm font-semibold text-white cursor-pointer">What the engine does now</summary>
+      <summary class="text-sm font-semibold text-white cursor-pointer">How the engine works</summary>
       <ul id="whatsnew-list" class="mt-3 space-y-1.5 text-xs text-slate-300 list-disc pl-5"></ul>
     </details>
   </main>
 
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
   <script>
-    const fmtINR = (val) => {
-      const num = Number(val || 0);
-      return '₹' + num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    };
+    const fmtINR = (val) => '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const money = (v) => (v === null || v === undefined || v === '') ? '--' : fmtINR(v);
     const tone = (v) => Number(v) > 0 ? 'text-emerald-400' : (Number(v) < 0 ? 'text-rose-400' : 'text-slate-200');
     const num = (v, d = 2, suffix = '') => (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) ? '--' : Number(v).toFixed(d) + suffix;
+    const sideCls = (s) => s === 'LONG' || s === 'UP' || s === 'BUY' ? 'text-emerald-400' : (s === 'SHORT' || s === 'DOWN' || s === 'SELL' ? 'text-rose-400' : 'text-slate-300');
+    const curveCls = (c) => /TIGHT/.test(c || '') ? 'text-emerald-400' : (/LOOSE/.test(c || '') ? 'text-rose-400' : 'text-slate-300');
+    const IST = 19800;  // chart times are shifted so the axis reads IST
 
     function notice(msg, bad) {
       const el = document.getElementById('status-notice');
@@ -224,38 +256,27 @@
 
     async function refreshKiteStatus() {
       try {
-        const res = await fetch('/api/kite/status');
-        const st = await res.json();
-        const badge = document.getElementById('kite-feed-badge');
+        const st = await (await fetch('/api/kite/status')).json();
         const cs = await (await fetch('/api/connection/status')).json();
+        const badge = document.getElementById('kite-feed-badge');
         const okCls = 'px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
         const warnCls = 'px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
         const syms = Object.values(cs.symbols || {});
         const allOk = syms.length > 0 && syms.every(s => s.status === 'OK');
-        if (cs.session_state !== 'ACTIVE') {
-          badge.textContent = `KITE SESSION ${cs.session_state} - log in`;
-          badge.className = warnCls;
-        } else if (!cs.market_open) {
-          badge.textContent = `MARKET CLOSED (Kite session active)`;
-          badge.className = warnCls;
-        } else if (allOk) {
-          badge.textContent = `LIVE KITE (${st.api_key_masked}) • ₹${Number(st.latest_crudeoilm_ltp || 0).toFixed(0)}`;
+        if (cs.session_state !== 'ACTIVE') { badge.textContent = `KITE ${cs.session_state}: log in`; badge.className = warnCls; }
+        else if (!cs.market_open) { badge.textContent = 'MARKET CLOSED (Kite active)'; badge.className = warnCls; }
+        else if (allOk) {
+          const s = syms[0] || {};
+          badge.textContent = `LIVE ${s.active_contract || ''} • ${s.tick_source === 'KITE_WEBSOCKET' ? 'WebSocket' : 'REST'}`;
           badge.className = okCls;
-        } else {
-          badge.textContent = `NO LIVE DATA (Kite session active)`;
-          badge.className = warnCls;
-        }
-      } catch (err) {
-        console.error('Kite status fetch error:', err);
-      }
+        } else { badge.textContent = 'NO LIVE DATA (Kite active)'; badge.className = warnCls; }
+        void st;
+      } catch (err) { console.error('Kite status error:', err); }
     }
 
     function openKiteOAuthLogin() {
       const apiKey = document.getElementById('inp-kite-key').value.trim();
-      const url = apiKey
-        ? `/api/kite/login?redirect=true&api_key=${encodeURIComponent(apiKey)}`
-        : '/api/kite/login?redirect=true';
-      window.open(url, '_blank');
+      window.open(apiKey ? `/api/kite/login?redirect=true&api_key=${encodeURIComponent(apiKey)}` : '/api/kite/login?redirect=true', '_blank');
     }
 
     async function submitKiteSession() {
@@ -269,64 +290,26 @@
         access_token: document.getElementById('inp-kite-acc-token').value.trim() || undefined,
       };
       try {
-        const res = await fetch('/api/kite/session', {
-          method: 'POST',
-          headers: adminHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify(payload),
-        });
+        const res = await fetch('/api/kite/session', { method: 'POST', headers: adminHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(payload) });
         const data = await res.json();
-        if (res.status === 401 || res.status === 403 || res.status === 503) {
-          try { sessionStorage.removeItem('adminKey'); } catch (e) {}
-        }
-        if (!res.ok) {
-          msgEl.textContent = 'Error: ' + (data.detail || 'Failed to activate session');
-          msgEl.className = 'text-xs font-mono text-rose-400';
-          return;
-        }
-        msgEl.textContent = `Connected! Active contract: ${data.contracts?.CRUDEOILM?.tradingsymbol || 'CRUDEOILM'}`;
+        if (res.status === 401 || res.status === 403 || res.status === 503) { try { sessionStorage.removeItem('adminKey'); } catch (e) {} }
+        if (!res.ok) { msgEl.textContent = 'Error: ' + (data.detail || 'Failed to activate session'); msgEl.className = 'text-xs font-mono text-rose-400'; return; }
+        msgEl.textContent = 'Connected.';
         msgEl.className = 'text-xs font-mono text-emerald-400';
         await refreshAll();
         setTimeout(() => document.getElementById('kite-modal').classList.add('hidden'), 1200);
-      } catch (err) {
-        msgEl.textContent = 'Request failed: ' + err;
-        msgEl.className = 'text-xs font-mono text-rose-400';
-      }
-    }
-
-    async function runEngineCycle() {
-      notice('Polling Kite...');
-      try {
-        const res = await fetch('/api/engine/run-cycle', { method: 'POST', headers: adminHeaders() });
-        if (res.status === 401 || res.status === 403 || res.status === 503) {
-          try { sessionStorage.removeItem('adminKey'); } catch (e) {}
-          notice('Admin key rejected. Click again to re-enter it.', true);
-          return;
-        }
-        if (!res.ok) { notice('Cycle failed (' + res.status + ')', true); return; }
-        notice('');
-      } catch (err) {
-        notice('Cycle failed: ' + err, true);
-        return;
-      }
-      await refreshAll();
+      } catch (err) { msgEl.textContent = 'Request failed: ' + err; msgEl.className = 'text-xs font-mono text-rose-400'; }
     }
 
     async function refreshLedger() {
       try {
-        const data = await (await fetch('/api/ledger')).json();
-        document.getElementById('kpi-equity').textContent = fmtINR(data.current_equity ?? data.current_equity_inr);
-        const r = document.getElementById('kpi-realized');
-        r.textContent = fmtINR(data.realized_pnl_inr); r.className = 'text-right ' + tone(data.realized_pnl_inr);
-        const u = document.getElementById('kpi-unrealized');
-        u.textContent = fmtINR(data.unrealized_mtm_pnl_inr ?? data.unrealized_pnl_inr); u.className = 'text-right ' + tone(data.unrealized_mtm_pnl_inr ?? data.unrealized_pnl_inr);
-        document.getElementById('kpi-active-margin').textContent = fmtINR(data.active_margin_inr);
-        document.getElementById('kpi-margin-util').textContent = 'Margin is an estimate (' + Math.round((data.margin_fraction || 0) * 100) + '% of contract value), not the exchange figure.';
-        document.getElementById('last-updated').textContent = 'Account updated ' + new Date().toLocaleTimeString();
-      } catch (err) {
-        console.error('Ledger fetch error:', err);
-        document.getElementById('last-updated').textContent = 'Account failed to load';
-        ['kpi-equity','kpi-realized','kpi-unrealized','kpi-active-margin'].forEach((id) => { document.getElementById(id).textContent = '--'; });
-      }
+        const d = await (await fetch('/api/ledger')).json();
+        document.getElementById('kpi-equity').textContent = fmtINR(d.current_equity ?? d.current_equity_inr);
+        document.getElementById('kpi-capital').textContent = fmtINR(d.baseline_capital_inr);
+        const r = document.getElementById('kpi-realized'); r.textContent = fmtINR(d.realized_pnl_inr); r.className = 'text-right ' + tone(d.realized_pnl_inr);
+        const u = document.getElementById('kpi-unrealized'); const uv = d.unrealized_mtm_pnl_inr ?? d.unrealized_pnl_inr;
+        u.textContent = fmtINR(uv); u.className = 'text-right ' + tone(uv);
+      } catch (err) { console.error('Ledger error:', err); }
     }
 
     const STATE_STYLE = {
@@ -336,88 +319,181 @@
       'NOT OBSERVING': ['bg-rose-500/20 text-rose-300 border border-rose-500/40', 'border-rose-500/40'],
     };
 
+    function sideBlock(name, x, w) {
+      if (!x) return '';
+      const head = '<span class="font-bold ' + sideCls(name) + '">' + name + '</span> ' + (x.ready
+        ? '<span class="text-emerald-300">ready</span>' : '<span class="text-slate-500">not ready</span>');
+      const plan = 'on ' + esc(x.condition) + (w.next_check ? ' at ' + esc(w.next_check) : '') + ' | stop ' + num(x.stop, 0) +
+        ' (' + num(x.risk_pts, 0) + ' pts) | ' + (x.lots || 0) + ' lot(s) | ' + esc(x.curve_role);
+      const needs = x.needs && x.needs.length ? '<div class="text-amber-300/80">needs: ' + x.needs.map(esc).join('; ') + '</div>' : '';
+      return '<div>' + head + '<div class="' + (x.ready ? 'text-slate-200' : 'text-slate-500') + '">' + plan + '</div>' + needs + '</div>';
+    }
+
+    function renderPlan(v, open) {
+      const w = v.watch || {};
+      document.getElementById('plan-contract').textContent = v.m1 ? v.m1 + (v.m2 ? ' vs ' + v.m2 : '') : '';
+      document.getElementById('plan-next').textContent = (v.last_bar ? 'last bar ' + v.last_bar.slice(11, 16) : 'no bar yet') +
+        (w.next_check ? ' | next decision ' + w.next_check : '') + (v.ltp != null ? ' | live ' + num(v.ltp, 0) : '');
+      const c = document.getElementById('c-signal'); c.textContent = v.curve || '--'; c.className = 'font-bold ' + curveCls(v.curve);
+      document.getElementById('c-detail').innerHTML = esc(v.spread_method || '') + ' ' + num(v.curve_value, 2) + '<br>bar spread ' + num(v.spread, 0) +
+        ' | live ' + num(v.live_spread, 0) + '<br>mode: ' + esc(v.curve_mode === 'veto' ? 'veto (neutral lets momentum trade)' : 'require (must agree)');
+      const m = document.getElementById('m-trend'); m.textContent = (v.trend || '--') + (v.breakout ? ' + BO' : ''); m.className = 'font-bold ' + sideCls(v.trend);
+      document.getElementById('m-detail').innerHTML = 'MA fast ' + num(w.ma_fast, 0) + ' | slow ' + num(w.ma_slow, 0) + '<br>8-bar range ' + num(w.range_low, 0) + ' - ' + num(w.range_high, 0) +
+        '<br>strength ' + num(v.strength, 2) + ' | daily ' + esc(v.daily || '--');
+      document.getElementById('v-atr').textContent = 'ATR ' + num(v.atr, 1);
+      document.getElementById('v-detail').innerHTML = 'stop ' + num(w.stop_pts, 0) + ' pts | trail ' + num(w.trail_pts, 0) + ' pts<br>' +
+        esc(v.sizing || (w.buy && w.buy.lots != null ? 'size at trigger: ' + w.buy.lots + ' lot(s)' : '--'));
+      const lf = document.getElementById('looking-for');
+      const live = (open || [])[0];
+      if (live && !w.position) {
+        lf.innerHTML = '<div><span class="font-bold ' + sideCls(live.side) + '">IN A ' + esc(live.side) + '</span> x' + live.lots + ' from ' + num(live.entry, 0) +
+          ' | live stop ' + num(live.stop, 0) + '</div><div class="text-slate-400">exits when: the price touches the stop; the stop trails ' + num(w.trail_pts, 0) +
+          ' pts behind the best price; a 15m close flips the trend; the curve turns against it; 23:15 flatten or daily loss limit</div>' +
+          '<div class="text-slate-500">target: ' + esc(w.target || 'none (trailing stop)') + '</div>';
+      } else if (w.position) {
+        const p = w.position;
+        lf.innerHTML = '<div><span class="font-bold ' + sideCls(p.side) + '">IN A ' + esc(p.side) + '</span> x' + p.lots + ' from ' + num(p.entry, 0) +
+          ' | stop ' + num(p.stop, 0) + ' | best ' + num(p.best, 0) + '</div><div class="text-slate-400">exits when: ' + p.exits.map(esc).join('; ') + '</div>' +
+          '<div class="text-slate-500">target: ' + esc(w.target) + '</div>';
+      } else if (w.buy || w.sell) {
+        lf.innerHTML = sideBlock('BUY', w.buy, w) + sideBlock('SELL', w.sell, w) +
+          '<div class="text-slate-500">target: ' + esc(w.target || '--') + '; exits: stop, trail, trend flip' + (v.curve_mode ? ', curve turning' : '') + ', 23:15</div>';
+      } else {
+        lf.textContent = v.ok ? (w.summary || 'Waiting for the first 15-minute close with live data.') : v.why;
+      }
+      document.getElementById('last-decision').innerHTML = v.action ? 'Last decision: <span class="font-bold ' +
+        (v.action === 'ENTER' ? 'text-emerald-300' : (v.action === 'BLOCK' || v.action === 'SKIP' ? 'text-amber-300' : 'text-slate-300')) + '">' +
+        esc(v.action) + '</span> ' + esc(v.why) : esc(v.why || '');
+    }
+
     async function refreshToday() {
       try {
         const d = await (await fetch('/api/v1/today')).json();
         const st = STATE_STYLE[d.state] || ['bg-slate-800 text-slate-300', 'border-slate-700'];
         document.getElementById('state-badge').className = 'px-3 py-1.5 rounded-lg text-sm font-bold font-mono ' + st[0];
         document.getElementById('state-badge').textContent = d.state;
-        document.getElementById('state-banner').className = 'rounded-xl border bg-slate-900/80 p-5 ' + st[1];
+        document.getElementById('state-banner').className = 'rounded-xl border bg-slate-900/80 p-4 ' + st[1];
         document.getElementById('state-text').textContent = d.headline.text;
-        document.getElementById('state-asof').textContent = 'as of ' + d.as_of.replace('T', ' ').slice(11, 19) + ' IST';
+        document.getElementById('state-asof').textContent = 'as of ' + d.as_of.slice(11, 19) + ' IST';
         document.getElementById('gates').innerHTML = d.gates.map((g) =>
           '<span class="px-2 py-1 rounded border ' + (g.ok ? 'border-emerald-500/30 text-emerald-300 bg-emerald-500/5' : 'border-rose-500/40 text-rose-300 bg-rose-500/10') + '">' +
           (g.ok ? '&#10003; ' : '&#10007; ') + esc(g.label) + (g.ok ? '' : ': ' + esc(g.detail)) + '</span>').join('');
-
         const net = document.getElementById('td-net');
-        net.textContent = money(d.today.net_inr);
-        net.className = 'text-2xl font-bold font-mono ' + tone(d.today.net_inr);
+        net.textContent = money(d.today.net_inr); net.className = 'text-2xl font-bold font-mono ' + tone(d.today.net_inr);
         document.getElementById('td-detail').textContent = d.today.trades + ' trade(s) | gross ' + money(d.today.gross_inr) + ' | costs ' + money(d.today.costs_inr);
-        document.getElementById('td-limits').textContent = 'Limits: ' + d.limits.trades_today + ' of ' + d.limits.max_trades + ' trades | day ' + money(d.limits.day_net_inr) + ' (stops at -' + money(d.limits.loss_limit_inr) + ')' + (d.limits.allowed ? '' : ' | ' + d.limits.reason);
-
+        const lr = d.limits.allowed || /already open/.test(d.limits.reason || '') ? '' : ' | ' + d.limits.reason;
+        document.getElementById('td-limits').textContent = 'Daily loss stop at -' + money(d.limits.loss_limit_inr) + ' | day ' + money(d.limits.day_net_inr) + lr;
         document.getElementById('td-open').innerHTML = d.open_positions.length ? d.open_positions.map((p) =>
-          '<div class="text-slate-200 mb-2"><b class="' + (p.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400') + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
-          '<br>in ' + num(p.entry, 2) + ' | now ' + num(p.price, 2) + ' | <span class="' + tone(p.pnl_inr) + '">' + money(p.pnl_inr) + (p.r_now === null ? '' : ' (' + p.r_now + 'R)') + '</span>' +
-          '<br>stop ' + num(p.stop, 0) + (p.stop_moved ? ' (moved from ' + num(p.initial_stop, 0) + ')' : '') + ' | target ' + num(p.target, 0) +
-          (p.last_management ? '<br><span class="text-slate-400">' + esc(p.last_management) + '</span>' : '') + '</div>').join('') : 'No open trade.';
-
-        document.getElementById('engine-view-tbody').innerHTML = d.symbols.length ? d.symbols.map((v) => `
-          <tr class="align-top">
-            <td class="py-2 font-semibold text-white">${esc(v.m1 || v.symbol)}<div class="text-[10px] text-slate-500">${v.ltp == null ? '--' : '₹' + num(v.ltp, 2)} ${esc(v.price_source || '')}</div></td>
-            <td class="py-2 ${v.trend === 'UP' ? 'text-emerald-400' : (v.trend === 'DOWN' ? 'text-rose-400' : 'text-slate-400')}">${esc(v.trend || '--')}${v.breakout ? ' + breakout' : ''}<div class="text-[10px] text-slate-500">strength ${num(v.strength, 2)} | daily ${esc(v.daily || '--')}</div></td>
-            <td class="py-2">${esc(v.curve || '--')}<div class="text-[10px] text-slate-500">${esc(v.spread_method || '')} ${num(v.curve_value, 2)} | live ${num(v.live_spread, 0)} vs ${esc(v.m2 || '--')}</div></td>
-            <td class="py-2">ATR ${num(v.atr, 1)}<div class="text-[10px] text-slate-500">${v.lots ? v.lots + ' lot(s)' : ''} ${esc(v.sizing || '')}</div></td>
-            <td class="py-2 font-semibold">${esc(v.action || '--')}<div class="text-[10px] text-slate-500">bar ${esc((v.last_bar || '').slice(11, 16))}</div></td>
-            <td class="py-2 text-slate-400">${esc(v.why)}</td>
-          </tr>`).join('') : '<tr><td colspan="6" class="py-3 text-slate-500">No cycle has completed yet.</td></tr>';
-
-        document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => '<tr><td class="py-1.5 ' + (t.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400') + '">' + esc(t.side) +
-          '</td><td>' + esc(t.entry) + '</td><td>' + esc(t.exit) + '</td><td>' + esc(t.reason) + '</td><td class="text-right">' + num(t.points, 1) +
-          '</td><td class="text-right">' + money(t.gross_inr) + '</td><td class="text-right text-slate-400">' + money(t.costs_inr) +
-          '</td><td class="text-right font-semibold ' + tone(t.net_inr) + '">' + money(t.net_inr) + '</td></tr>').join('')
+          '<div class="text-slate-200"><b class="' + sideCls(p.side) + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
+          '<br>entry ' + num(p.entry, 2) + ' | now ' + num(p.price, 2) + '<br><span class="' + tone(p.pnl_inr) + '">' + money(p.pnl_inr) + '</span>' +
+          '<br>stop ' + num(p.stop, 0) + (p.stop_moved ? ' <span class="text-sky-300">(trailed from ' + num(p.initial_stop, 0) + ')</span>' : '') +
+          '<br><span class="text-slate-500">no fixed target: ATR trail</span></div>').join('') : 'No open trade.';
+        const v = (d.symbols || [])[0];
+        if (v) renderPlan(v, d.open_positions);
+        document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => '<tr><td class="py-1.5 ' + sideCls(t.side) + '">' + esc(t.side) +
+          '</td><td>' + esc(t.lots ?? '') + '</td><td>' + num(t.entry, 0) + '</td><td>' + num(t.exit, 0) + '</td><td>' + esc(t.reason) + '</td><td class="text-right">' + num(t.points, 1) +
+          '</td><td class="text-right text-slate-400">' + money(t.costs_inr) + '</td><td class="text-right font-semibold ' + tone(t.net_inr) + '">' + money(t.net_inr) + '</td></tr>').join('')
           : '<tr><td colspan="8" class="py-3 text-slate-500">No closed trades today</td></tr>';
         document.getElementById('whatsnew-list').innerHTML = d.whats_new.map((t) => '<li>' + esc(t) + '</li>').join('');
       } catch (err) {
         document.getElementById('state-text').textContent = 'Could not load live status';
-        document.getElementById('state-badge').textContent = 'NO STATUS';
-        console.error('Today summary error:', err);
+        console.error('Today error:', err);
       }
     }
 
-    // Live feeds: newest first, fetched incrementally so a poll costs almost nothing.
+    // ---------------- live chart
+    let chartP = null, chartC = null, S = {}, chartFitted = '';
+    function initCharts() {
+      if (!window.LightweightCharts || chartP) return;
+      const opts = (h) => ({ height: h, layout: { background: { color: 'transparent' }, textColor: '#94a3b8', fontSize: 11 },
+        grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } }, rightPriceScale: { borderColor: '#334155' },
+        timeScale: { borderColor: '#334155', timeVisible: true, secondsVisible: false }, crosshair: { mode: 0 } });
+      chartP = LightweightCharts.createChart(document.getElementById('chart-price'), opts(340));
+      chartC = LightweightCharts.createChart(document.getElementById('chart-curve'), { ...opts(150), leftPriceScale: { visible: true, borderColor: '#334155' } });
+      S.candles = chartP.addCandlestickSeries({ upColor: '#10b981', downColor: '#f43f5e', wickUpColor: '#10b981', wickDownColor: '#f43f5e', borderVisible: false });
+      S.maF = chartP.addLineSeries({ color: '#f59e0b', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+      S.maS = chartP.addLineSeries({ color: '#38bdf8', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+      S.hi = chartP.addLineSeries({ color: '#34d399', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+      S.lo = chartP.addLineSeries({ color: '#fb7185', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+      S.spread = chartC.addLineSeries({ color: '#a78bfa', lineWidth: 1.5, priceScaleId: 'right' });
+      S.value = chartC.addHistogramSeries({ priceScaleId: 'left', priceLineVisible: false });
+      S.lines = [];
+      chartP.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r) chartC.timeScale().setVisibleLogicalRange(r); });
+      new ResizeObserver(() => { chartP.applyOptions({ width: document.getElementById('chart-price').clientWidth }); chartC.applyOptions({ width: document.getElementById('chart-curve').clientWidth }); })
+        .observe(document.getElementById('chart-price'));
+    }
+
+    const tsOf = (iso) => Math.floor(new Date(iso).getTime() / 1000);
+    function nearestBar(bars, t, tf) { const start = t - (t - bars[0].t) % (tf * 60); return start + IST; }
+
+    async function refreshChart() {
+      try {
+        initCharts();
+        const d = await (await fetch('/api/v1/cmv/chart?symbol=CRUDEOILM')).json();
+        const bars = d.bars || [];
+        document.getElementById('chart-empty').classList.toggle('hidden', bars.length > 0);
+        document.getElementById('chart-price').classList.toggle('hidden', bars.length === 0);
+        document.getElementById('chart-curve').classList.toggle('hidden', bars.length === 0);
+        document.getElementById('chart-title').textContent = d.m1 ? d.m1 + ' ' + (d.timeframe_min || 15) + 'm' + (d.m2 ? ' | curve vs ' + d.m2 : '') : '';
+        document.getElementById('chart-status').textContent = (d.ltp != null ? 'live ' + num(d.ltp, 0) + ' | spread ' + num(d.live_spread, 0) + ' | ' : '') +
+          (d.updated_at ? 'updated ' + new Date(d.updated_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }) : (d.status || 'waiting'));
+        if (!chartP || !bars.length) return;
+        const T = (b) => b.t + IST;
+        S.candles.setData(bars.map((b) => ({ time: T(b), open: b.o, high: b.h, low: b.l, close: b.c })));
+        const line = (k) => bars.filter((b) => b[k] != null).map((b) => ({ time: T(b), value: b[k] }));
+        S.maF.setData(line('ma_fast')); S.maS.setData(line('ma_slow')); S.hi.setData(line('range_high')); S.lo.setData(line('range_low'));
+        S.spread.setData(line('spread'));
+        const lvl = d.curve_level || 0.5;
+        S.value.setData(bars.filter((b) => b.curve_value != null).map((b) => ({ time: T(b), value: b.curve_value,
+          color: b.curve_value >= lvl ? '#10b981' : (b.curve_value <= -lvl ? '#f43f5e' : '#64748b') })));
+        S.lines.forEach(([s, l]) => s.removePriceLine(l)); S.lines = [];
+        const pl = (series, price, color, title, style) => { if (price != null) S.lines.push([series, series.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title })]); };
+        S.lines.push([S.value, S.value.createPriceLine({ price: lvl, color: '#10b98180', lineWidth: 1, lineStyle: 2, title: '' })]);
+        S.lines.push([S.value, S.value.createPriceLine({ price: -lvl, color: '#f43f5e80', lineWidth: 1, lineStyle: 2, title: '' })]);
+        pl(S.candles, d.ltp, '#e2e8f0', 'live', 0);
+        const w = d.watch || {};
+        if (w.buy && w.buy.ready) { pl(S.candles, w.buy.trigger, '#34d399', 'BUY >', 1); pl(S.candles, w.buy.stop, '#34d39980', 'buy stop', 3); }
+        if (w.sell && w.sell.ready) { pl(S.candles, w.sell.trigger, '#fb7185', 'SELL <', 1); pl(S.candles, w.sell.stop, '#fb718580', 'sell stop', 3); }
+        (d.open || []).forEach((p) => { pl(S.candles, p.entry, '#38bdf8', p.side + ' entry', 0); pl(S.candles, p.stop, '#f59e0b', 'stop', 1); });
+        const tf = d.timeframe_min || 15, markers = [];
+        (d.trades || []).concat((d.open || []).map((p) => ({ side: p.side, opened_at: p.opened_at, entry_price: p.entry }))).forEach((t) => {
+          if (t.opened_at) markers.push({ time: nearestBar(bars, tsOf(t.opened_at), tf), position: t.side === 'LONG' ? 'belowBar' : 'aboveBar',
+            color: t.side === 'LONG' ? '#10b981' : '#f43f5e', shape: t.side === 'LONG' ? 'arrowUp' : 'arrowDown', text: (t.side === 'LONG' ? 'BUY ' : 'SELL ') + num(t.entry_price, 0) });
+          if (t.closed_at) markers.push({ time: nearestBar(bars, tsOf(t.closed_at), tf), position: 'inBar', color: Number(t.realized_pnl_inr) > 0 ? '#34d399' : '#fb7185',
+            shape: 'circle', text: 'exit ' + num(t.exit_price, 0) });
+        });
+        const key = (d.m1 || '') + ':' + bars[0].t;
+        if (chartFitted !== key) { chartP.timeScale().fitContent(); chartC.timeScale().fitContent(); chartFitted = key; }
+        S.candles.setMarkers(markers.filter((m) => m.time >= bars[0].t + IST && m.time <= bars[bars.length - 1].t + IST).sort((a, b) => a.time - b.time));
+      } catch (err) { console.error('Chart error:', err); }
+    }
+
+    // ---------------- feeds
     const feedItems = { agent: [], market: [] };
     let feedLastId = 0;
     const LEVEL_CLASS = { good: 'text-emerald-300', bad: 'text-rose-300', warn: 'text-amber-300', info: 'text-slate-300' };
-
     function renderFeed(which) {
-      const el = document.getElementById('feed-' + which);
       const items = feedItems[which];
-      el.innerHTML = items.length ? items.map((i) =>
-        '<div class="flex gap-2"><span class="text-slate-600 shrink-0">' + esc(i.ts.slice(11, 19)) + '</span>' +
-        (i.symbol ? '<span class="text-slate-500 shrink-0">' + esc(i.symbol.replace('CRUDEOIL', 'CO')) + '</span>' : '') +
+      document.getElementById('feed-' + which).innerHTML = items.length ? items.map((i) =>
+        '<div class="flex gap-2"><span class="text-slate-600 shrink-0">' + esc(i.ts.slice(11, 16)) + '</span>' +
         '<span class="' + (LEVEL_CLASS[i.level] || 'text-slate-300') + '">' + esc(i.text) + '</span></div>').join('')
         : '<div class="text-slate-500">Nothing yet.</div>';
     }
-
     async function refreshFeed() {
       try {
         const d = await (await fetch('/api/v1/feed?limit=100&since=' + feedLastId)).json();
-        if (d.last_id < feedLastId) { feedItems.agent = []; feedItems.market = []; feedLastId = 0; return refreshFeed(); }  // server restarted
-        if (d.items.length) {
-          for (const it of d.items) (it.kind === 'MARKET' ? feedItems.market : feedItems.agent).push(it);
-          for (const k of ['agent', 'market']) feedItems[k] = feedItems[k].sort((a, b) => b.id - a.id).slice(0, 80);
-        }
+        if (d.last_id < feedLastId) { feedItems.agent = []; feedItems.market = []; feedLastId = 0; return refreshFeed(); }
+        for (const it of d.items) (it.kind === 'MARKET' ? feedItems.market : feedItems.agent).push(it);
+        for (const k of ['agent', 'market']) feedItems[k] = feedItems[k].sort((a, b) => b.id - a.id).slice(0, 80);
         feedLastId = d.last_id;
         renderFeed('agent'); renderFeed('market');
-      } catch (err) {
-        console.error('Feed error:', err);
-      }
+      } catch (err) { console.error('Feed error:', err); }
     }
 
     async function refreshBacktest() {
       try {
         const res = await fetch('/api/v1/backtest/report');
-        if (!res.ok) { document.getElementById('backtest-meta').textContent = 'No backtest stored yet (run research/cmv_backtest.py --bucket).'; return; }
+        if (!res.ok) { document.getElementById('backtest-meta').textContent = 'No backtest stored yet.'; return; }
         const r = await res.json();
         document.getElementById('backtest-meta').textContent = 'Period ' + (r.period || []).join(' to ') + ' | roll ' + (r.roll_date || '--') + ' | ' + (r.note || '');
         document.getElementById('backtest-tbody').innerHTML = Object.entries(r.runs || {}).map(([name, x]) => {
@@ -425,33 +501,27 @@
           return '<tr><td class="py-1.5 text-slate-200">' + esc(name) + '</td><td class="text-right">' + esc(x.trades) + '</td><td class="text-right">' + esc(x.win_pct ?? '--') +
             '</td><td class="text-right">' + num(x.avg_win_pts, 1) + '</td><td class="text-right">' + num(x.avg_loss_pts, 1) + '</td><td class="text-right">' + esc(x.profit_factor ?? '--') +
             '</td><td class="text-right ' + tone(x.net_inr) + '">' + money(x.net_inr) + '</td><td class="text-right text-rose-300">' + money(x.max_drawdown_inr) +
-            '</td><td class="text-slate-400">' + (b.trades ? b.trades + ' trades, ' + num(b.gross_pts, 0) + ' pts (' + money(b.net_inr) + ')' : '--') + '</td></tr>';
+            '</td><td class="text-slate-400">' + (b.trades ? b.trades + ' trades, ' + num(b.gross_pts, 0) + ' pts' : '--') + '</td></tr>';
         }).join('');
-      } catch (err) {
-        document.getElementById('backtest-meta').textContent = 'Could not load the backtest report';
-      }
+      } catch (err) { document.getElementById('backtest-meta').textContent = 'Could not load the backtest report'; }
     }
 
     async function refreshWatchdog() {
       try {
         const w = await (await fetch('/api/v1/watchdog')).json();
-        document.getElementById('watchdog-verdict').textContent = w.verdict + ' | run: ' + w.run + ' | live trades ' + w.live_trades + ', backtest trades ' + (w.backtest_trades ?? '--');
+        document.getElementById('watchdog-verdict').textContent = w.verdict + ' | live ' + w.live_trades + ' vs backtest ' + (w.backtest_trades ?? '--') + ' trades';
         document.getElementById('watchdog-tbody').innerHTML = (w.rows || []).map((x) => '<tr><td class="py-1.5">' + esc(x.metric) + '</td><td class="text-right">' + esc(x.live ?? '--') + '</td><td class="text-right">' + esc(x.backtest ?? '--') + '</td></tr>').join('');
-      } catch (err) {
-        document.getElementById('watchdog-verdict').textContent = 'Could not load the watchdog';
-      }
+      } catch (err) { document.getElementById('watchdog-verdict').textContent = 'Could not load the watchdog'; }
     }
 
     async function refreshAll() {
-      await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus(), refreshBacktest(), refreshWatchdog()]);
+      await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus(), refreshChart(), refreshBacktest(), refreshWatchdog()]);
     }
 
-    if (window.location.search.includes('request_token=')) {
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-
+    if (window.location.search.includes('request_token=')) window.history.replaceState({}, document.title, window.location.pathname);
     refreshAll();
-    setInterval(refreshToday, 10000);
+    setInterval(refreshToday, 5000);
+    setInterval(refreshChart, 5000);
     setInterval(refreshFeed, 5000);
     setInterval(refreshLedger, 15000);
     setInterval(refreshKiteStatus, 30000);
