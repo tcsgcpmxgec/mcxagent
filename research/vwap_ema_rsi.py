@@ -28,7 +28,9 @@ LAST_ENTRY: Final[time] = time(22, 30)
 
 def run(rows5: list[dict[str, Any]], *, first_day: Any, last_day: Any, start: time = time(19, 0),
         stop_atr: float | None = None, ema_n: int = 9, rsi_lo: float = 40.0, rsi_hi: float = 60.0,
-        rsi_exit: float = 75.0, slip: float = 1.0, symbol: str = "CRUDEOILM") -> list[dict[str, Any]]:
+        rsi_exit: float = 75.0, slip: float = 1.0, symbol: str = "CRUDEOILM",
+        allow: Any = None) -> list[dict[str, Any]]:
+    """allow(side, close_time) -> bool: optional trend filter (e.g. 4H MACD + 50 EMA); None = no filter."""
     b = bars_from_rows(rows5, 5)
     e = ema([x.c for x in b], ema_n)
     mult = float(get_multiplier(symbol))
@@ -72,6 +74,8 @@ def run(rows5: list[dict[str, Any]], *, first_day: Any, last_day: Any, start: ti
         elif x.c < x.vwap and x.h >= e[i] > x.c and rsi_ok:
             sg, side = -1.0, "SHORT"
         else:
+            continue
+        if allow is not None and not allow(side, close_t):
             continue
         entry = x.c + sg * slip
         risk = (stop_atr or 1.5) * x.atr
