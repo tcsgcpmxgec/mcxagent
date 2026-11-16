@@ -379,6 +379,22 @@ def range_configs() -> list[tuple[str, engine_config.EngineConfig]]:
     ]
 
 
+def live_configs() -> list[tuple[str, engine_config.EngineConfig]]:
+    """Fifth fixed list: the settings deployed on 2026-11-16 and their nearest alternatives (fixed before any result).
+    The replay uses the plan's stop and target only; the live points trail (breakeven +8, trail 12) is not simulated."""
+    base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY, level_mode="zones")
+    live = replace(base, plan_mode="points", stop_points=30, target_points=50, min_rr=1.5,
+                   range_mode="on", range_target_points=50, range_max_stop_points=30)
+    return [
+        ("L1 LIVE: zones, 30 stop / 50 target + range bounce", live),
+        ("L2 = L1, trend trades only (range off)", replace(live, range_mode="off")),
+        ("L3 = L1, 30 stop / 25 target", replace(live, target_points=25, min_rr=0.8, range_target_points=25)),
+        ("L4 = L1, 20 stop / 30 target", replace(live, stop_points=20, target_points=30, range_max_stop_points=20, range_target_points=30)),
+        ("L5 zones, stop beyond zone / target next zone + range", replace(base, range_mode="on", range_target_points=50, range_max_stop_points=30)),
+        ("L6 reference: raw swing levels, upgraded engine", replace(base, level_mode="raw")),
+    ]
+
+
 def sweep_configs(which: str = "main") -> list[tuple[str, engine_config.EngineConfig]]:
     """Fixed in advance, before looking at any result. Rule-only gate so plan and trend are compared like for like."""
     if which == "scalp":
@@ -387,6 +403,8 @@ def sweep_configs(which: str = "main") -> list[tuple[str, engine_config.EngineCo
         return pa_configs()
     if which == "range":
         return range_configs()
+    if which == "live":
+        return live_configs()
     base = replace(engine_config.EngineConfig(), min_trades_for_prob=RULE_ONLY)
     legacy = replace(engine_config.legacy(), prob_mode="measured", min_trades_for_prob=RULE_ONLY)
     return [
@@ -490,7 +508,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs real
     ap.add_argument("--all", action="store_true", help="replay every stored contract and combine the trades")
     ap.add_argument("--diagnose", action="store_true", help="same signals with friction off, flipped side and random side")
     ap.add_argument("--sweep", action="store_true", help="compare the legacy engine and the upgraded settings (fixed list)")
-    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp", "pa", "range"), help="which fixed list --sweep runs")
+    ap.add_argument("--sweep-set", default="main", choices=("main", "scalp", "pa", "range", "live"), help="which fixed list --sweep runs")
     ap.add_argument("--continuous", action="store_true", help="use the stored continuous series instead of per-contract files")
     ap.add_argument("--out", default="replay_report.json")
     a = ap.parse_args(argv)
