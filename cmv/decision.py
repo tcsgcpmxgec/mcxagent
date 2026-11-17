@@ -12,6 +12,9 @@ On every CLOSED working bar (`on_bar`):
                    sizing under 1 lot: SKIP
                    else ENTER, stop = entry -/+ stop_atr x ATR
 On every live price (`on_price`): stop hit -> EXIT; else trail the stop trail_atr x ATR(at entry) behind the best price.
+Optional staged targets (`on_target`, after on_price, only with targets_atr set): at T1/T2/T3 = entry +/- k x ATR(at entry)
+close that target's share of the lots; the last target closes the rest. The stop, trail and signal exits are unchanged
+and keep managing whatever lots remain.
 Nothing else decides a trade.
 """
 
@@ -39,6 +42,8 @@ class OpenTrade:
     lots: int
     atr: float
     opened_at: datetime | None = None
+    targets_hit: int = 0             # staged targets already taken
+    initial_lots: int = 0            # lots at entry (0 = same as lots)
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,3 +128,37 @@ def on_price(position: OpenTrade, price: float, cfg: CmvConfig) -> tuple[bool, s
         position.stop = round(trail, 2)
         return False, f"trail {cfg.trail_atr:g} ATR behind best {position.best:.2f}", position.stop
     return False, "", None
+
+
+def target_lots(initial_lots: int, n_targets: int) -> list[int]:
+    """Lots each target closes: an even split, the extra lots on the earliest (most reachable) targets.
+    With fewer lots than targets the later targets get none, so 1 lot exits whole at T1."""
+    q, r = divmod(max(initial_lots, 0), n_targets)
+    return [q + (1 if i < r else 0) for i in range(n_targets)]
+
+
+def target_prices(position: OpenTrade, cfg: CmvConfig) -> list[float]:
+    sgn = 1.0 if position.side == "LONG" else -1.0
+    return [round(position.entry + sgn * k * position.atr, 2) for k in cfg.target_levels()] if position.atr > 0 else []
+
+
+def on_target(position: OpenTrade, price: float, cfg: CmvConfig) -> tuple[int, str]:
+    """(lots to close now, reason). Call after on_price returned no exit. Takes every target the price has reached
+    (a gap can pass more than one); the last target closes all remaining lots. Updates targets_hit."""
+    prices = target_prices(position, cfg)
+    if not prices or position.lots <= 0:
+        return 0, ""
+    sgn = 1.0 if position.side == "LONG" else -1.0
+    plan = target_lots(position.initial_lots or position.lots, len(prices))
+    close, hit = 0, []
+    while position.targets_hit < len(prices) and sgn * (price - prices[position.targets_hit]) >= 0:
+        i = position.targets_hit
+        close += plan[i]
+        hit.append(f"T{i + 1} {prices[i]:.2f}")
+        position.targets_hit += 1
+    if not hit:
+        return 0, ""
+    if position.targets_hit >= len(prices):
+        close = position.lots
+    close = min(close, position.lots)
+    return close, f"target {', '.join(hit)} ({cfg.targets_atr} ATR) reached at {price:.2f}: close {close} lot(s)"
