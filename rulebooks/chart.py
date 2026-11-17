@@ -87,12 +87,31 @@ def day_chart(bars: Sequence[Bar], day: date) -> dict[str, Any]:
             tags.append("new day high")
         if newlo:
             tags.append("new day low")
-        if rng > 0 and newhi and up_w >= 0.3 * rng:
-            tags.append(f"upper-wick rejection {up_w / rng:.0%}")
-        if rng > 0 and newlo and lo_w >= 0.3 * rng:
-            tags.append(f"lower-wick rejection {lo_w / rng:.0%}")
+        # wick tags on any candle, as on the chart page: wick >= 30% of the range and >= 8 pts
+        if rng > 0 and up_w >= 0.3 * rng and up_w >= 8:
+            tags.append(f"upper-wick rejection {up_w / rng:.0%}" + (" at the day high" if newhi else ""))
+        if rng > 0 and lo_w >= 0.3 * rng and lo_w >= 8:
+            tags.append(f"lower-wick rejection {lo_w / rng:.0%}" + (" at the day low" if newlo else ""))
         if abs(b.c - b.o) >= 0.8 * a:
-            tags.append("big green" if b.c > b.o else "big red")
+            tags.append(f"big {'green' if b.c > b.o else 'red'} body {b.c - b.o:+.0f}")
+        # closes through the levels: session ranges once they are set, prior-day high / low / close
+        pc = day_bars[k - 1].c if k else (prev["c"] if prev else b.o)
+        tm = b.start.astimezone(IST_TZ).time()
+        for name, t0, t1 in SESSIONS[:2]:
+            if tm >= t1:
+                sb = [x for x in day_bars if t0 <= x.start.astimezone(IST_TZ).time() < t1]
+                if sb:
+                    rh, rl = max(x.h for x in sb), min(x.l for x in sb)
+                    if b.c > rh >= pc:
+                        tags.append(f"close above {name} range high {rh:.0f}")
+                    if b.c < rl <= pc:
+                        tags.append(f"close below {name} range low {rl:.0f}")
+        if prev:
+            for lab, lv in (("prior high", prev["h"]), ("prior close", prev["c"]), ("prior low", prev["l"])):
+                if b.c > lv >= pc:
+                    tags.append(f"close above {lab} {lv:.0f}")
+                if b.c < lv <= pc:
+                    tags.append(f"close below {lab} {lv:.0f}")
         if prev8 and b.c > max(x.h for x in prev8):
             tags.append("close above 2h high")
         if prev8 and b.c < min(x.l for x in prev8):

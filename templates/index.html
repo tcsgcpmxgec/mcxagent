@@ -726,7 +726,7 @@
         if (t.closed_at) { const x = barOf(d.bars || [], t.closed_at, 20); if (x) tr[x] = (tr[x] ? tr[x] + '; ' : '') + t.book + ' exit ' + p0(t.exit); } });
       const rows = (d.bars || []).map((b) => {
         const said = [...b.tags, sw[b.t] ? 'swing ' + sw[b.t] : '', sig[b.t] || '', tr[rbT(b.t)] || ''].filter(Boolean);
-        const key = !!(sw[b.t] || sig[b.t] || tr[rbT(b.t)] || b.tags.some((x) => /rejection|big|2h/.test(x)));
+        const key = !!(sw[b.t] || sig[b.t] || tr[rbT(b.t)] || b.tags.some((x) => /rejection|big|2h|range|prior/.test(x)));
         if (only && !key) return '';
         return '<tr data-t="' + rbT(b.t) + '" class="cursor-pointer hover:bg-slate-800/60 border-b border-slate-800/60' + (tr[rbT(b.t)] ? ' bg-sky-950/40' : '') + (RB.sel === rbT(b.t) ? ' outline outline-1 outline-yellow-400' : '') + '"><td class="py-0.5">' + hm(b.t) + '</td><td class="text-right">' + p0(b.o) + '</td><td class="text-right">' + p0(b.h) +
           '</td><td class="text-right">' + p0(b.l) + '</td><td class="text-right ' + (b.c >= b.o ? 'text-emerald-300' : 'text-rose-300') + '">' + p0(b.c) + '</td><td class="text-right">' + b.range +
