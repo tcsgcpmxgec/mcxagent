@@ -33,6 +33,13 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     ev = e.get("event")
     sym = str(e.get("symbol") or "")
     if ev == "PAPER_OPENED":
+        if e.get("engine") in ("REJ", "SES"):
+            name = "Rejection" if e.get("engine") == "REJ" else "Session breakout"
+            plan = ("no target, flat at 23:15" if e.get("engine") == "REJ"
+                    else "extended targets every 1x India range, candle exit once up 3 ATR")
+            why = str(e.get("reason") or "").split(" | ")[0].split(": ", 1)[-1]
+            return [("TRADE", "good", sym, f"{e.get('engine')} ({name}) OPENED {e.get('side')} {sym} x{e.get('lots')} at "
+                                          f"{_n(e.get('entry'), 0)} | stop {_n(e.get('stop'), 0)} | {plan} | {why[:140]}")]
         if e.get("engine") == "GEM":
             c = e.get("context") or {}
             return [("AI", "good", sym, f"Gemini book OPENED {e.get('side')} {sym} x{e.get('lots')} at {_n(e.get('entry'), 2)} | "
@@ -54,6 +61,12 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
             return [("AI", "good" if float(net or 0) > 0 else "bad", sym,
                      f"Gemini book CLOSED {e.get('side')} {sym}: {e.get('exit_reason')} at {_n(e.get('exit_price'), 2)} | "
                      f"{_inr(net)} net{costs} | {rel}{extra}")]
+        if setup.startswith(("rej|", "ses|")):
+            book = setup[:3].upper()
+            pts = e.get("realized_points")
+            return [("TRADE", "good" if float(net or 0) > 0 else "bad", sym,
+                     f"{book} CLOSED {e.get('side')} {sym}: {str(e.get('exit_reason') or '').lower().replace('_', ' ')} at "
+                     f"{_n(e.get('exit_price'), 0)} | {_n(pts, 0)} pts, {_inr(net)} net{costs}{extra}")]
         eng = "VER " if setup.startswith("ver") else "CMV "
         return [("TRADE", "good" if float(net or 0) > 0 else "bad", sym,
                  f"{eng}CLOSED {e.get('side')} {sym}: {e.get('exit_reason')} at {_n(e.get('exit_price'), 2)} | "
@@ -61,6 +74,9 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     if ev == "TRADE_MANAGED":
         if e.get("action") == "MOVE_STOP" and str(e.get("reason") or "").startswith("Gemini"):
             return [("AI", "info", sym, f"Gemini book stop {_n(e.get('old_stop'), 1)} -> {_n(e.get('new_stop'), 1)}: {e.get('reason')}")]
+        if e.get("action") == "MOVE_STOP" and str(e.get("reason") or "").startswith("Session breakout"):
+            return [("TRADE", "good", sym, f"SES stop {_n(e.get('old_stop'), 0)} -> {_n(e.get('new_stop'), 0)}: "
+                                          f"{str(e.get('reason')).split(': ', 1)[-1]}")]
         if e.get("action") == "MOVE_STOP":
             return [("TRADE", "info", sym, f"Moved {sym} stop {_n(e.get('old_stop'))} -> {_n(e.get('new_stop'))}: {e.get('reason')}")]
         return [("TRADE", "warn", sym, f"Exiting {sym}: {e.get('reason')}")]
@@ -90,6 +106,15 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
             return []
         level = {"ENTER": "good", "EXIT": "info", "BLOCK": "warn"}.get(str(act), "info")
         return [("AGENT", level, sym, f"VER {act} {e.get('side') or ''}: {e.get('reason')}".replace("  ", " "))]
+    if ev == "RULEBOOK_DECISION":
+        act = str(e.get("action"))
+        if act in ("ENTER", "EXIT", "TARGET"):  # shown by OPENED / CLOSED / stop moved
+            return []
+        book = str(e.get("book") or "").upper()
+        return [("AGENT", "warn", sym, f"{book or 'Rule books'} {str(e.get('bar_start') or '')[11:16]} {act}: "
+                                       f"{str(e.get('reason') or '')[:180]}".replace(" :", ":"))]
+    if ev == "RULEBOOK_MARKET":
+        return [("MARKET", "info", sym, str(x)) for x in e.get("lines") or []]
     if ev == "GEM_DECISION":
         act = str(e.get("action"))
         if act in ("NONE", "HOLD", "ENTER", "REVERSE"):  # entries show as "Gemini book OPENED"

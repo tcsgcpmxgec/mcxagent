@@ -130,6 +130,56 @@ class LiveBookTests(unittest.TestCase):
         self.assertEqual(s["books"]["ses"]["all"]["trades"], 1)
 
 
+class FeedTests(unittest.TestCase):
+    def test_17_nov_feed_lines_and_looking_for(self):
+        from core import narrator
+        rb, events, _, clock = make()
+        seen = {}
+        orig = rb._after_bar
+
+        def spy(sym, bars, day, atrs, today):
+            orig(sym, bars, day, atrs, today)
+            seen[f"{day[-1].start:%H:%M}"] = {k: v.get("looking") for k, v in rb.report.items()}
+        rb._after_bar = spy
+        replay(rb, clock)
+        market = [x for e in events if e.get("event") == "RULEBOOK_MARKET" for x in e["lines"]]
+        self.assertIn("India range set 7851-7929 (78 pts): session breakout buys a close above, sells a close below, until 18:30", market)
+        self.assertTrue(any(x.startswith("Rejection setup: 12:30 new day low 7851 with a 22-pt lower wick") for x in market))
+        self.assertIn("Closed 7943 above the India range high 7929", market)
+        self.assertTrue(any("Swing HH 8072 (higher high) confirmed" in x for x in market))
+        self.assertIn("BUY if a candle closes above 7875", seen["12:30"]["rej"])
+        self.assertEqual(seen["14:00"]["ses"], "BUY on a 15m close above 7929 / SELL on a 15m close below 7851 until 18:30")
+        self.assertTrue(seen["16:00"]["ses"].startswith("holding LONG from 7944, stop 7850, next target T1 8007"))
+        lines = [x for e in events for x in narrator.narrate_journal(e)]
+        opened = [x[3] for x in lines if "OPENED" in x[3]]
+        self.assertTrue(opened[0].startswith("REJ (Rejection) OPENED LONG CRUDEOILM x1 at 7,911 | stop 7,850 | no target"))
+        self.assertTrue(opened[1].startswith("SES (Session breakout) OPENED LONG"))
+        self.assertTrue(any(x[3].startswith("SES stop 7,850 -> 7,944") for x in lines))
+        self.assertTrue(any(x[3].startswith("SES CLOSED LONG CRUDEOILM: candle exit at 8,04") for x in lines))
+        self.assertFalse(any("CMV OPENED" in x[3] or "CMV CLOSED" in x[3] for x in lines))
+
+    def test_today_counts_every_book(self):
+        from datetime import datetime
+        from core import today as today_mod
+        rb, _, main, clock = make()
+        import datetime as _dt
+
+        class C(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return clock["now"].astimezone(tz)
+        with mock.patch("services.redis_client.datetime", C):
+            replay(rb, clock)
+        out = today_mod.build_today(now=clock["now"], kite={"session_state": "ACTIVE"}, redis_backend="memory", news={},
+                                    open_positions=[], closed_trades=[], baseline_capital_inr=40000.0, market_open=True,
+                                    books={k.upper(): {"open": v.list_open_positions(), "closed": v.list_closed_trades()}
+                                           for k, v in rb.books.items()})
+        self.assertEqual(out["today"]["trades"], 2)
+        self.assertEqual(set(out["today"]["by_book"]), {"REJ", "SES"})
+        self.assertEqual({t["engine"].split("-")[0] for t in out["closed_today"]}, {"REJ", "SES"})
+        self.assertGreater(out["today"]["net_inr"], 0)
+
+
 class ChartTests(unittest.TestCase):
     def test_day_chart_reads_17_nov_like_the_chart_page(self):
         from rulebooks.chart import day_chart

@@ -129,9 +129,13 @@
           <select id="rb-day" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-slate-200"></select>
         </div>
       </div>
+      <div id="rb-looking" class="space-y-0.5 text-[11px] font-mono text-slate-300 mb-2"></div>
       <div id="rb-levels" class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-slate-300 mb-2"></div>
       <div id="rb-toggles" class="flex flex-wrap gap-1.5 mb-2 text-[11px]"></div>
-      <div id="rb-hover" class="text-[11px] font-mono text-slate-400 mb-1 min-h-[1rem]">Hover a candle for its range and wicks.</div>
+      <div class="flex flex-wrap justify-between gap-2 mb-1">
+        <div id="rb-hover" class="text-[11px] font-mono text-slate-400 min-h-[1rem]">Hover a candle for its range and wicks.</div>
+        <div id="rb-live" class="text-[11px] font-mono text-slate-400"></div>
+      </div>
       <div id="rb-chart" class="w-full" style="height:460px"></div>
       <div id="rb-empty" class="hidden my-2 rounded-lg border border-slate-700 bg-slate-950/60 text-sm text-slate-300 py-10 text-center"></div>
       <div class="flex flex-wrap gap-3 text-[10px] font-mono text-slate-400 mt-2">
@@ -195,11 +199,12 @@
           <div id="td-open" class="text-xs font-mono text-slate-400">No open trade.</div>
         </div>
         <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
-          <h2 class="text-sm font-semibold text-white mb-1">Today (after costs)</h2>
+          <h2 class="text-sm font-semibold text-white mb-1">Today (after costs, all books)</h2>
           <div id="td-net" class="text-2xl font-bold font-mono text-white">--</div>
           <div id="td-detail" class="text-[11px] font-mono text-slate-500 mt-1"></div>
           <div id="td-limits" class="text-[11px] font-mono text-slate-400 mt-1"></div>
           <div class="grid grid-cols-2 gap-y-1 text-xs font-mono mt-3 pt-3 border-t border-slate-800">
+            <span class="text-slate-500 col-span-2 text-[10px]">CMV book</span>
             <span class="text-slate-400">Equity</span><span id="kpi-equity" class="text-right text-white">--</span>
             <span class="text-slate-400">Capital</span><span id="kpi-capital" class="text-right text-slate-300">--</span>
             <span class="text-slate-400">Realized (net)</span><span id="kpi-realized" class="text-right">--</span>
@@ -461,19 +466,23 @@
           (g.ok ? '&#10003; ' : '&#10007; ') + esc(g.label) + (g.ok ? '' : ': ' + esc(g.detail)) + '</span>').join('');
         const net = document.getElementById('td-net');
         net.textContent = money(d.today.net_inr); net.className = 'text-2xl font-bold font-mono ' + tone(d.today.net_inr);
-        document.getElementById('td-detail').textContent = d.today.trades + ' trade(s) | gross ' + money(d.today.gross_inr) + ' | costs ' + money(d.today.costs_inr);
+        const bb = d.today.by_book || {};
+        document.getElementById('td-detail').innerHTML = esc(d.today.trades + ' trade(s), all books | gross ' + money(d.today.gross_inr) + ' | costs ' + money(d.today.costs_inr)) +
+          (Object.keys(bb).length ? '<br>' + Object.entries(bb).map(([k, v]) => esc(k) + ' ' + v.trades + ' tr <span class="' + tone(v.net_inr) + '">' + money(v.net_inr) + '</span>' + (v.open ? ' (open)' : '')).join(' · ') : '');
         const lr = d.limits.allowed || /already open/.test(d.limits.reason || '') ? '' : ' | ' + d.limits.reason;
-        document.getElementById('td-limits').textContent = 'Daily loss stop at -' + money(d.limits.loss_limit_inr) + ' | day ' + money(d.limits.day_net_inr) + lr;
+        document.getElementById('td-limits').textContent = 'CMV book: daily loss stop at -' + money(d.limits.loss_limit_inr) + ' | day ' + money(d.limits.day_net_inr) + lr;
         document.getElementById('td-open').innerHTML = d.open_positions.length ? d.open_positions.map((p) =>
           '<div class="text-slate-200 mb-2"><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">' + esc(p.engine || 'CMV') + '</span> <b class="' + sideCls(p.side) + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
           '<br>entry ' + num(p.entry, 2) + ' | now ' + num(p.price, 2) + '<br><span class="' + tone(p.pnl_inr) + '">' + money(p.pnl_inr) + '</span>' +
           '<br>stop ' + num(p.stop, 0) + (p.stop_moved ? ' <span class="text-sky-300">(trailed from ' + num(p.initial_stop, 0) + ')</span>' : '') +
           '<br><span class="text-slate-500">' + (p.engine === 'VER' ? 'exit: VWAP cross, RSI 80/20 or ATR stop'
+            : p.engine === 'REJ' ? 'rejection: stop at the day extreme, no target, flat at 23:15'
+            : p.engine === 'SES' ? 'session breakout: extended targets every 1x India range (see the Rule books chart), candle exit once up 3 ATR'
             : (p.targets && p.targets.length
               ? 'targets ' + p.targets.map((t, i) => 'T' + (i + 1) + ' ' + num(t, 0) + (i < p.targets_hit ? ' &#10003;' : '')).join(' | ') + ' + ATR trail'
               : 'no fixed target: ATR trail')) + '</span></div>').join('') : 'No open trade.';
         const v = (d.symbols || [])[0];
-        if (v) renderPlan(v, (d.open_positions || []).filter((p) => p.engine !== 'VER'));
+        if (v) renderPlan(v, (d.open_positions || []).filter((p) => !['VER', 'REJ', 'SES'].includes(p.engine)));
         if (v) renderVer(v.ver || {});
         document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => '<tr><td class="py-1.5 text-slate-300">' + esc(t.engine || 'CMV') + '</td><td class="' + sideCls(t.side) + '">' + esc(t.side) +
           '</td><td>' + esc(t.lots ?? '') + '</td><td>' + num(t.entry, 0) + '</td><td>' + num(t.exit, 0) + '</td><td>' + esc(t.reason) + '</td><td class="text-right">' + num(t.points, 1) +
@@ -620,10 +629,14 @@
       const bars = d.bars || [];
       RB.extra.forEach((s) => RB.chart.removeSeries(s)); RB.extra = [];
       RB.lines.forEach((l) => RB.S.c.removePriceLine(l)); RB.lines = [];
-      RB.S.c.setData(bars.map((b) => ({ time: rbT(b.t), open: b.o, high: b.h, low: b.l, close: b.c })));
+      const cs = bars.map((b) => ({ time: rbT(b.t), open: b.o, high: b.h, low: b.l, close: b.c }));
+      const f = d.forming;  // the candle still forming, from live prices (display only)
+      if (f) cs.push({ time: rbT(f.t), open: f.o, high: f.h, low: f.l, close: f.c, color: '#94a3b880', wickColor: '#cbd5e1', borderColor: f.c >= f.o ? RB_COL.up : RB_COL.down });
+      RB.S.c.setData(cs);
       const ma = (k) => RB.show.ma ? bars.filter((b) => b[k] != null).map((b) => ({ time: rbT(b.t), value: b[k] })) : [];
       RB.S.ma20.setData(ma('ma20')); RB.S.ma40.setData(ma('ma40'));
       const pl = (price, color, title, style) => { if (price != null) RB.lines.push(RB.S.c.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title })); };
+      if (d.live && d.ltp != null) pl(d.ltp, '#f8fafc', 'LIVE', 0);
       const span = (from, to) => bars.filter((b) => b.t >= from && (!to || b.t <= to)).map((b) => rbT(b.t));
       const last = bars.length ? bars[bars.length - 1].t : null;
       if (RB.show.ranges) (d.ranges || []).forEach((r) => { const ts = span(r.from, r.to); if (!ts.length) return;
@@ -711,7 +724,8 @@
       }).join('');
       document.getElementById('rb-table').innerHTML = rows || '<tr><td colspan="11" class="text-slate-500 py-1">No candles.</td></tr>';
     }
-    async function refreshRb() {
+    async function refreshRb(auto) {
+      if (auto === true && RB.data && RB.data.live === false && RB.day) return;
       try {
         rbInit();
         const q = RB.day ? '&day=' + encodeURIComponent(RB.day) : '';
@@ -735,7 +749,14 @@
           const st = await (await fetch('/api/rulebooks/status')).json();
           document.getElementById('rb-books').textContent = st.enabled ? Object.entries(st.books || {}).map(([k, b]) =>
             k.toUpperCase() + ' today ' + ((b.today || {}).trades || 0) + ' tr ' + fmtINR((b.today || {}).net_inr).replace('.00', '') + ' · all ' + fmtINR((b.all || {}).net_inr).replace('.00', '')).join('  |  ') : 'rule books off';
+          document.getElementById('rb-looking').innerHTML = st.enabled ? Object.entries(st.books || {}).map(([k, b]) =>
+            '<div><span style="color:' + (RB_COL[k.toUpperCase()] || '#e2e8f0') + '">' + esc(k.toUpperCase()) + ' (' + esc(b.rule) + ')</span> looking for: ' +
+            esc(b.looking || 'waiting for the first 15-minute close') + '</div>').join('') : '';
         } catch (e) {}
+        const lv2 = document.getElementById('rb-live');
+        lv2.innerHTML = d.live ? '<span class="text-emerald-400">&#9679; live</span> ' + (d.ltp != null ? p0(d.ltp) : '') +
+          (d.forming ? ' | candle now O ' + p0(d.forming.o) + ' H ' + p0(d.forming.h) + ' L ' + p0(d.forming.l) : '') +
+          (d.updated_at ? ' | ' + new Date(d.updated_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }) : '') : 'past day';
         rbDraw(); rbCards(); rbTable();
       } catch (err) { console.error('Rule book chart error:', err); }
     }
@@ -809,7 +830,7 @@
     setInterval(refreshLedger, 15000);
     setInterval(refreshKiteStatus, 30000);
     setInterval(refreshWatchdog, 60000);
-    setInterval(refreshRb, 15000);
+    setInterval(() => refreshRb(true), 5000);
   </script>
 </body>
 </html>

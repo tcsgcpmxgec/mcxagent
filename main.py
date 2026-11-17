@@ -607,6 +607,8 @@ async def get_today_summary() -> dict[str, Any]:
         market_open=is_mcx_market_open(),
         runner=runner.state.to_dict(),
         connection=runner.connection_status(),
+        books={b.upper(): {"open": brc.list_open_positions(), "closed": brc.list_closed_trades(limit=200)}
+               for b, brc in runner.rules.books.items()},
     )
 
 

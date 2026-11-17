@@ -125,6 +125,10 @@ class RuleBooks:
                 except Exception as exc:  # noqa: BLE001 - one book must never stop the other or CMV
                     logger.warning("rule book %s error: %s", book, exc)
                     self.report.setdefault(book, {})["error"] = f"{type(exc).__name__}: {exc}"[:200]
+            try:
+                self._after_bar(sym, bars, day, atrs, today)
+            except Exception as exc:  # noqa: BLE001 - the feed lines must never stop trading
+                logger.warning("rule book market lines failed: %s", exc)
         return self._rep(sym, ltp)
 
     def _rep(self, sym: str, ltp: float) -> dict[str, Any]:
@@ -137,6 +141,83 @@ class RuleBooks:
                                                  "opened_at": str(pos[0].opened_at)} if pos else None)})
             out[book] = dict(r)
         return out
+
+    def _after_bar(self, sym: str, bars: list[Bar], day: list[Bar], atrs: list[float], today) -> None:
+        """What each book is waiting for now (dashboard), and the market lines of this candle (market feed)."""
+        if not day:
+            return
+        from rulebooks.chart import day_chart
+        b = day[-1]
+        end = b.end.astimezone(IST_TZ).strftime("%H:%M")
+        r = sg_mod.india_range(day)
+        for book in self.books:
+            pos = self.positions(book, sym)
+            taken = self._sides_today(book, sym, today)
+            if pos:
+                p = pos[0]
+                look = f"holding {p.side} from {float(p.entry_price):.0f}, stop {float(p.stop_loss):.0f}"
+                if book == "rej":
+                    look += " (day extreme), no target, flat at 23:15"
+                elif r:
+                    hi, lo = r
+                    sg = 1 if p.side == "LONG" else -1
+                    lvl, step = (hi if sg > 0 else lo), hi - lo
+                    best = max([float(p.entry_price)] + [x.h for x in day]) if sg > 0 else min([float(p.entry_price)] + [x.l for x in day])
+                    n = max(0, int(sg * (best - lvl) // step)) if step > 0 else 0
+                    look += f", next target T{n + 1} {lvl + sg * (n + 1) * step:.0f}; candle exit once up 3 ATR"
+            elif book == "rej":
+                if end > "22:30":
+                    look = "no new entries after 22:30"
+                else:
+                    arm = {k: v for k, v in sg_mod.rejection_armed(day, atrs).items() if k not in taken}
+                    look = " | ".join(f"{'BUY' if k == 'LONG' else 'SELL'} if a candle closes {'above' if k == 'LONG' else 'below'} "
+                                      f"{v['level']:.0f} within {v['candles_left']} candle(s) ({v['why']})" for k, v in arm.items()) or \
+                        "waiting for a 2-ATR move, then a long wick (>= 30%) at a new day high or low"
+            else:
+                if r is None or end <= "13:30":
+                    look = f"India range building: {r[1]:.0f}-{r[0]:.0f} so far; breakout window 13:30-18:30" if r else "India range building"
+                elif end > "18:30":
+                    look = "breakout window closed for today (13:30-18:30)"
+                else:
+                    hi, lo = r
+                    opts = [f"BUY on a 15m close above {hi:.0f}" if "LONG" not in taken else "",
+                            f"SELL on a 15m close below {lo:.0f}" if "SHORT" not in taken else ""]
+                    look = " / ".join(x for x in opts if x) + " until 18:30" if any(opts) else "both sides already traded today"
+            self.report.setdefault(book, {})["looking"] = look
+        # market lines for this candle
+        d = day_chart(bars, today)
+        rows = d.get("bars") or []
+        if not rows:
+            return
+        last = rows[-1]
+        lines = []
+        for rg in d.get("ranges", []):
+            if (rg["name"] == "India" and end == "13:30") or (rg["name"] == "Europe" and end == "18:30"):
+                lines.append(f"{rg['name']} range set {rg['l']:.0f}-{rg['h']:.0f} ({rg['h'] - rg['l']:.0f} pts)"
+                             + (": session breakout buys a close above, sells a close below, until 18:30" if rg["name"] == "India" else
+                                ": the US session's first levels"))
+        if r and "13:30" < end <= "18:30":
+            hi, lo = r
+            prev_c = day[-2].c if len(day) > 1 else b.c
+            if b.c > hi >= prev_c:
+                lines.append(f"Closed {b.c:.0f} above the India range high {hi:.0f}")
+            if b.c < lo <= prev_c:
+                lines.append(f"Closed {b.c:.0f} below the India range low {lo:.0f}")
+        for side, v in sg_mod.rejection_armed(day, atrs).items():
+            if v["candles_left"] == sg_mod.REJ_CONFIRM_BARS:
+                lines.append(f"Rejection setup: {v['why']}; confirms on a close {'above' if side == 'LONG' else 'below'} {v['level']:.0f} "
+                             f"within 4 candles")
+        if "close above 2h high" in last["tags"] or "close below 2h low" in last["tags"]:
+            up = "close above 2h high" in last["tags"]
+            lines.append(f"Closed {b.c:.0f} {'above' if up else 'below'} the 2-hour range; immediate range now "
+                         f"{last['imm_l']:.0f}-{last['imm_h']:.0f}")
+        two_back = rows[-3]["t"] if len(rows) >= 3 else None
+        for sw in d.get("swings", []):
+            if sw["t"] == two_back and sw["label"] not in ("H", "L"):
+                name = {"HH": "higher high", "LH": "lower high", "HL": "higher low", "LL": "lower low"}[sw["label"]]
+                lines.append(f"Swing {sw['label']} {sw['price']:.0f} ({name}) confirmed at the {sw['t'][11:16]} candle")
+        if lines:
+            self.o.journal.record({"event": "RULEBOOK_MARKET", "symbol": sym, "bar_start": b.start.isoformat(), "lines": lines})
 
     def _manage_price(self, book: str, sym: str, ltp: float, now: datetime) -> None:
         pos = self.positions(book, sym)
@@ -320,6 +401,17 @@ class RuleBooks:
                                "log": str(p.management_log or "")[-300:]})
         # merge partial exits of one CMV trade is not needed for display: each close is shown as its own exit
         out["trades"] = sorted(trades, key=lambda t: t["opened_at"])
+        # live: the candle still forming (from the engine's live prices, display only) and the last price
+        rep = (getattr(getattr(self.o, "state", None), "last_reports", None) or {}).get(sym, {})
+        f = (getattr(self.o, "_forming", None) or {}).get(sym)
+        rows = out.get("bars") or []
+        if f and rows and d == bars[-1].start.astimezone(IST_TZ).date():
+            fs = datetime.fromtimestamp(f["t"], IST_TZ)
+            if fs.date() == d and fs > parse_timestamp(rows[-1]["t"]):
+                out["forming"] = {"t": fs.isoformat(), "o": f["o"], "h": f["h"], "l": f["l"], "c": f["c"]}
+        out["ltp"] = rep.get("ltp")
+        out["updated_at"] = rep.get("timestamp")
+        out["live"] = d == self.o._clock().astimezone(IST_TZ).date()
         self._trade_paths(out)
         for sgl in out.get("signals", []):  # was the signal traded by its book (filled within 10 minutes of the close)?
             ft = parse_timestamp(sgl["fill_t"])
@@ -339,7 +431,7 @@ class RuleBooks:
             td = [t for t in closed_t if (parse_timestamp(t.get("closed_at")) or datetime.min.replace(tzinfo=IST_TZ))
                   .astimezone(IST_TZ).date() == today]
             s = rc.get_portfolio_summary()
-            out["books"][book] = {"rule": NAMES[book], "equity_inr": s.get("current_equity_inr"),
+            out["books"][book] = {"rule": NAMES[book], "looking": self.report.get(book, {}).get("looking"), "equity_inr": s.get("current_equity_inr"),
                                   "open_pnl_inr": s.get("unrealized_pnl_inr"), "all": book_stats(closed_t),
                                   "today": book_stats(td), "last": self.report.get(book, {})}
         return out

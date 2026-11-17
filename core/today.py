@@ -112,14 +112,32 @@ def build_today(
     market_open: bool,
     runner: dict[str, Any] | None = None,
     connection: dict[str, Any] | None = None,
+    books: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    """books: the other paper books, e.g. {"REJ": {"open": [...], "closed": [...]}}. Their trades are shown and
+    counted in today's totals; the daily-loss limit and the kill-switch line stay CMV's own book."""
     ist = now.astimezone(IST_TZ)
     today = ist.date()
-    todays = [t for t in closed_trades if _trade_day(t, today)]
+    books = books or {}
+    by_book: dict[str, dict[str, Any]] = {}
+    for t in [t for t in closed_trades if _trade_day(t, today)]:
+        k = str(t.get("setup") or "cmv").split("|")[0].upper()
+        x = by_book.setdefault(k, {"trades": 0, "net_inr": 0.0})
+        x["trades"] += 1; x["net_inr"] += float(t.get("realized_pnl_inr") or 0)
+    extra_closed, extra_open = [], []
+    for name, b in books.items():
+        x = by_book.setdefault(name, {"trades": 0, "net_inr": 0.0})
+        for t in b.get("closed") or []:
+            if _trade_day(t, today):
+                extra_closed.append(t); x["trades"] += 1; x["net_inr"] += float(t.get("realized_pnl_inr") or 0)
+        extra_open += list(b.get("open") or [])
+        x["open"] = len(b.get("open") or [])
+    todays = sorted([t for t in closed_trades if _trade_day(t, today)] + extra_closed, key=lambda t: str(t.get("closed_at") or ""))
     gross = sum(float(t.get("gross_pnl_inr", t.get("realized_pnl_inr", 0.0)) or 0.0) for t in todays)
     costs = sum(float(t.get("costs_inr", 0.0) or 0.0) for t in todays)
     net = sum(float(t.get("realized_pnl_inr", 0.0) or 0.0) for t in todays)
-    unreal = sum(float(getattr(p, "unrealized_pnl_inr", 0.0) or 0.0) for p in open_positions)
+    unreal = sum(float(getattr(p, "unrealized_pnl_inr", 0.0) or 0.0) for p in open_positions)  # CMV's book (limits)
+    all_open = list(open_positions) + extra_open
     block = entry_block(closed_trades=closed_trades, open_positions=len(open_positions), unrealized_inr=unreal,
                         baseline_capital_inr=baseline_capital_inr, now=now)
 
@@ -139,8 +157,9 @@ def build_today(
     elif stalled:
         age = "never" if cycle_age_s is None else f"{cycle_age_s // 60} min ago"
         headline = {"level": "stop", "text": f"Engine is not cycling (last cycle {age}). Check the service logs."}
-    elif open_positions:
-        headline = {"level": "go", "text": f"In a paper trade ({len(open_positions)} open). Stop and ATR trail are managed live."}
+    elif all_open:
+        names = ", ".join(sorted({str(getattr(p, "strategy_tag", "") or "cmv").split("|")[0].upper() for p in all_open}))
+        headline = {"level": "go", "text": f"In a paper trade ({len(all_open)} open: {names}). Stops are managed on every live price."}
     elif block:
         headline = {"level": "wait", "text": f"Paused: {block}."}
     else:
@@ -158,7 +177,7 @@ def build_today(
          "detail": "kill switch ON" if kill_switch_on() else (block or "within limits")},
     ]
     permission_closed = [g for g in gates if not g["ok"]]
-    if open_positions:
+    if all_open:
         state = "IN A TRADE"
     elif any(g["id"] in ("data", "market", "engine") for g in permission_closed):
         state = "NOT OBSERVING"
@@ -181,8 +200,9 @@ def build_today(
         "limits": {"allowed": not block, "reason": block, "trades_today": len(todays),
                    "day_net_inr": round(day_realized_inr(closed_trades, now), 2),
                    "loss_limit_inr": round(MAX_DAILY_LOSS_FRACTION * baseline_capital_inr, 2)},
-        "today": {"trades": len(todays), "gross_inr": round(gross, 2), "costs_inr": round(costs, 2), "net_inr": round(net, 2)},
-        "open_positions": [position_view(p) for p in open_positions],
+        "today": {"trades": len(todays), "gross_inr": round(gross, 2), "costs_inr": round(costs, 2), "net_inr": round(net, 2),
+                  "by_book": {k: {**v, "net_inr": round(v["net_inr"], 2)} for k, v in sorted(by_book.items())}},
+        "open_positions": [position_view(p) for p in all_open],
         "closed_today": [
             {"engine": "-".join(x for x in (str(t.get("setup") or "cmv").split("|")[0].upper(),
                                             (str(t.get("setup") or "").split("|") + ["", "", "", ""])[3]) if x), "symbol": t.get("symbol"), "side": t.get("side"), "lots": t.get("lots"), "entry": t.get("entry_price"), "exit": t.get("exit_price"),

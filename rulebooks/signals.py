@@ -162,3 +162,31 @@ def candle_exit(day: Sequence[Bar], atrs: Sequence[float], side: str, entry: flo
                 f"{'low' if sg > 0 else 'high'} {(day[i - 1].l if sg > 0 else day[i - 1].h):.0f} "
                 f"(trade ran {sg * (best - entry):.0f} pts >= {CANDLE_EXIT_ATR:g} ATR)")
     return ""
+
+
+def rejection_armed(day: Sequence[Bar], atrs: Sequence[float]) -> dict[str, dict]:
+    """Rejection setups still waiting for their confirming close after the LAST bar of `day` (same rules as
+    rejection_signals): side -> {"level", "candles_left", "why"}."""
+    armed: dict[str, tuple[int, float, str]] = {}
+    dhi = dlo = 0.0
+    for i, b in enumerate(day):
+        if i == 0:
+            dhi, dlo = b.h, b.l
+        newhi, newlo = b.h > dhi, b.l < dlo
+        dhi, dlo = max(dhi, b.h), min(dlo, b.l)
+        a, rng = atrs[i], b.h - b.l
+        if rng > 0 and newhi and (dhi - dlo) >= REJ_MOVE_ATR * a and (b.h - max(b.o, b.c)) >= REJ_WICK * rng:
+            armed["SHORT"] = (i, b.l, f"{b.start:%H:%M} new day high {b.h:.0f} with a {b.h - max(b.o, b.c):.0f}-pt upper wick")
+        if rng > 0 and newlo and (dhi - dlo) >= REJ_MOVE_ATR * a and (min(b.o, b.c) - b.l) >= REJ_WICK * rng:
+            armed["LONG"] = (i, b.h, f"{b.start:%H:%M} new day low {b.l:.0f} with a {min(b.o, b.c) - b.l:.0f}-pt lower wick")
+        if newhi and not (armed.get("SHORT") and armed["SHORT"][0] == i):
+            armed.pop("SHORT", None)
+        if newlo and not (armed.get("LONG") and armed["LONG"][0] == i):
+            armed.pop("LONG", None)
+    n = len(day) - 1
+    out = {}
+    for side, (i, lvl, why) in armed.items():
+        left = REJ_CONFIRM_BARS - (n - i)
+        if left > 0:
+            out[side] = {"level": lvl, "candles_left": left, "why": why}
+    return out
