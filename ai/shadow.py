@@ -4,7 +4,8 @@
    next-hour prediction and, with a position, the stop it would use. Journal AI_OPINION.
 2. Trade watch (between bars, `on_price` every engine cycle): while a CMV position is open, Gemini is asked again when
    the live price has moved AI_WATCH_MOVE_ATR x ATR since the last ask, or comes within AI_WATCH_NEAR_STOP_ATR x ATR of
-   the stop: HOLD / TIGHTEN_STOP / EXIT_NOW plus a 30-minute prediction. Journal AI_TRADE_ADVICE.
+   the stop: HOLD / TIGHTEN_STOP / EXIT_NOW plus a 30-minute prediction. Journal AI_TRADE_ADVICE (book CMV). The same
+   watch runs on the Gemini book's own position (book GEM); ai.gem_engine executes that advice on the Gemini book only.
 3. Live scoring (ai.tracker, from the prices the engine sees):
    AI_PREDICTION_CHECK  every prediction at its horizon: direction right? price stayed inside the predicted range?
    AI_TRADE_CHECK       every closed CMV trade: was the entry verdict right (CONFIRM on a winner / REJECT on a loser),
@@ -12,7 +13,8 @@
    Today's counts are in status() (dashboard Gemini panel).
 
 The model runs on one background worker thread (the engine never waits); at most MAX_PENDING calls are queued and
-extra ones are journaled as SKIPPED_BUSY. Every outcome is journaled. Nothing here opens, sizes, moves or closes a trade.
+extra ones are journaled as SKIPPED_BUSY. Every outcome is journaled. Nothing here opens, sizes, moves or closes a trade;
+ai.gem_engine reads AI_OPINION / AI_TRADE_ADVICE from the journal and trades the separate Gemini book.
 
 Settings (env):
   AI_SHADOW_ENABLED        false   turn the layer on
@@ -175,7 +177,8 @@ class AiShadow:
 
     # ------------------------------------------------------------------ 1. bar check
     def submit(self, *, rec: dict[str, Any], bars: list[Any], days: list[Any], headlines: Callable[[], list[dict[str, Any]]] | None = None,
-               position: dict[str, Any] | None = None, plan: dict[str, Any] | None = None) -> bool:
+               position: dict[str, Any] | None = None, plan: dict[str, Any] | None = None,
+               gem_position: dict[str, Any] | None = None) -> bool:
         """Called by the engine right after a CMV_DECISION is journaled. Returns at once; never raises."""
         if not self.enabled:
             return False
@@ -184,15 +187,18 @@ class AiShadow:
             with self._lock:
                 self._ctx[sym] = {"bars": list(bars)[-8:], "rec": dict(rec)}
             key = {"event": "AI_OPINION", "symbol": sym, "bar_start": rec.get("bar_start"), "bar_end": rec.get("bar_end"),
-                   "model": self.model, "engine_action": rec.get("action"), "engine_side": rec.get("side") or ""}
-            return self._queue(key, self._run, rec, list(bars), list(days), headlines, position, plan, self._clock())
+                   "model": self.model, "engine_action": rec.get("action"), "engine_side": rec.get("side") or "",
+                   "ltp": rec.get("ltp"), "atr": rec.get("atr")}
+            return self._queue(key, self._run, rec, list(bars), list(days), headlines, position, plan, self._clock(),
+                               gem_position)
         except Exception as exc:  # noqa: BLE001 - the layer must never touch the engine
             logger.warning("Gemini submit failed: %s", exc)
             return False
 
     def _run(self, key: dict[str, Any], rec: dict[str, Any], bars: list[Any], days: list[Any],
              headlines: Callable[[], list[dict[str, Any]]] | None, position: dict[str, Any] | None,
-             plan: dict[str, Any] | None = None, made_at: datetime | None = None) -> None:
+             plan: dict[str, Any] | None = None, made_at: datetime | None = None,
+             gem_position: dict[str, Any] | None = None) -> None:
         t0 = self._timer()
         out: dict[str, Any] = dict(key)
         try:
@@ -202,7 +208,8 @@ class AiShadow:
                     news = headlines() or []
                 except Exception as exc:  # noqa: BLE001 - news is optional context
                     out["news_error"] = f"{type(exc).__name__}: {exc}"[:160]
-            facts = opinion.build_facts(rec=rec, bars=bars, days=days, headlines=news, position=position, plan=plan)
+            facts = opinion.build_facts(rec=rec, bars=bars, days=days, headlines=news, position=position, plan=plan,
+                                        gem_position=gem_position)
             prompt = opinion.build_prompt(facts)
             out["prompt_sha"] = opinion.prompt_sha(opinion.SYSTEM, prompt)
             out["n_bars"], out["n_headlines"] = len(facts["bars_15m_oldest_first"]), len(facts["news_headlines"])
@@ -236,10 +243,14 @@ class AiShadow:
                                                                source="bar suggested_stop")
 
     # ------------------------------------------------------------------ 2. live prices: scoring + trade watch
-    def on_price(self, symbol: str, price: float, positions: list[dict[str, Any]]) -> None:
-        """Every engine cycle with the live M1 price and the open CMV positions of `symbol`. Cheap; never raises."""
+    def on_price(self, symbol: str, price: float, positions: list[dict[str, Any]], book: str = "CMV") -> None:
+        """Every engine cycle with the live M1 price and the open positions of `symbol` in `book` (CMV, or GEM for the
+        Gemini book: watched the same way, but prediction scoring and stop-advice tracking run only on the CMV call).
+        Cheap; never raises."""
         if not self.enabled:
             return
+        if book != "CMV":
+            return self._on_price_book(symbol, price, positions, book)
         try:
             now = self._clock()
             checks: list[dict[str, Any]] = []
@@ -275,8 +286,9 @@ class AiShadow:
                 self.journal.record(c)
             if ask:
                 pos, trigger = ask
-                key = {"event": "AI_TRADE_ADVICE", "symbol": symbol, "trade_id": pos["trade_id"], "model": self.model,
-                       "price": round(price, 2), "trigger": trigger, "cmv_stop": pos["stop"], "side": pos["side"]}
+                key = {"event": "AI_TRADE_ADVICE", "book": "CMV", "symbol": symbol, "trade_id": pos["trade_id"],
+                       "model": self.model, "price": round(price, 2), "trigger": trigger, "cmv_stop": pos["stop"],
+                       "side": pos["side"]}
                 with self._lock:
                     ctx = dict(self._ctx.get(symbol) or {})
                     recent = list(self._prices.get(symbol) or [])
@@ -284,18 +296,42 @@ class AiShadow:
         except Exception as exc:  # noqa: BLE001
             logger.warning("Gemini on_price failed: %s", exc)
 
-    def _watch_step(self, symbol: str, price: float, now: datetime, positions: list[dict[str, Any]]) -> tuple[dict[str, Any], str] | None:
-        """Track the open position; return (position, trigger) when Gemini should be asked now. Caller holds the lock."""
+    def _on_price_book(self, symbol: str, price: float, positions: list[dict[str, Any]], book: str) -> None:
+        """Trade watch on another book's position (the Gemini book). Its advice is executed by that book's engine."""
+        try:
+            now = self._clock()
+            with self._lock:
+                self._roll_day()
+                ask = self._watch_step(symbol, price, now, positions, wkey=f"{book}:{symbol}")
+            if ask:
+                pos, trigger = ask
+                key = {"event": "AI_TRADE_ADVICE", "book": book, "symbol": symbol, "trade_id": pos["trade_id"],
+                       "model": self.model, "price": round(price, 2), "trigger": trigger, "stop": pos["stop"],
+                       "side": pos["side"]}
+                with self._lock:
+                    ctx = dict(self._ctx.get(symbol) or {})
+                    recent = list(self._prices.get(symbol) or [])
+                self._queue(key, self._run_trade, symbol, price, pos, trigger, recent, ctx, now, book)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Gemini on_price (%s) failed: %s", book, exc)
+
+    def _watch_step(self, symbol: str, price: float, now: datetime, positions: list[dict[str, Any]],
+                    wkey: str | None = None) -> tuple[dict[str, Any], str] | None:
+        """Track the open position; return (position, trigger) when Gemini should be asked now. Caller holds the lock.
+        wkey None = the CMV position of `symbol` (stop advice is tracked against CMV's exit); else another book."""
+        cmv = wkey is None
+        wkey = wkey or symbol
         if not positions:
-            self._watch.pop(symbol, None)
+            self._watch.pop(wkey, None)
             return None
         pos = positions[0]
         tid = str(pos["trade_id"])
-        self.stops.open(trade_id=tid, symbol=symbol, side=pos["side"], entry=float(pos["entry"]))
-        w = self._watch.get(symbol)
+        if cmv:
+            self.stops.open(trade_id=tid, symbol=symbol, side=pos["side"], entry=float(pos["entry"]))
+        w = self._watch.get(wkey)
         if w is None or w["trade_id"] != tid:
-            w = self._watch[symbol] = {"trade_id": tid, "last_px": float(pos["entry"]), "last_at": now, "asks": 0,
-                                       "near_stop_level": None}
+            w = self._watch[wkey] = {"trade_id": tid, "last_px": float(pos["entry"]), "last_at": now, "asks": 0,
+                                     "near_stop_level": None}
         w["position"] = pos
         atr = float(pos.get("atr") or 0)
         if not self.watch or atr <= 0 or w["asks"] >= self.watch_max:
@@ -318,23 +354,26 @@ class AiShadow:
         return dict(pos), trigger
 
     def _run_trade(self, key: dict[str, Any], symbol: str, price: float, pos: dict[str, Any], trigger: str,
-                   recent: list[dict[str, Any]], ctx: dict[str, Any], made_at: datetime) -> None:
+                   recent: list[dict[str, Any]], ctx: dict[str, Any], made_at: datetime, book: str = "CMV") -> None:
         t0 = self._timer()
         out: dict[str, Any] = dict(key)
+        system = advice_mod.SYSTEM if book == "CMV" else advice_mod.SYSTEM_GEM
         try:
             facts = advice_mod.build_facts(symbol=symbol, now=made_at.strftime("%Y-%m-%d %H:%M:%S"), price=price,
                                            position=pos, trigger=trigger, recent_prices=recent,
-                                           bars=ctx.get("bars") or [], last_decision=ctx.get("rec"))
+                                           bars=ctx.get("bars") or [], last_decision=ctx.get("rec"), owner=book)
             prompt = advice_mod.build_prompt(facts)
-            out["prompt_sha"] = opinion.prompt_sha(advice_mod.SYSTEM, prompt)
-            text, usage = self._ask(prompt, advice_mod.SYSTEM, advice_mod.SCHEMA)
+            out["prompt_sha"] = opinion.prompt_sha(system, prompt)
+            text, usage = self._ask(prompt, system, advice_mod.SCHEMA)
             out.update(advice_mod.parse(text, facts))
             out.update(status="OK", usage=usage)
             with self._lock:
                 out["prediction_tracked"] = self.predictions.add(
                     symbol=symbol, source="trade_watch", made_at=made_at, minutes=30, price=price,
                     atr=float(pos.get("atr") or 0), pred=out.get("next_30min"), ref=str(pos["trade_id"]))
-                if out["action"] == "EXIT_NOW":
+                if book != "CMV":
+                    pass  # executed by the Gemini book's engine from the journal; not compared with CMV's exit
+                elif out["action"] == "EXIT_NOW":
                     self.stops.add(str(pos["trade_id"]), kind="EXIT_NOW", at=made_at, price=price, source="trade watch")
                 elif out["action"] == "TIGHTEN_STOP":
                     self.stops.add(str(pos["trade_id"]), kind="TIGHTEN", at=made_at, price=price, level=out["new_stop"],

@@ -4,7 +4,9 @@ Asked between bars when the live price has moved enough (see ai.shadow: AI_WATCH
   action     HOLD (keep CMV's stop) / TIGHTEN_STOP (new_stop, strictly between CMV's stop and the live price) / EXIT_NOW
   next_30min prediction: direction and expected high / low over the next 30 minutes (scored live)
 Validated here: a TIGHTEN_STOP whose new_stop is not between the stop and the price is turned into HOLD and flagged.
-Advice is never executed. ai.tracker scores it when the trade closes: exit where Gemini said vs where CMV actually exited.
+Advice on a CMV position is never executed. ai.tracker scores it when the trade closes: exit where Gemini said vs where
+CMV actually exited. Advice on a Gemini-book position (owner="GEM", ai.gem_engine) IS executed on that book: TIGHTEN_STOP
+moves its stop, EXIT_NOW closes it. The stop can never be widened.
 """
 
 from __future__ import annotations
@@ -26,6 +28,16 @@ SYSTEM: Final[str] = (
     "Your advice is recorded and scored against what the market does; it does not change the trade."
 )
 
+SYSTEM_GEM: Final[str] = (
+    "You manage YOUR OWN open paper position in the Gemini book (a separate paper account next to a rule-based engine, "
+    "CMV) on MCX crude oil futures (CRUDEOILM, INR per barrel) in the live market. The price has just moved enough to "
+    "ask you again. Your answer is EXECUTED on this position: HOLD (keep the stop), TIGHTEN_STOP (give new_stop, "
+    "strictly between the current stop and the live price; a stop can never be widened) or EXIT_NOW (close at the live "
+    "price). Lock in profit when the move looks done and cut the trade before the stop when it looks wrong. "
+    "Then predict the next 30 minutes from the live price: direction (SIDEWAYS = a net move under a quarter of the ATR) "
+    "and the highest and lowest price you expect. Use ONLY the facts; copy every number in your reasons from them."
+)
+
 SCHEMA: Final[dict[str, Any]] = {
     "type": "OBJECT",
     "properties": {
@@ -41,13 +53,14 @@ SCHEMA: Final[dict[str, Any]] = {
 
 
 def build_facts(*, symbol: str, now: str, price: float, position: dict[str, Any], trigger: str,
-                recent_prices: list[dict[str, Any]], bars: list[Any], last_decision: dict[str, Any] | None) -> dict[str, Any]:
+                recent_prices: list[dict[str, Any]], bars: list[Any], last_decision: dict[str, Any] | None,
+                owner: str = "CMV") -> dict[str, Any]:
     side, entry = position["side"], float(position["entry"])
     sgn = 1 if side == "LONG" else -1
     atr = float(position.get("atr") or 0)
     return {
         "symbol": symbol, "now_ist": now, "live_price": round(price, 2), "why_asked_now": trigger,
-        "position": {"side": side, "entry": round(entry, 2), "cmv_stop": round(float(position["stop"]), 2),
+        "position": {"side": side, "entry": round(entry, 2), ("cmv_stop" if owner == "CMV" else "stop"): round(float(position["stop"]), 2),
                      "best_price": round(float(position.get("best") or entry), 2), "lots": position.get("lots"),
                      "atr_at_entry": round(atr, 2), "open_points": round(sgn * (price - entry), 2),
                      "targets_left": position.get("targets") or [], "opened_at": position.get("opened_at")},
@@ -86,7 +99,7 @@ def parse(raw: str, facts: dict[str, Any]) -> dict[str, Any]:
             x = float(d.get("new_stop"))
         except (TypeError, ValueError):
             x = None
-        stop = float(pos["cmv_stop"])
+        stop = float(pos["cmv_stop"] if "cmv_stop" in pos else pos["stop"])
         ok = x is not None and ((pos["side"] == "LONG" and stop < x < px) or (pos["side"] == "SHORT" and px < x < stop))
         if ok:
             new_stop = round(x, 2)

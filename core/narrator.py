@@ -33,6 +33,11 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     ev = e.get("event")
     sym = str(e.get("symbol") or "")
     if ev == "PAPER_OPENED":
+        if e.get("engine") == "GEM":
+            c = e.get("context") or {}
+            return [("AI", "good", sym, f"Gemini book OPENED {e.get('side')} {sym} x{e.get('lots')} at {_n(e.get('entry'), 2)} | "
+                                        f"stop {_n(e.get('stop'), 1)} | {c.get('relation')} (CMV {c.get('cmv_action')} "
+                                        f"{c.get('cmv_side') or ''}) | {str(c.get('cmv_missing') or '')[:140]}".replace(" )", ")"))]
         if e.get("engine") == "VER":
             return [("TRADE", "good", sym, f"VER OPENED {e.get('side')} {sym} x{e.get('lots')} at {_n(e.get('entry'), 2)} | "
                                           f"exit on VWAP cross, RSI 80/20 or the ATR stop | slippage {_n(e.get('slippage_points'), 1)} pt")]
@@ -43,11 +48,19 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
         net = e.get("realized_pnl_inr")
         extra = f" | {e['managed_reason']}" if e.get("managed_reason") else ""
         costs = f", costs {_inr(e.get('costs_inr'))}" if e.get("costs_inr") else ""
-        eng = "VER " if str(e.get("setup") or "").startswith("ver") else "CMV "
+        setup = str(e.get("setup") or "")
+        if setup.startswith("gem"):
+            rel = setup.split("|")[1] if "|" in setup else ""
+            return [("AI", "good" if float(net or 0) > 0 else "bad", sym,
+                     f"Gemini book CLOSED {e.get('side')} {sym}: {e.get('exit_reason')} at {_n(e.get('exit_price'), 2)} | "
+                     f"{_inr(net)} net{costs} | {rel}{extra}")]
+        eng = "VER " if setup.startswith("ver") else "CMV "
         return [("TRADE", "good" if float(net or 0) > 0 else "bad", sym,
                  f"{eng}CLOSED {e.get('side')} {sym}: {e.get('exit_reason')} at {_n(e.get('exit_price'), 2)} | "
                  f"{_inr(net)} net ({_n(e.get('realized_r_multiple'), 2)}R{costs}){extra}")]
     if ev == "TRADE_MANAGED":
+        if e.get("action") == "MOVE_STOP" and str(e.get("reason") or "").startswith("Gemini"):
+            return [("AI", "info", sym, f"Gemini book stop {_n(e.get('old_stop'), 1)} -> {_n(e.get('new_stop'), 1)}: {e.get('reason')}")]
         if e.get("action") == "MOVE_STOP":
             return [("TRADE", "info", sym, f"Moved {sym} stop {_n(e.get('old_stop'))} -> {_n(e.get('new_stop'))}: {e.get('reason')}")]
         return [("TRADE", "warn", sym, f"Exiting {sym}: {e.get('reason')}")]
@@ -77,6 +90,12 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
             return []
         level = {"ENTER": "good", "EXIT": "info", "BLOCK": "warn"}.get(str(act), "info")
         return [("AGENT", level, sym, f"VER {act} {e.get('side') or ''}: {e.get('reason')}".replace("  ", " "))]
+    if ev == "GEM_DECISION":
+        act = str(e.get("action"))
+        if act in ("NONE", "HOLD", "ENTER", "REVERSE"):  # entries show as "Gemini book OPENED"
+            return []
+        return [("AI", "warn" if act in ("SKIP", "BLOCK") else "info", sym,
+                 f"Gemini book {str(e.get('bar_start') or '')[11:16]} bar: {act} {e.get('side') or ''}: {str(e.get('reason') or '')[:180]}")]
     if ev == "AI_OPINION":  # live second opinion: shown and scored, never acted on
         bar = str(e.get("bar_start") or "")[11:16]
         if e.get("status") != "OK":
@@ -120,8 +139,11 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
         p30 = e.get("next_30min") or {}
         pred = f" | next 30m {p30.get('direction')} {_n(p30.get('expected_low'))}-{_n(p30.get('expected_high'))}" if p30 else ""
         why = "; ".join(e.get("reasons") or [])[:160]
+        if e.get("book") == "GEM":
+            what = f"TIGHTEN stop {_n(e.get('stop'), 1)} -> {_n(e.get('new_stop'), 1)}" if act == "TIGHTEN_STOP" else act
+        who = "Gemini book" if e.get("book") == "GEM" else "Gemini"
         return [("AI", "warn" if act != "HOLD" else "info", sym,
-                 f"Gemini {tm} trade watch ({e.get('side')} @ {_n(e.get('price'), 1)}): {what}{pred} | {why}")]
+                 f"{who} {tm} trade watch ({e.get('side')} @ {_n(e.get('price'), 1)}): {what}{pred} | {why}")]
     if ev == "AI_PREDICTION_CHECK":
         if e.get("status") != "OK":
             return []

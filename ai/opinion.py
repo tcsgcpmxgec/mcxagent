@@ -9,12 +9,15 @@ On every closed CMV bar the model reviews the engine's live decision and answers
                (scored live by ai.tracker against the prices the engine sees)
   suggested_stop  the stop it would use now when CMV enters or holds (scored at the trade's close: would it have
                exited better or worse than CMV's own stop and exits?)
+  trade_stop   the stop for Gemini's OWN stance when it is LONG or SHORT. The Gemini paper book (ai.gem_engine, a separate
+               paper account) trades the stance with this stop; code checks it and sizes the trade
+  cmv_missing  one short sentence: what CMV's rules miss on this bar (empty when nothing)
 Derived here in code, never taken from the model:
   * engine_stance   - what CMV wants after this bar (ENTER LONG -> LONG, HOLD SHORT -> SHORT, EXIT/NONE/BLOCK/SKIP -> FLAT)
   * agrees          - ai stance == engine stance
   * would_veto      - CMV said ENTER and the AI's verdict is REJECT (the only thing a later veto mode could act on)
   * unsupported_numbers - prices/levels quoted in the AI's reasons that are not in the facts we sent (a hallucination check)
-Nothing here opens, sizes or closes a trade.
+Nothing here opens, sizes or closes a trade (ai.gem_engine trades the Gemini book; CMV's trades never change).
 """
 
 from __future__ import annotations
@@ -56,12 +59,14 @@ SCHEMA: Final[dict[str, Any]] = {
             "required": ["price", "kind"]}},
         "next_hour": PREDICTION_SCHEMA,
         "suggested_stop": {"type": "NUMBER"},
+        "trade_stop": {"type": "NUMBER"},
+        "cmv_missing": {"type": "STRING"},
         "reasons": {"type": "ARRAY", "items": {"type": "STRING"}},
         "risk_flags": {"type": "ARRAY", "items": {"type": "STRING"}},
     },
     "required": ["verdict", "stance", "confidence", "stop_view", "target_view", "next_hour", "reasons"],
     "propertyOrdering": ["verdict", "stance", "confidence", "stop_view", "target_view", "key_levels", "next_hour",
-                         "suggested_stop", "reasons", "risk_flags"],
+                         "suggested_stop", "trade_stop", "cmv_missing", "reasons", "risk_flags"],
 }
 
 SYSTEM: Final[str] = (
@@ -74,7 +79,12 @@ SYSTEM: Final[str] = (
     "next_hour: predict the next 60 minutes from the last price: direction (SIDEWAYS = a net move under a quarter of "
     "atr_15m), and the highest and lowest price you expect. suggested_stop: only when CMV enters or holds a position, "
     "the stop price you would use right now (it may equal CMV's stop). "
-    "Your answer is recorded, shown next to CMV's decision and scored when trades close; it does not place trades. "
+    "Your stance is also traded in a SEPARATE paper account, the Gemini book (CMV's trades never change): LONG or SHORT "
+    "opens or keeps a Gemini position, FLAT closes it. Its job is to catch profitable moves CMV's rules miss and to "
+    "avoid stops CMV takes, so trade only when you see a real edge. When your stance is LONG or SHORT give trade_stop: "
+    "the protective stop for YOUR position (below the price for LONG, above for SHORT, normally 0.5 to 3 atr_15m away). "
+    "gemini_position in the facts is the Gemini book's open position, if any. cmv_missing: one short sentence on what "
+    "CMV's rules miss on this bar, or empty. Your answer is recorded and scored live. "
     "Use ONLY the facts in the JSON you are given. Do not use any price, level or event you remember from elsewhere. "
     "If the facts are not enough to prefer a side, answer FLAT. "
     "Every number you write in a reason must be copied from the facts. Keep at most 3 short reasons. "
@@ -114,7 +124,8 @@ def engine_stance(action: str, side: str) -> str:
 
 
 def build_facts(*, rec: dict[str, Any], bars: Iterable[Any], days: Iterable[Any], headlines: Iterable[dict[str, Any]] = (),
-                position: dict[str, Any] | None = None, plan: dict[str, Any] | None = None) -> dict[str, Any]:
+                position: dict[str, Any] | None = None, plan: dict[str, Any] | None = None,
+                gem_position: dict[str, Any] | None = None) -> dict[str, Any]:
     """The only information the model sees. `rec` is the CMV_DECISION journal record of the bar just closed."""
     bl = list(bars)[-BARS_SENT:]
     dl = list(days)[-DAYS_SENT:]
@@ -138,6 +149,7 @@ def build_facts(*, rec: dict[str, Any], bars: Iterable[Any], days: Iterable[Any]
             "plan": plan or None,
         },
         "open_position": position,
+        "gemini_position": gem_position,
         "news_headlines": [{"title": h.get("title"), "source": h.get("source"), "published": h.get("published")}
                            for h in list(headlines)[:HEADLINES_SENT]],
     }
@@ -146,7 +158,7 @@ def build_facts(*, rec: dict[str, Any], bars: Iterable[Any], days: Iterable[Any]
 def build_prompt(facts: dict[str, Any]) -> str:
     return ("Facts (JSON):\n" + json.dumps(facts, separators=(",", ":"), default=str)
             + "\n\nIs CMV's decision on this bar right? Give your verdict, the position you would want now, your view of "
-              "CMV's stop and targets, and the levels you are watching.")
+              "CMV's stop and targets, the levels you are watching and, for a LONG or SHORT stance, your trade_stop.")
 
 
 def prompt_sha(system: str, prompt: str) -> str:
@@ -273,8 +285,12 @@ def parse(raw: str, facts: dict[str, Any]) -> dict[str, Any]:
     es = engine_stance(str(eng.get("decision") or ""), str(eng.get("side") or ""))
     pred, pred_err = check_prediction(d.get("next_hour"), facts.get("last_price"), eng.get("atr_15m"))
     stop, stop_err = check_stop(d.get("suggested_stop"), es, facts.get("last_price"), eng.get("atr_15m"))
-    own = [x for x in (pred or {}).values() if isinstance(x, float)] + ([stop] if stop is not None else [])
-    unsupported = [x for x in unsupported_numbers(reasons + flags, facts)
+    tstop, tstop_err = check_stop(d.get("trade_stop"), stance, facts.get("last_price"), eng.get("atr_15m"))
+    if stance in ("LONG", "SHORT") and d.get("trade_stop") is None:
+        tstop_err = "no trade_stop for a LONG/SHORT stance"
+    missing = str(d.get("cmv_missing") or "").strip()[:240]
+    own = [x for x in (pred or {}).values() if isinstance(x, float)] + [x for x in (stop, tstop) if x is not None]
+    unsupported = [x for x in unsupported_numbers(reasons + flags + ([missing] if missing else []), facts)
                    if not any(abs(x - k) <= max(abs(k) * NUM_TOLERANCE, 0.01) for k in own)]
     return {
         "verdict": verdict, "stance": stance, "confidence": round(conf, 3), "stop_view": stop_view,
@@ -283,5 +299,6 @@ def parse(raw: str, facts: dict[str, Any]) -> dict[str, Any]:
         "would_veto": eng.get("decision") == "ENTER" and verdict == "REJECT",
         "next_hour": pred, "prediction_error": pred_err or None,
         "suggested_stop": stop, "suggested_stop_error": stop_err or None,
+        "trade_stop": tstop, "trade_stop_error": tstop_err or None, "cmv_missing": missing,
         "unsupported_numbers": invented + unsupported,
     }

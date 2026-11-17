@@ -252,6 +252,8 @@ class MemorystoreRedisClient:
         redis_client: Any | None = None,
         initial_capital_inr: Decimal = INITIAL_PAPER_CAPITAL_INR,
         max_tick_buffer: int = DEFAULT_TICK_BUFFER_SIZE,
+        book: str = "",
+        capital_env: str = "PAPER_CAPITAL_INR",
     ) -> None:
         self.host = host or os.getenv("REDIS_HOST", "127.0.0.1")
         self.port = int(port or os.getenv("REDIS_PORT", "6379"))
@@ -260,6 +262,15 @@ class MemorystoreRedisClient:
         self._client = redis_client
         self.initial_capital_inr = Decimal(str(initial_capital_inr)).quantize(Decimal("0.01"))
         self.max_tick_buffer = max_tick_buffer
+        # A separate paper account in the same Redis: "" is the main (CMV/VER) book; e.g. "gem" keeps its own capital,
+        # open positions and closed trades under mcx:paper:gem:*. Ticks are shared by every book.
+        self.book = book.strip().lower()
+        self.capital_env = capital_env
+
+    def book_client(self, book: str, *, initial_capital_inr: Decimal | float, capital_env: str) -> "MemorystoreRedisClient":
+        """Another paper book on the same Redis connection (or the same in-memory fallback store)."""
+        return MemorystoreRedisClient(redis_client=self.client, initial_capital_inr=Decimal(str(initial_capital_inr)),
+                                      max_tick_buffer=self.max_tick_buffer, book=book, capital_env=capital_env)
 
     @property
     def client(self) -> Any:
@@ -301,17 +312,14 @@ class MemorystoreRedisClient:
         base = normalize_base_symbol(symbol)
         return f"{KEY_PREFIX}:last_tick:{base}"
 
-    @staticmethod
-    def _capital_key() -> str:
-        return f"{KEY_PREFIX}:paper:capital_state"
+    def _capital_key(self) -> str:
+        return f"{KEY_PREFIX}:paper{':' + self.book if self.book else ''}:capital_state"
 
-    @staticmethod
-    def _positions_hash_key() -> str:
-        return f"{KEY_PREFIX}:paper:open_positions"
+    def _positions_hash_key(self) -> str:
+        return f"{KEY_PREFIX}:paper{':' + self.book if self.book else ''}:open_positions"
 
-    @staticmethod
-    def _closed_trades_list_key() -> str:
-        return f"{KEY_PREFIX}:paper:closed_trades"
+    def _closed_trades_list_key(self) -> str:
+        return f"{KEY_PREFIX}:paper{':' + self.book if self.book else ''}:closed_trades"
 
     def buffer_tick(
         self,
@@ -386,7 +394,7 @@ class MemorystoreRedisClient:
             if force_reset:
                 self.client.delete(self._positions_hash_key())
                 self.client.delete(self._closed_trades_list_key())
-        elif os.getenv("PAPER_CAPITAL_INR"):
+        elif os.getenv(self.capital_env):
             # Configured capital differs from the stored baseline: add the difference to the baseline and to the
             # realized capital (a deposit or withdrawal), so past trades and their P&L are kept.
             raw = self.client.hgetall(cap_key)

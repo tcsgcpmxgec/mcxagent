@@ -226,6 +226,17 @@
           <div id="gemini-review" class="text-slate-200 whitespace-pre-line">No review yet (runs at the daily close).</div>
         </div>
       </div>
+      <div id="gem-book" class="hidden mt-3 bg-slate-950/60 border border-indigo-900/60 rounded-lg p-3 text-[11px] font-mono">
+        <div class="flex items-baseline justify-between mb-1">
+          <span class="text-indigo-300">Gemini paper book <span class="text-slate-500">(separate paper account; CMV's trades never change)</span></span>
+          <span id="gem-verdict" class="text-slate-400"></span></div>
+        <div id="gem-summary" class="text-slate-200 mb-1">--</div>
+        <div id="gem-open" class="text-slate-200 mb-1"></div>
+        <table class="w-full text-left"><thead class="text-slate-500"><tr><th class="font-normal py-0.5">trades where</th><th class="font-normal">trades</th><th class="font-normal">win %</th><th class="font-normal">net after costs</th><th class="font-normal">PF</th><th class="font-normal">max DD</th></tr></thead>
+          <tbody id="gem-rel" class="text-slate-200"></tbody></table>
+        <div class="text-slate-500 mt-1">CMV missed = CMV was flat, blocked or skipped and Gemini traded: the trades that show what the rules miss.
+          Code checks every Gemini trade (stop 0.5-3 ATR, confidence, entry window, daily loss) and sizes it; Gemini can only tighten its stop.</div>
+      </div>
       <div class="mt-3">
         <div class="flex items-baseline justify-between mb-1"><span class="text-slate-400 text-[11px]">Gemini feed</span>
           <span class="text-[10px] text-slate-500">verdicts, predictions, trade watch, checks (CMV's own lines stay in the Engine feed)</span></div>
@@ -582,6 +593,25 @@
       } catch (err) { console.error('Feed error:', err); }
     }
 
+    function renderGemBook(g) {
+      const box = document.getElementById('gem-book');
+      if (!g.enabled) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      const inr = (v) => (v == null ? '--' : (Number(v) < 0 ? '-' : '') + '\u20b9' + Math.abs(Number(v)).toLocaleString('en-IN', { maximumFractionDigits: 0 }));
+      const pctv = (v) => (v == null ? '--' : Math.round(Number(v) * 100) + '%');
+      const row = (label, s) => '<tr><td class="py-0.5">' + esc(label) + '</td><td>' + esc(s.trades || 0) + '</td><td>' + pctv(s.win_rate) + '</td><td class="' + (Number(s.net_inr || 0) >= 0 ? 'text-emerald-300' : 'text-rose-300') + '">' + inr(s.net_inr) + '</td><td>' + esc(s.profit_factor == null ? '--' : s.profit_factor) + '</td><td>' + inr(s.max_drawdown_inr) + '</td></tr>';
+      if (g.error) { document.getElementById('gem-summary').textContent = 'Could not load: ' + g.error; return; }
+      const a = g.all || {}, t = g.today || {};
+      document.getElementById('gem-verdict').textContent = (g.ready ? '' : 'waiting for AI_SHADOW_ENABLED | ') + (g.verdict || '');
+      document.getElementById('gem-summary').textContent = 'Equity ' + inr(g.equity_inr) + ' of ' + inr(g.capital_inr) + ' | open P&L ' + inr(g.open_pnl_inr) +
+        ' | today ' + (t.trades || 0) + ' trades, ' + inr(t.net_inr) + ' | max ' + esc((g.settings || {}).max_lots) + ' lot, min confidence ' + esc((g.settings || {}).min_confidence);
+      const op = (g.open || [])[0];
+      document.getElementById('gem-open').textContent = op ? ('Open: ' + op.side + ' x' + op.lots + ' at ' + op.entry + ', stop ' + op.stop + ', open P&L ' + inr(op.open_pnl_inr)) : 'No Gemini position open';
+      const r = g.by_relation || {};
+      document.getElementById('gem-rel').innerHTML = row('CMV missed', r.CMV_MISSED || {}) + row('against CMV', r.AGAINST_CMV || {}) + row('same as CMV', r.SAME_AS_CMV || {}) +
+        row('Gemini book, all', a) + (g.cmv_same_period ? row('CMV, same period', g.cmv_same_period) : '');
+    }
+
     async function refreshGemini() {
       try {
         const d = await (await fetch('/api/v1/ai/panel')).json();
@@ -620,6 +650,7 @@
             '<td class="text-right ' + (ss ? tone(ss.net_gain_inr) : '') + '">' + (ss ? money(ss.net_gain_inr) + ' over ' + esc(ss.sessions) + ' sessions' : '--') + '</td>' +
             '<td class="' + sc + '">' + esc(e.status) + '</td><td class="space-x-1 whitespace-nowrap">' + ((e.status === 'TESTED') ? btn('APPROVED') + btn('REJECTED') : e.status === 'NEW' ? btn('REJECTED') : '') + '</td></tr>';
         }).join('') : '<tr><td colspan="7" class="text-slate-500 py-1">No suggestions yet.</td></tr>';
+        renderGemBook(d.gem || {});
         if (d.error) document.getElementById('gemini-status').textContent += ' | ' + d.error;
       } catch (err) { document.getElementById('gemini-status').textContent = 'Could not load the Gemini panel'; }
     }

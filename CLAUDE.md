@@ -39,6 +39,17 @@ Main job: predict and advise on CMV's live decisions and stops; rule changes onl
 - GCP (done 2026-11-17): mcx-quant-runner has roles/aiplatform.user; aiplatform + generativelanguage APIs enabled.
 - Tests: Cloud Shell needs an active gcloud account, else test_live_only hangs and test_route_security fails on auth.
 
+## Gemini paper book (branch research, 2026-11-17): Gemini trades its own SEPARATE paper account
+Owner's intent: catch profit CMV's rules miss and stops Gemini could avoid. Not an independent test (Gemini sees CMV).
+- ai/gem_engine.py (GEM_ENGINE_ENABLED, default off; needs AI_SHADOW_ENABLED): reads AI_OPINION (stance, confidence,
+  trade_stop, cmv_missing) and AI_TRADE_ADVICE book=GEM from the journal on the engine's 5 s cycle. Code checks and sizes:
+  confidence >= GEM_MIN_CONFIDENCE 0.6, stop 0.5-3 ATR on the protective side of the LIVE price, answer <= 180 s after the
+  bar, CMV's entry window, one position, kill switch, daily loss of the Gemini book; lots by cmv.sizing capped by GEM_MAX_LOTS 1.
+  Exits: stop (code), stance change/FLAT on the next bar, trade-watch EXIT_NOW / TIGHTEN_STOP (never widened), 23:15 flatten.
+- Own ledger: MemorystoreRedisClient(book="gem") -> mcx:paper:gem:* with GEM_PAPER_CAPITAL_INR (40000). CMV's mcx:paper:*
+  keys, limits and trades are untouched. Trades tagged gem|CMV_MISSED|AGAINST_CMV|SAME_AS_CMV|side; GEM_DECISION journaled.
+- Dashboard Gemini panel: Gemini paper book table by relation + CMV over the same period; TOO EARLY under 30 trades.
+
 ## Known limits (2026-11-17)
 - Curve evidence is thin: stored M1+M2 overlap only 19 Oct - 11 Nov 2026 (about 17 sessions). The daily job now stores
   M1, M2 and M3 so the curve history grows every day. Momentum alone: 62 liquid sessions.

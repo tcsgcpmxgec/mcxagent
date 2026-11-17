@@ -9,7 +9,9 @@ Every POLL seconds (default 5) for each symbol:
      BLOCK / SKIP / NONE, journaled with the reason, trend, spread, curve, ATR and lots; the bar's M1, M2, spread and
      curve signal are journaled too (CURVE_BAR) for the pre- and post-market analysis
 No LLM call is on this path. With AI_SHADOW_ENABLED=true, each CMV_DECISION is also handed to ai.shadow, which asks
-Gemini for an opinion on a background thread and journals AI_OPINION; it never opens, sizes or closes a trade.
+Gemini for an opinion on a background thread and journals AI_OPINION; it never opens, sizes or closes a CMV trade.
+With GEM_ENGINE_ENABLED=true, ai.gem_engine trades Gemini's own stance in a SEPARATE paper book (mcx:paper:gem:*);
+CMV's book, limits and trades are unchanged.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from cmv.config import CmvConfig
 from cmv.contracts import CurvePair, futures_from_dump, select
 from cmv.ticks import PriceStream
 from ver.live import VerRunner
+from ai.gem_engine import GemEngine
 from ai.shadow import AiShadow
 from core import paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
@@ -145,6 +148,9 @@ class LiveEngineRunner:
                            clock=lambda: self._clock().astimezone(IST_TZ))
         if self.ai.enabled:
             self.journal.add_listener(self.ai.on_journal)  # live scorecard: AI verdict vs each closed CMV trade
+        self.gem = GemEngine(self)  # Gemini paper book, separate account; GEM_ENGINE_ENABLED turns it on
+        if self.gem.enabled:
+            self.journal.add_listener(self.gem.on_journal)
 
     # ------------------------------------------------------------------ helpers
     def _blocked(self, sym: str, status: str, reason: str) -> dict[str, Any]:
@@ -228,6 +234,16 @@ class LiveEngineRunner:
         except Exception as exc:  # noqa: BLE001 - the VER engine must never stop CMV
             logger.warning("VER engine error for %s: %s", sym, exc)
             ver_rep = {"error": f"{type(exc).__name__}: {exc}"[:200]}
+        gem_rep: dict[str, Any] = {}
+        if self.gem.enabled:
+            try:
+                gem_rep = await asyncio.to_thread(self.gem.on_cycle, sym, ltp, now)
+                if self.ai.enabled:  # trade watch on the Gemini book's own position (advice executed by self.gem)
+                    gp = self.gem.position_facts(sym)
+                    self.ai.on_price(sym, ltp, [gp] if gp else [], book="GEM")
+            except Exception as exc:  # noqa: BLE001 - the Gemini book must never stop CMV
+                logger.warning("Gemini book error for %s: %s", sym, exc)
+                gem_rep = {"error": f"{type(exc).__name__}: {exc}"[:200]}
 
         rep = self.state.last_reports.get(sym, {})
         bar_end = last_bar_end(now, self.cfg.timeframe_min)
@@ -244,7 +260,7 @@ class LiveEngineRunner:
         rep = {**rep, "symbol": sym, "status": "OK", "status_reason": "", "ltp": ltp, "m2_ltp": m2_ltp,
                "live_spread": live_spread, "price_source": source, "m1": pair.m1.tradingsymbol,
                "m2": pair.m2.tradingsymbol if pair.m2 else None, "timestamp": now.isoformat(),
-               "auto_closed_trades": closed_ids, "ver": ver_rep}
+               "auto_closed_trades": closed_ids, "ver": ver_rep, "gem": gem_rep}
         self.state.last_reports[sym] = rep
         try:
             self.feed.observe(sym, ltp=ltp, view=rep, why=str(rep.get("reason") or ""))
@@ -375,9 +391,16 @@ class LiveEngineRunner:
         self.journal.record(rec)
         if self.ai.enabled:
             self.ai.submit(rec=rec, bars=bars, days=days, position=asdict(pos) if pos else None,
-                           plan=self._ai_plan(dec, pos, bars[-1].c, watch),
+                           plan=self._ai_plan(dec, pos, bars[-1].c, watch), gem_position=self._gem_position(sym),
                            headlines=lambda: self.news_feed.context().to_journal().get("latest") or [])
         return {**rec, "watch": watch, "m1_expiry": str(pair.m1.expiry), "rolled": pair.rolled}
+
+    def _gem_position(self, sym: str) -> dict[str, Any] | None:
+        try:
+            return self.gem.position_facts(sym)
+        except Exception as exc:  # noqa: BLE001 - context only
+            logger.warning("Gemini book position read failed: %s", exc)
+            return None
 
     def _ai_position(self, p: Any) -> dict[str, Any]:
         side, entry, atr = p.side, float(p.entry_price), float(p.atr_at_entry or 0.0)

@@ -441,7 +441,12 @@ async def get_ai_panel() -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 - the panel shows what it has
             data["error"] = f"{type(exc).__name__}: {exc}"[:200]
         _AI_PANEL_CACHE.update(at=_time.monotonic(), data=data)
-    return {"scorecard": runner.ai.status(), **_AI_PANEL_CACHE["data"]}
+    gem: dict[str, Any]
+    try:
+        gem = await asyncio.to_thread(runner.gem.status, runner.redis_client.list_closed_trades(limit=2000))
+    except Exception as exc:  # noqa: BLE001 - the panel shows what it has
+        gem = {"enabled": runner.gem.enabled, "error": f"{type(exc).__name__}: {exc}"[:200]}
+    return {"scorecard": runner.ai.status(), "gem": gem, **_AI_PANEL_CACHE["data"]}
 
 
 @app.post("/api/admin/ai/suggestions/decision", dependencies=[Depends(require_admin_key)])

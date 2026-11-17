@@ -3,6 +3,8 @@
 Paper-trading engine for MCX CRUDEOILM (CRUDEOIL supported) on GCP Cloud Run, with live data from Kite Connect.
 One rule set decides every entry, size and exit. No AI council and no LLM call is on the decision path; Gemini
 is used only by the advice-only Gemini layer (`ai/`, off unless `AI_SHADOW_ENABLED=true`): it predicts and comments, it never trades.
+With `GEM_ENGINE_ENABLED=true`, Gemini's own stance is paper-traded in a **separate** Gemini book (`ai/gem_engine.py`,
+its own Rs 40,000 account) to measure what CMV's rules miss; CMV's account and trades never change.
 
 ## The engine (`cmv/`)
 
