@@ -470,7 +470,7 @@
         document.getElementById('td-detail').innerHTML = esc(d.today.trades + ' trade(s), all books | gross ' + money(d.today.gross_inr) + ' | costs ' + money(d.today.costs_inr)) +
           (Object.keys(bb).length ? '<br>' + Object.entries(bb).map(([k, v]) => esc(k) + ' ' + v.trades + ' tr <span class="' + tone(v.net_inr) + '">' + money(v.net_inr) + '</span>' + (v.open ? ' (open)' : '')).join(' · ') : '');
         const lr = d.limits.allowed || /already open/.test(d.limits.reason || '') ? '' : ' | ' + d.limits.reason;
-        document.getElementById('td-limits').textContent = 'CMV book: daily loss stop at -' + money(d.limits.loss_limit_inr) + ' | day ' + money(d.limits.day_net_inr) + lr;
+        document.getElementById('td-limits').textContent = (Number(d.limits.loss_limit_inr) > 0 ? 'CMV book: daily loss stop at -' + money(d.limits.loss_limit_inr) : 'No daily loss limit (paper)') + ' | CMV day ' + money(d.limits.day_net_inr) + lr;
         document.getElementById('td-open').innerHTML = d.open_positions.length ? d.open_positions.map((p) =>
           '<div class="text-slate-200 mb-2"><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">' + esc(p.engine || 'CMV') + '</span> <b class="' + sideCls(p.side) + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
           '<br>entry ' + num(p.entry, 2) + ' | now ' + num(p.price, 2) + '<br><span class="' + tone(p.pnl_inr) + '">' + money(p.pnl_inr) + '</span>' +

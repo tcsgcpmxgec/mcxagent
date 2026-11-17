@@ -33,6 +33,13 @@ class LimitTests(unittest.TestCase):
         # cooldown, max trades per day and consecutive-loss limits were removed on the owner's instruction
         self.assertEqual(self.block([trade(ist(14, m), -100.0) for m in range(6)]), "")
 
+    def test_zero_fraction_means_no_daily_loss_limit(self):
+        with mock.patch.object(risk_limits, "MAX_DAILY_LOSS_FRACTION", 0.0):
+            self.assertEqual(self.block([trade(ist(11), -5000.0)], unrealized=-5000.0), "")
+            self.assertEqual(risk_limits.daily_loss_hit(closed_trades=[trade(ist(11), -9000.0)], unrealized_inr=0.0,
+                                                        baseline_capital_inr=20000, now=ist(15)), "")
+        self.assertIn("daily loss limit", self.block([trade(ist(11), -800.0)]))   # default 4% still works
+
     def test_daily_loss_limit_counts_open_loss_too(self):
         self.assertIn("daily loss limit", self.block([trade(ist(11), -800.0)]))           # 4% of 20,000 = 800
         self.assertEqual(self.block([trade(ist(11), -500.0)]), "")

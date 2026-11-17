@@ -2,7 +2,8 @@
 
   MAX_RISK_FRACTION        rupee risk of one trade (stop distance x lots) as a share of current equity (sizing)
   MAX_DAILY_LOSS_FRACTION  the hard stop for the day: once today's realized + open loss reaches this share of the
-                           starting capital, open trades are closed and no new trade opens until the next session
+                           starting capital, open trades are closed and no new trade opens until the next session.
+                           0 = no daily loss limit (owner, 18 Nov 2026: paper trading, take every trade the rules find)
   MAX_OPEN_POSITIONS       one position at a time
   TRADING_KILL_SWITCH      no new entries while on
 
@@ -39,7 +40,10 @@ def day_realized_inr(closed_trades: list[dict[str, Any]], now: datetime) -> floa
 
 def daily_loss_hit(*, closed_trades: list[dict[str, Any]], unrealized_inr: float, baseline_capital_inr: float,
                    now: datetime) -> str:
-    """Reason text when today's realized + open P&L is at or below the daily loss limit, else ''."""
+    """Reason text when today's realized + open P&L is at or below the daily loss limit, else ''. Off when the
+    fraction is 0 or less."""
+    if MAX_DAILY_LOSS_FRACTION <= 0:
+        return ""
     day = day_realized_inr(closed_trades, now) + unrealized_inr
     limit = MAX_DAILY_LOSS_FRACTION * baseline_capital_inr
     return f"daily loss limit reached (today Rs {day:,.0f}, limit -Rs {limit:,.0f})" if day <= -limit else ""

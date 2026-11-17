@@ -29,8 +29,9 @@ def whats_new() -> list[str]:
         if c.curve_filter else "Curve filter is OFF (momentum only).",
         f"Size: lots = capital x {MAX_RISK_FRACTION * 100:g}% / ({c.stop_atr:g} ATR stop in rupees per lot); under 1 lot "
         f"= no trade. Exits: {c.stop_atr:g} ATR stop, {c.trail_atr:g} ATR trail, trend flip, curve turning against.",
-        f"Hard limits: daily loss -{MAX_DAILY_LOSS_FRACTION * 100:g}% of capital closes everything for the day; "
-        f"{MAX_OPEN_POSITIONS} position at a time; kill switch. Entries {c.first_entry}-{c.last_entry} IST, flat at 23:15.",
+        (f"Hard limits: daily loss -{MAX_DAILY_LOSS_FRACTION * 100:g}% of capital closes everything for the day; "
+         if MAX_DAILY_LOSS_FRACTION > 0 else "No daily loss limit (paper trading); ")
+        + f"{MAX_OPEN_POSITIONS} position at a time; kill switch. Entries {c.first_entry}-{c.last_entry} IST, flat at 23:15.",
         f"Roll: {c.roll_trading_days} trading days before expiry, from the Kite instruments dump.",
         "Nothing is simulated: no live Kite data means no decision.",
     ]
