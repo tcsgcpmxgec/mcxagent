@@ -20,3 +20,21 @@ The 6-year proxy test used one continuous series, so it never hit this. Before a
 come from a continuous series (Kite continuous day candles, or the stitched M1 history), with a test.
 Same replay: live rules (daily 5/20) took 0 trades on a 250-pt fall (daily read NONE after a 3-day bounce); with the
 daily filter off they took 1 SHORT 8239 -> 8028 (2 lots, +Rs 4,143). One day only: not evidence to change anything.
+
+# Rule-variant backtest, 17 Nov 2026 (why CMV and VER missed the 16:00-19:45 rally) - NOTHING applied
+Script: research/rule_variants.py, results: research/results/rule_variants_2026-11-17.json. Real MCX 5m, 10 Aug - 16 Nov
+2026 (71 sessions; 17 Nov is stored only by the 23:58 job, re-run to include it), Rs 40,000, costs included, halves split
+28 Sep. Verdict rule: more net Rs overall AND in each half, no deeper drawdown, >= 20 trades.
+
+CMV, live settings: 62 trades, PF 1.70, net +Rs 7,094, max DD -Rs 5,071.
+- Daily filter off: -Rs 7,797 (180 trades). Daily off + half size when it disagrees: -Rs 1,537. The daily filter cost the
+  16/17 Nov moves but is worth ~Rs 9-15k over the period: KEEP IT.
+- Session trend (close > MA20 > rising, above the session average): -Rs 6,633. Gap rule: +Rs 2,075 (worse). Time stop
+  (8 bars < 0.5 ATR): +Rs 6,927 (neutral). All combinations worse.
+- Slow MA 40 instead of 60: +Rs 8,677, PF 1.95, same DD, passes the rule, BUT half 1 is only +Rs 19 better and the
+  neighbours are unstable (MA35 +3,176, MA45 +9,926 but worse half 1, MA50 +7,305 but half 1 -714). Candidate only:
+  re-test with 17 Nov and the next sessions before applying (CMV_MA_SLOW=40).
+VER (same ver.rules; exits checked on 5m closes, live checks every 5 s):
+- Live start 12:30: 180 trades, 19% wins, -Rs 9,380, DD -Rs 21,363. Start 18:00 (the original spec): 89 trades,
+  +Rs 2,024 (half 1 -3,666, half 2 +5,690). 09:30: -Rs 8,306. 4H MACD filter off: -Rs 42,656. 1H filter: -Rs 16,343.
+  The 4H filter is essential; the 12:30 start looks like the problem. Owner to decide (VER_START=18:00).
