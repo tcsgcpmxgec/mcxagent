@@ -8,7 +8,8 @@ Every POLL seconds (default 5) for each symbol:
   5. when a working bar (15 min) has closed: M1/M2 candles from Kite -> cmv.decision.on_bar -> ENTER / EXIT / HOLD /
      BLOCK / SKIP / NONE, journaled with the reason, trend, spread, curve, ATR and lots; the bar's M1, M2, spread and
      curve signal are journaled too (CURVE_BAR) for the pre- and post-market analysis
-No LLM call is on this path.
+No LLM call is on this path. With AI_SHADOW_ENABLED=true, each CMV_DECISION is also handed to ai.shadow, which asks
+Gemini for an opinion on a background thread and journals AI_OPINION; it never opens, sizes or closes a trade.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from cmv.config import CmvConfig
 from cmv.contracts import CurvePair, futures_from_dump, select
 from cmv.ticks import PriceStream
 from ver.live import VerRunner
+from ai.shadow import AiShadow
 from core import paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
@@ -139,6 +141,9 @@ class LiveEngineRunner:
         self._chart: dict[str, dict[str, Any]] = {}
         self._forming: dict[str, dict[str, Any]] = {}  # display only: the current bar built from live prices
         self.ver = VerRunner(self)  # second, separate engine (VWAP + 9 EMA + RSI); VER_ENABLED=false turns it off
+        self.ai = AiShadow(journal=self.journal, project_id=self.project_id)  # opinion only; AI_SHADOW_ENABLED turns it on
+        if self.ai.enabled:
+            self.journal.add_listener(self.ai.on_journal)  # live scorecard: AI verdict vs each closed CMV trade
 
     # ------------------------------------------------------------------ helpers
     def _blocked(self, sym: str, status: str, reason: str) -> dict[str, Any]:
@@ -362,7 +367,27 @@ class LiveEngineRunner:
                    "trend", "breakout", "strength", "daily", "spread", "curve", "curve_value", "curve_change",
                    "spread_method", "curve_mode", "atr", "sizing_reason")}}
         self.journal.record(rec)
+        if self.ai.enabled:
+            self.ai.submit(rec=rec, bars=bars, days=days, position=asdict(pos) if pos else None,
+                           plan=self._ai_plan(dec, pos, bars[-1].c, watch),
+                           headlines=lambda: self.news_feed.context().to_journal().get("latest") or [])
         return {**rec, "watch": watch, "m1_expiry": str(pair.m1.expiry), "rolled": pair.rolled}
+
+    def _ai_plan(self, dec: Any, pos: Any, close: float, watch: dict[str, Any]) -> dict[str, Any]:
+        """CMV's own numbers for the AI to judge: stop and staged targets of a new or open trade, and the watch triggers."""
+        plan: dict[str, Any] = {"looking_for": watch.get("summary"),
+                                "buy_trigger": (watch.get("buy") or {}).get("trigger"),
+                                "sell_trigger": (watch.get("sell") or {}).get("trigger")}
+        if dec.action == "ENTER":
+            sgn, entry, a = (1 if dec.side == "LONG" else -1), close, float(dec.context.get("atr") or 0)
+            plan.update(entry=entry, stop=dec.stop, lots=dec.lots,
+                        targets=[round(entry + sgn * k * a, 2) for k in self.cfg.target_levels()] if a else [])
+        elif pos is not None:
+            sgn = 1 if pos.side == "LONG" else -1
+            plan.update(entry=pos.entry, stop=pos.stop, lots=pos.lots,
+                        targets=[round(pos.entry + sgn * k * pos.atr, 2) for k in self.cfg.target_levels()][pos.targets_hit:]
+                        if pos.atr else [])
+        return plan
 
     def _chart_series(self, bars: list[Bar], spreads_by_start: dict[datetime, float], m1c: list[float], pair: CurvePair,
                       dec: Any, dsp: list[float]) -> dict[str, Any]:

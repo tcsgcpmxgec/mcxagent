@@ -415,6 +415,13 @@ async def _measured_system_health(runner: LiveEngineRunner, ledger: dict[str, An
     }
 
 
+@app.get("/api/v1/ai/scorecard")
+async def get_ai_scorecard() -> dict[str, Any]:
+    """AI live check: today's verdict counts and how its verdicts did on CMV trades that closed (shown, never acted on)."""
+    runner = _ensure_engine_runner()
+    return runner.ai.status()
+
+
 @app.get("/api/v1/feed")
 async def get_live_feed(limit: int = 60, since: int = 0) -> dict[str, Any]:
     """What the engine sees and decides, newest first. `since` returns only items newer than that id."""
