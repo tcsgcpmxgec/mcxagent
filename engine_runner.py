@@ -137,6 +137,7 @@ class LiveEngineRunner:
         self._last_blocked: dict[str, tuple[str, float]] = {}
         self._last_flush = 0.0
         self._chart: dict[str, dict[str, Any]] = {}
+        self._forming: dict[str, dict[str, Any]] = {}  # display only: the current bar built from live prices
         self.ver = VerRunner(self)  # second, separate engine (VWAP + 9 EMA + RSI); VER_ENABLED=false turns it off
 
     # ------------------------------------------------------------------ helpers
@@ -206,6 +207,7 @@ class LiveEngineRunner:
         ltp = prices[pair.m1.tradingsymbol]
         m2_ltp = prices.get(pair.m2.tradingsymbol) if pair.m2 else None
         live_spread = round(ltp - m2_ltp, 2) if m2_ltp is not None else None
+        self._track_forming(sym, ltp, now)
         self._connection[sym] = {"status": "OK", "status_reason": "", "tick_source": source, "tick_ts": now.isoformat(),
                                  "ws_state": self.stream.ws_state, "active_contract": pair.m1.tradingsymbol,
                                  "expiry": str(pair.m1.expiry), "m2_contract": pair.m2.tradingsymbol if pair.m2 else None}
@@ -394,6 +396,17 @@ class LiveEngineRunner:
                 "timeframe_min": cfg.timeframe_min, "bars": out_bars, "curve_level": level,
                 "spread_method": cfg.spread_method, "watch": dec.context.get("watch"), "decision": dec.action}
 
+    def _track_forming(self, sym: str, ltp: float, now: datetime) -> None:
+        """Display only (never used for decisions): OHLC of the bar in progress from the live prices this loop sees.
+        The open is the first price seen in the bar, so after a restart mid-bar it is approximate."""
+        step = self.cfg.timeframe_min * 60
+        start = int(now.timestamp()) // step * step  # IST is UTC+5:30, a multiple of 15 min, so this matches Kite bars
+        f = self._forming.get(sym)
+        if not f or f["t"] != start:
+            self._forming[sym] = {"t": start, "o": ltp, "h": ltp, "l": ltp, "c": ltp}
+        else:
+            f.update(h=max(f["h"], ltp), l=min(f["l"], ltp), c=ltp)
+
     def chart(self, sym: str) -> dict[str, Any]:
         """Chart data plus the live price/spread and today's trades (for markers). In memory; no Kite calls."""
         sym = normalize_base_symbol(sym)
@@ -401,6 +414,9 @@ class LiveEngineRunner:
         rep = self.state.last_reports.get(sym, {})
         base.update({"symbol": sym, "ltp": rep.get("ltp"), "live_spread": rep.get("live_spread"),
                      "updated_at": rep.get("timestamp"), "status": rep.get("status")})
+        f = self._forming.get(sym)
+        bars = base.get("bars") or []
+        base["forming"] = dict(f) if f and (not bars or f["t"] > bars[-1]["t"]) else None
         rc = self.redis_client
         today = self._clock().astimezone(IST_TZ).date().isoformat()
         trades = []
