@@ -199,6 +199,12 @@ class ChartTests(unittest.TestCase):
         b1230 = [b for b in d["bars"] if b["t"][11:16] == "12:30"][0]
         self.assertEqual((b1230["lo_wick"], b1230["lo_pct"]), (22.0, 92))
         self.assertIn("lower-wick rejection 92%", b1230["tags"])
+        st = d["stats"]
+        self.assertEqual((st["open"], st["high"], st["high_t"][11:16], st["low"], st["low_t"][11:16]), (7929.0, 8072.0, "19:45", 7851.0, "12:30"))
+        self.assertEqual(d["levels"]["opening"], {"h": 7929.0, "l": 7875.0})            # 09:00-10:00, as on the chart page
+        b1945 = [b for b in d["bars"] if b["t"][11:16] == "19:45"][0]
+        self.assertEqual(b1945["trend"], "UP")                                             # chart page: trend turned UP at 19:45
+        self.assertIsNotNone(b1945["ma60"])
 
     def test_chart_lists_each_books_trades_and_marks_signals_taken(self):
         import datetime as _dt

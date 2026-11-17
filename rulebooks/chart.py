@@ -30,6 +30,13 @@ def _ma(vals: Sequence[float], i: int, n: int) -> float | None:
     return round(sum(vals[i - n + 1:i + 1]) / n, 1) if i + 1 >= n else None
 
 
+def _trend(c: float, m20: float | None, m40: float | None) -> str:
+    """15m close vs MA20 vs MA40, as on the chart page: UP / DOWN / none."""
+    if m20 is None or m40 is None:
+        return "none"
+    return "UP" if c > m20 > m40 else ("DOWN" if c < m20 < m40 else "none")
+
+
 def swings(day: Sequence[Bar], k: int = 2) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     last_h = last_l = None
@@ -102,11 +109,11 @@ def day_chart(bars: Sequence[Bar], day: date) -> dict[str, Any]:
                 signals_out.append({"t": b.start.isoformat(), "fill_t": b.end.isoformat(), "rule": "SES", "side": s.side,
                                     "price": b.c, "stop": s.stop, "targets": tg, "why": s.why})
         rows.append({"t": b.start.isoformat(), "o": b.o, "h": b.h, "l": b.l, "c": b.c, "atr": round(a, 1),
-                     "ma20": _ma(closes, i, 20), "ma40": _ma(closes, i, 40), "range": round(rng, 1),
+                     "ma20": _ma(closes, i, 20), "ma40": _ma(closes, i, 40), "ma60": _ma(closes, i, 60), "range": round(rng, 1),
                      "body": round(b.c - b.o, 1), "up_wick": round(up_w, 1), "lo_wick": round(lo_w, 1),
                      "up_pct": round(up_w / rng * 100) if rng else 0, "lo_pct": round(lo_w / rng * 100) if rng else 0,
                      "tags": tags, "imm_h": max(x.h for x in win8), "imm_l": min(x.l for x in win8),
-                     "day_h": dhi, "day_l": dlo})
+                     "day_h": dhi, "day_l": dlo, "trend": _trend(b.c, _ma(closes, i, 20), _ma(closes, i, 40))})
     ranges = []
     for name, t0, t1 in SESSIONS:
         sb = [b for b in day_bars if t0 <= b.start.astimezone(IST_TZ).time() < t1]
@@ -115,10 +122,18 @@ def day_chart(bars: Sequence[Bar], day: date) -> dict[str, Any]:
                            "h": max(b.h for b in sb), "l": min(b.l for b in sb), "complete": sb[-1].end.time() >= t1
                            or t1 == time(23, 59) and sb[-1].end.time() >= time(23, 30)})
     imm = day_bars[-8:]
+    hi_b = max(day_bars, key=lambda x: x.h)
+    lo_b = min(day_bars, key=lambda x: x.l)
+    opening = [b for b in day_bars if b.start.astimezone(IST_TZ).time() < time(10, 0)]
+    stats = {"open": day_bars[0].o, "close": day_bars[-1].c, "high": hi_b.h, "high_t": hi_b.start.isoformat(),
+             "low": lo_b.l, "low_t": lo_b.start.isoformat(), "range": round(hi_b.h - lo_b.l, 1),
+             "atr_min": round(min(atrs), 1), "atr_max": round(max(atrs), 1)}
     return {
+        "stats": stats,
         "day": day.isoformat(), "days": [d.isoformat() for d in days], "bars": rows,
         "levels": {"prev": prev, "day_high": max(b.h for b in day_bars), "day_low": min(b.l for b in day_bars),
                    "immediate": {"h": max(b.h for b in imm), "l": min(b.l for b in imm), "from": imm[0].start.isoformat(),
-                                 "to": imm[-1].start.isoformat()}},
+                                 "to": imm[-1].start.isoformat()},
+                   "opening": ({"h": max(b.h for b in opening), "l": min(b.l for b in opening)} if opening else None)},
         "ranges": ranges, "swings": swings(day_bars), "signals": signals_out,
     }
