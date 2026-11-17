@@ -132,7 +132,9 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
         return [("AI", "good" if e.get("direction_right") else "info", sym,
                  f"Gemini {str(e.get('made_at'))[11:16]} {src} call {pr.get('direction')} {_n(pr.get('expected_low'))}-"
                  f"{_n(pr.get('expected_high'))}: went {e.get('actual_direction')} ({_n(e.get('actual_low'))}-{_n(e.get('actual_high'))}) "
-                 f"-> direction {mark}, {rng} range")]
+                 f"-> direction {mark}, {rng} range"
+                 + (f" | CMV rules held {(e.get('cmv') or {}).get('stance')}: {'right' if (e.get('cmv') or {}).get('right') else 'wrong'}"
+                    if (e.get("cmv") or {}).get("call") else ""))]
     if ev == "AI_DAY_REVIEW":
         if e.get("status") != "OK":
             return [("AI", "warn", "", f"Gemini day review {e.get('day')}: {e.get('status')} {str(e.get('error') or '')[:120]}")]

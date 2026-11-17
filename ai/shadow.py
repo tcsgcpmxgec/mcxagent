@@ -106,7 +106,8 @@ class AiShadow:
         self.today = {"day": day, "verdicts": Counter(), "trades_checked": 0, "right": 0, "wrong": 0, "caution": 0,
                       "no_opinion": 0, "pnl_by_verdict": Counter(),
                       "predictions": {"bar": Counter(), "trade_watch": Counter()},
-                      "advice": Counter(), "advice_points_diff": 0.0, "watch_calls": 0}
+                      "advice": Counter(), "advice_points_diff": 0.0, "watch_calls": 0,
+                      "head_to_head": Counter()}
 
     def _roll_day(self) -> None:
         day = self._clock().date().isoformat()
@@ -222,7 +223,7 @@ class AiShadow:
             if px is not None:
                 out["prediction_tracked"] = self.predictions.add(
                     symbol=sym, source="bar", made_at=made_at, minutes=60, price=float(px), atr=float(rec.get("atr") or 0),
-                    pred=out.get("next_hour"), ref=str(rec.get("bar_start")))
+                    pred=out.get("next_hour"), ref=str(rec.get("bar_start")), cmv_stance=str(out.get("engine_stance") or ""))
             w = self._watch.get(sym)
             if w and rec.get("action") == "HOLD" and px is not None:
                 tid, side, stop = w["trade_id"], w["position"]["side"], float(w["position"]["stop"])
@@ -252,6 +253,16 @@ class AiShadow:
                     if c["status"] == "OK":
                         cnt["direction_right"] += int(c["direction_right"])
                         cnt["inside_range"] += int(c["inside_range"])
+                        cm = c.get("cmv")
+                        if cm and cm.get("call"):  # CMV held a position: both made a call on the same bar
+                            h = self.today["head_to_head"]
+                            h["both_called"] += 1
+                            h["gemini_right"] += int(c["direction_right"])
+                            h["cmv_right"] += int(bool(cm["right"]))
+                            if not cm["agreed_with_gemini"]:
+                                h["disagreed"] += 1
+                                h["gemini_right_when_disagree"] += int(c["direction_right"])
+                                h["cmv_right_when_disagree"] += int(bool(cm["right"]))
                 self.stops.on_price(symbol, price, now)
                 q = self._prices.setdefault(symbol, deque(maxlen=PRICE_SAMPLES))
                 t = now.strftime("%H:%M")

@@ -4,7 +4,9 @@
 Predictions (bar next_hour, trade-watch next_30min):
   each is tracked from the price when it was made; the highest and lowest live price are recorded until the horizon,
   then checked: direction right? (actual net move: UP / DOWN beyond SIDEWAYS_ATR x ATR, else SIDEWAYS) and did the
-  price stay inside the predicted high / low? If no price arrives within LATE_S after the horizon (session over,
+  price stay inside the predicted high / low?
+  Head to head (bar predictions): CMV's rule position after the same bar is its call (LONG = UP, SHORT = DOWN,
+  FLAT = no call) and is scored on the same move, so the two can be compared bar by bar. If no price arrives within LATE_S after the horizon (session over,
   feed gap) the prediction is EXPIRED and not scored.
 Stop advice (trade-watch TIGHTEN_STOP / EXIT_NOW, bar suggested_stop tighter than CMV's, bar stance FLAT while holding):
   the first advice that would have acted wins: EXIT_NOW exits at the price when it was given; a tightened stop exits at
@@ -38,6 +40,7 @@ class Prediction:
     exp_high: float
     exp_low: float
     ref: str = ""            # bar_start or trade_id
+    cmv_stance: str = ""     # CMV's position after the same bar (LONG / SHORT / FLAT); "" = not compared
     hi: float = 0.0
     lo: float = 0.0
     id: int = field(default_factory=lambda: next(_ids))
@@ -51,11 +54,12 @@ class Predictions:
         self.pending: list[Prediction] = []
 
     def add(self, *, symbol: str, source: str, made_at: datetime, minutes: int, price: float, atr: float,
-            pred: dict[str, Any] | None, ref: str = "") -> bool:
+            pred: dict[str, Any] | None, ref: str = "", cmv_stance: str = "") -> bool:
         if not pred or not atr or atr <= 0:
             return False
         self.pending.append(Prediction(symbol, source, made_at, made_at + timedelta(minutes=minutes), float(price), float(atr),
-                                       pred["direction"], float(pred["expected_high"]), float(pred["expected_low"]), ref))
+                                       pred["direction"], float(pred["expected_high"]), float(pred["expected_low"]), ref,
+                                       cmv_stance=cmv_stance))
         return True
 
     def on_price(self, symbol: str, price: float, now: datetime) -> list[dict[str, Any]]:
@@ -83,11 +87,16 @@ class Predictions:
         move = p_end - p.p0
         thr = SIDEWAYS_ATR * p.atr
         actual = "UP" if move >= thr else "DOWN" if move <= -thr else "SIDEWAYS"
-        return {**base, "status": "OK", "price_at_end": p_end, "actual_high": p.hi, "actual_low": p.lo,
-                "actual_direction": actual, "move_atr": round(move / p.atr, 2),
-                "direction_right": actual == p.direction,
-                "inside_range": p.hi <= p.exp_high and p.lo >= p.exp_low,
-                "high_error": round(p.hi - p.exp_high, 2), "low_error": round(p.lo - p.exp_low, 2)}
+        out = {**base, "status": "OK", "price_at_end": p_end, "actual_high": p.hi, "actual_low": p.lo,
+               "actual_direction": actual, "move_atr": round(move / p.atr, 2),
+               "direction_right": actual == p.direction,
+               "inside_range": p.hi <= p.exp_high and p.lo >= p.exp_low,
+               "high_error": round(p.hi - p.exp_high, 2), "low_error": round(p.lo - p.exp_low, 2)}
+        if p.cmv_stance:
+            call = {"LONG": "UP", "SHORT": "DOWN"}.get(p.cmv_stance)
+            out["cmv"] = {"stance": p.cmv_stance, "call": call, "right": (actual == call) if call else None,
+                          "agreed_with_gemini": call == p.direction if call else None}
+        return out
 
 
 @dataclass

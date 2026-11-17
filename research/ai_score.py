@@ -150,6 +150,16 @@ def score(entries: list[dict[str, Any]], horizons: tuple[int, ...] = (4, 8)) -> 
                       "by_predicted": {d: sum(1 for c in okc if (c.get("predicted") or {}).get("direction") == d) for d in ("UP", "DOWN", "SIDEWAYS")},
                       "actual_mix": dict(Counter(c.get("actual_direction") for c in okc)), "trust": n >= MIN_N}
     out["predictions"] = preds
+    both = [e for e in entries if e.get("event") == "AI_PREDICTION_CHECK" and e.get("status") == "OK"
+            and (e.get("cmv") or {}).get("call")]
+    dis = [e for e in both if not e["cmv"].get("agreed_with_gemini")]
+    out["head_to_head"] = {"both_called": len(both),
+                           "gemini_right": sum(bool(e.get("direction_right")) for e in both),
+                           "cmv_right": sum(bool(e["cmv"].get("right")) for e in both),
+                           "disagreed": len(dis),
+                           "gemini_right_when_disagree": sum(bool(e.get("direction_right")) for e in dis),
+                           "cmv_right_when_disagree": sum(bool(e["cmv"].get("right")) for e in dis),
+                           "trust": len(dis) >= MIN_N}
     adv = [e.get("stop_advice") for e in entries if e.get("event") == "AI_TRADE_CHECK" and e.get("stop_advice")]
     diffs = [float(a.get("points_diff") or 0) for a in adv if a.get("result") in ("BETTER", "WORSE", "SAME")]
     out["stop_advice"] = {"trades": len(adv), "results": dict(Counter(a.get("result") for a in adv)),
@@ -182,6 +192,11 @@ def render(r: dict[str, Any]) -> str:
         lines.append(f"-- predictions ({src}): {p['checked']} checked, {p['expired']} expired, direction hit {p['direction_hit_rate']}, "
                      f"inside range {p['inside_range_rate']}, said {p['by_predicted']}, went {p['actual_mix']}"
                      + ("" if p["trust"] else "  TOO FEW TO TRUST"))
+    h = r.get("head_to_head") or {}
+    if h:
+        lines.append(f"-- Gemini prediction vs CMV rules (next hour, CMV holding): {h['both_called']} bars, Gemini right "
+                     f"{h['gemini_right']}, CMV right {h['cmv_right']}; disagreed {h['disagreed']}: Gemini "
+                     f"{h['gemini_right_when_disagree']} vs CMV {h['cmv_right_when_disagree']}" + ("" if h["trust"] else "  TOO FEW TO TRUST"))
     sa = r.get("stop_advice") or {}
     if sa:
         a = sa["acted"]

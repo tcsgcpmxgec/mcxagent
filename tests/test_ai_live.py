@@ -8,6 +8,7 @@ from ai.shadow import AiShadow
 from ai.tracker import Predictions, StopAdvice
 from core import narrator
 from core.freshness import IST_TZ
+from research import ai_score
 
 T0 = datetime(2026, 11, 18, 10, 0, tzinfo=IST_TZ)
 
@@ -69,6 +70,24 @@ class PredictionTrackerTests(unittest.TestCase):
         p.on_price("S", 5540, T0 + timedelta(minutes=10))
         (c,) = p.on_price("S", 5503, T0 + timedelta(minutes=60))
         self.assertEqual((c["actual_direction"], c["direction_right"], c["inside_range"]), ("SIDEWAYS", False, False))
+
+    def test_head_to_head_with_cmv_rules(self):
+        p = Predictions()
+        p.add(symbol="S", source="bar", made_at=T0, minutes=60, price=5500, atr=20, cmv_stance="LONG",
+              pred={"direction": "DOWN", "expected_high": 5510, "expected_low": 5470})
+        (c,) = p.on_price("S", 5480, T0 + timedelta(minutes=60))
+        self.assertEqual(c["cmv"], {"stance": "LONG", "call": "UP", "right": False, "agreed_with_gemini": False})
+        self.assertTrue(c["direction_right"])
+        self.assertIn("CMV rules held LONG: wrong", narrator.narrate_journal(c)[0][3])
+        r = ai_score.score([{**c, "event": "AI_PREDICTION_CHECK"}], horizons=(4,))
+        self.assertEqual((r["head_to_head"]["gemini_right_when_disagree"], r["head_to_head"]["cmv_right_when_disagree"]), (1, 0))
+
+    def test_flat_cmv_is_no_call(self):
+        p = Predictions()
+        p.add(symbol="S", source="bar", made_at=T0, minutes=60, price=5500, atr=20, cmv_stance="FLAT",
+              pred={"direction": "UP", "expected_high": 5530, "expected_low": 5490})
+        (c,) = p.on_price("S", 5520, T0 + timedelta(minutes=60))
+        self.assertIsNone(c["cmv"]["right"])
 
     def test_late_price_expires(self):
         p = Predictions()
@@ -197,6 +216,7 @@ class LiveFlowTests(unittest.TestCase):
         (c,) = j.events("AI_PREDICTION_CHECK")
         self.assertTrue(c["direction_right"])
         self.assertEqual(s.status()["today"]["predictions"]["bar"]["direction_right"], 1)
+        self.assertEqual(s.status()["today"]["head_to_head"], {})  # CMV was FLAT: no head-to-head bar
         self.assertIn("direction right", narrator.narrate_journal(c)[0][3])
 
     def test_trade_watch_triggers_on_move_and_respects_min_interval(self):

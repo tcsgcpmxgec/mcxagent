@@ -216,6 +216,7 @@
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-[11px] font-mono">
         <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
           <div class="text-slate-400 mb-1">Live check today</div>
+          <div id="gemini-h2h" class="text-slate-200 mb-1"></div>
           <div id="gemini-score" class="text-slate-200">--</div>
           <div class="text-slate-500 mt-1">right = CONFIRM on a winner or REJECT on a loser; predictions checked on live prices at the horizon;
             stop advice = exit where Gemini said vs where CMV exited</div>
@@ -224,6 +225,11 @@
           <div class="text-slate-400 mb-1">Latest day review <span id="gemini-review-day" class="text-slate-500"></span></div>
           <div id="gemini-review" class="text-slate-200 whitespace-pre-line">No review yet (runs at the daily close).</div>
         </div>
+      </div>
+      <div class="mt-3">
+        <div class="flex items-baseline justify-between mb-1"><span class="text-slate-400 text-[11px]">Gemini feed</span>
+          <span class="text-[10px] text-slate-500">verdicts, predictions, trade watch, checks (CMV's own lines stay in the Engine feed)</span></div>
+        <div id="feed-gemini" class="space-y-1.5 max-h-64 overflow-y-auto pr-1 text-xs font-mono"><div class="text-slate-500">Nothing yet.</div></div>
       </div>
       <div class="mt-3 overflow-x-auto">
         <table class="w-full text-[11px] font-mono">
@@ -555,7 +561,7 @@
     }
 
     // ---------------- feeds
-    const feedItems = { agent: [], market: [] };
+    const feedItems = { agent: [], market: [], gemini: [] };
     let feedLastId = 0;
     const LEVEL_CLASS = { good: 'text-emerald-300', bad: 'text-rose-300', warn: 'text-amber-300', info: 'text-slate-300' };
     function renderFeed(which) {
@@ -568,11 +574,11 @@
     async function refreshFeed() {
       try {
         const d = await (await fetch('/api/v1/feed?limit=100&since=' + feedLastId)).json();
-        if (d.last_id < feedLastId) { feedItems.agent = []; feedItems.market = []; feedLastId = 0; return refreshFeed(); }
-        for (const it of d.items) (it.kind === 'MARKET' ? feedItems.market : feedItems.agent).push(it);
-        for (const k of ['agent', 'market']) feedItems[k] = feedItems[k].sort((a, b) => b.id - a.id).slice(0, 80);
+        if (d.last_id < feedLastId) { feedItems.agent = []; feedItems.market = []; feedItems.gemini = []; feedLastId = 0; return refreshFeed(); }
+        for (const it of d.items) (it.kind === 'MARKET' ? feedItems.market : it.kind === 'AI' ? feedItems.gemini : feedItems.agent).push(it);
+        for (const k of ['agent', 'market', 'gemini']) feedItems[k] = feedItems[k].sort((a, b) => b.id - a.id).slice(0, 80);
         feedLastId = d.last_id;
-        renderFeed('agent'); renderFeed('market');
+        renderFeed('agent'); renderFeed('market'); renderFeed('gemini');
       } catch (err) { console.error('Feed error:', err); }
     }
 
@@ -580,6 +586,10 @@
       try {
         const d = await (await fetch('/api/v1/ai/panel')).json();
         const sc = d.scorecard || {}, t = sc.today || {}, v = t.verdicts || {};
+        const h = t.head_to_head || {}, pct = (a, n) => n ? ' (' + Math.round(100 * a / n) + '%)' : '';
+        document.getElementById('gemini-h2h').innerHTML = '<span class="text-indigo-300">Gemini prediction vs CMV rules</span> (next hour, bars where CMV held a position): ' +
+          (h.both_called ? 'Gemini right ' + esc(h.gemini_right || 0) + pct(h.gemini_right || 0, h.both_called) + ' · CMV right ' + esc(h.cmv_right || 0) + pct(h.cmv_right || 0, h.both_called) + ' of ' + esc(h.both_called) +
+            (h.disagreed ? ' | when they disagreed (' + esc(h.disagreed) + '): Gemini ' + esc(h.gemini_right_when_disagree || 0) + ' · CMV ' + esc(h.cmv_right_when_disagree || 0) : '') : 'no bars yet');
         document.getElementById('gemini-status').textContent = sc.enabled ? (sc.model + ' | calls ok ' + (sc.ok || 0) + ', errors ' + (sc.error || 0) + ', skipped ' + (sc.skipped || 0)) : 'off (AI_SHADOW_ENABLED=false)';
         document.getElementById('gemini-score').innerHTML = 'Verdicts: CONFIRM ' + esc(v.CONFIRM || 0) + ' · CAUTION ' + esc(v.CAUTION || 0) + ' · REJECT ' + esc(v.REJECT || 0) +
           '<br>Closed trades checked ' + esc(t.trades_checked || 0) + ': <span class="text-emerald-300">right ' + esc(t.right || 0) + '</span> · <span class="text-rose-300">wrong ' + esc(t.wrong || 0) + '</span> · caution ' + esc(t.caution || 0) +
