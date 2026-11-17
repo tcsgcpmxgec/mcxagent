@@ -772,7 +772,7 @@
             esc(b.looking || 'waiting for the first 15-minute close') + '</div>').join('') : '';
         } catch (e) {}
         const lv2 = document.getElementById('rb-live');
-        lv2.innerHTML = d.live ? '<span class="text-emerald-400">&#9679; live</span> ' + (d.ltp != null ? p0(d.ltp) : '') +
+        lv2.innerHTML = d.source === 'daily backup' ? '<span class="text-sky-300">daily backup, saved ' + esc(String(d.saved_at || '').slice(0, 16).replace('T', ' ')) + '</span>' : d.live ? '<span class="text-emerald-400">&#9679; live</span> ' + (d.ltp != null ? p0(d.ltp) : '') +
           (d.forming ? ' | candle now O ' + p0(d.forming.o) + ' H ' + p0(d.forming.h) + ' L ' + p0(d.forming.l) : '') +
           (d.updated_at ? ' | ' + new Date(d.updated_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }) : '') : 'past day';
         rbDraw(); rbCards(); rbTable();

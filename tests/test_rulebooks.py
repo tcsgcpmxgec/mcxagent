@@ -180,6 +180,45 @@ class FeedTests(unittest.TestCase):
         self.assertGreater(out["today"]["net_inr"], 0)
 
 
+class FakeBucket:
+    """Enough of a GCS bucket for the daily backup: blob upload / exists / download and list_blobs."""
+    def __init__(self):
+        self.files, self.name = {}, "fake"
+        self.client = SimpleNamespace(list_blobs=lambda name, prefix: [SimpleNamespace(name=k) for k in sorted(self.files) if k.startswith(prefix)])
+
+    def blob(self, key):
+        b = self
+        return SimpleNamespace(upload_from_string=lambda data, content_type=None: b.files.__setitem__(key, data),
+                               exists=lambda: key in b.files, download_as_text=lambda: b.files[key])
+
+
+class BackupTests(unittest.TestCase):
+    def test_daily_backup_saves_the_day_and_the_chart_opens_it_later(self):
+        import datetime as _dt
+        rb, _, _, clock = make()
+
+        class C(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return clock["now"].astimezone(tz)
+        with mock.patch("services.redis_client.datetime", C):
+            replay(rb, clock)
+        rb._bars["CRUDEOILM"] = BARS
+        bucket = FakeBucket()
+        with mock.patch.object(RuleBooks, "_bucket", staticmethod(lambda: bucket)):
+            res = rb.save_day("CRUDEOILM", "2026-11-17", bucket)
+            self.assertEqual((res["saved"], res["key"], res["bars"], res["trades"]), (True, "reports/rulebooks/2026-11-17.json", 59, 2))
+            saved = json.loads(bucket.files["reports/rulebooks/2026-11-17.json"])
+            self.assertEqual(saved["source"], "daily backup")
+            self.assertIn("lower-wick rejection 92% at the day low", [b for b in saved["bars"] if b["t"][11:16] == "12:30"][0]["tags"])
+            self.assertEqual(set(saved["books_summary"]), {"rej", "ses"})
+            rb._bars["CRUDEOILM"] = [b for b in BARS if b.start.date() < DAY]   # 17 Nov no longer in memory
+            out = rb.chart("CRUDEOILM", "2026-11-17")
+            self.assertEqual(out["source"], "daily backup")
+            self.assertEqual([t["book"] for t in out["trades"]], ["REJ", "SES"])
+            self.assertIn("2026-11-17", out["days"])
+
+
 class ChartTests(unittest.TestCase):
     def test_day_chart_reads_17_nov_like_the_chart_page(self):
         from rulebooks.chart import day_chart

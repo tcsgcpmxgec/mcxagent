@@ -877,6 +877,10 @@ async def daily_close_endpoint() -> dict[str, Any]:
                 contracts_tsyms[sym] = sorted(keys)[-1].rsplit("/", 1)[-1].removesuffix(".parquet")
     analysis_report = await asyncio.to_thread(daily_jobs.post_market_analysis, bucket, store, contracts_tsyms, day)
     report = {"generated_at": now.isoformat(), "history_append": history, **analysis_report}
+    try:  # daily backup of the Rule books chart: candles + candle-by-candle tags, levels, signals, every book's trades
+        report["rulebooks_backup"] = await asyncio.to_thread(runner.rules.save_day, "CRUDEOILM", day.isoformat(), bucket)
+    except Exception as exc:  # noqa: BLE001 - the backup must never break the daily close
+        report["rulebooks_backup"] = {"saved": False, "error": f"{type(exc).__name__}: {exc}"[:200]}
     if runner.ai.enabled:  # Gemini end-of-day review: suggestions only, each one backtested before anything changes
         from ai import day_review
 

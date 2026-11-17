@@ -60,6 +60,7 @@ class RuleBooks:
         self._taken: set[tuple[str, str, Any, str]] = set()  # (book, symbol, date, side) entered this session
         self.report: dict[str, dict[str, Any]] = {}
         self._bars: dict[str, list[Bar]] = {}               # symbol -> the latest closed 15m candles (for the chart)
+        self._saved_days: tuple[float, list[str]] = (0.0, [])  # daily backups in the bucket (cached 10 minutes)
         if self.enabled:
             for b in names:
                 rc = owner.redis_client.book_client(b, initial_capital_inr=self.capital, capital_env=CAPITAL_ENV)
@@ -357,11 +358,70 @@ class RuleBooks:
                     stop = new
             t["path"], t["events"], t["targets"], t["signal_stop"] = path, events, sig.get("targets"), sig["stop"]
 
-    def chart(self, sym: str, day: str | None = None) -> dict[str, Any]:
-        """The day's candles, levels, ranges, swings, signals and every book's trades (CMV, REJ, SES)."""
+    # ------------------------------------------------------------------ daily backup (reports/rulebooks/<day>.json)
+    BACKUP_PREFIX: Final[str] = "reports/rulebooks/"
+
+    @staticmethod
+    def _bucket() -> Any:
+        name = (os.getenv("GCS_HISTORICAL_BUCKET") or "").strip()
+        if not name:
+            return None
+        from google.cloud import storage
+        return storage.Client(project=os.getenv("GCP_PROJECT_ID") or None).bucket(name)
+
+    def save_day(self, sym: str, day: str, bucket: Any = None) -> dict[str, Any]:
+        """End of day: the day's full chart data (candles + candle-by-candle tags, levels, ranges, swings, signals,
+        every book's trades with stop paths) and each book's summary, so any past day can be checked later."""
+        import json
+        bucket = bucket or self._bucket()
+        data = self.chart(sym, day, use_backup=False)
+        if not data.get("bars"):
+            return {"saved": False, "reason": data.get("note") or "no candles for the day in memory"}
+        data.update({"saved_at": self.o._clock().isoformat(), "books_summary": self.status().get("books", {}),
+                     "forming": None, "live": False, "source": "daily backup"})
+        key = f"{self.BACKUP_PREFIX}{day}.json"
+        bucket.blob(key).upload_from_string(json.dumps(data, default=str), content_type="application/json")
+        self._saved_days = (0.0, [])
+        return {"saved": True, "key": key, "bars": len(data["bars"]), "trades": len(data.get("trades") or [])}
+
+    def saved_days(self) -> list[str]:
+        import time as _time
+        at, days = self._saved_days
+        if _time.monotonic() - at < 600 and at:
+            return days
+        try:
+            b = self._bucket()
+            days = sorted(x.name[len(self.BACKUP_PREFIX):-5] for x in b.client.list_blobs(b.name, prefix=self.BACKUP_PREFIX)
+                          if x.name.endswith(".json")) if b is not None else []
+        except Exception as exc:  # noqa: BLE001 - the chart shows what it has
+            logger.warning("listing rule book backups failed: %s", exc)
+            days = []
+        self._saved_days = (_time.monotonic(), days)
+        return days
+
+    def _load_day(self, day: str) -> dict[str, Any] | None:
+        import json
+        try:
+            b = self._bucket()
+            blob = b.blob(f"{self.BACKUP_PREFIX}{day}.json") if b is not None else None
+            return json.loads(blob.download_as_text()) if blob is not None and blob.exists() else None
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("reading the rule book backup for %s failed: %s", day, exc)
+            return None
+
+    def chart(self, sym: str, day: str | None = None, use_backup: bool = True) -> dict[str, Any]:
+        """The day's candles, levels, ranges, swings, signals and every book's trades (CMV, REJ, SES). Days that are
+        no longer in memory come from the daily backup."""
         from datetime import date as _date
         from rulebooks.chart import day_chart
         bars = self._bars.get(sym) or []
+        mem_days = sorted({b.start.astimezone(IST_TZ).date().isoformat() for b in bars})
+        saved = self.saved_days() if use_backup else []
+        if use_backup and day and day not in mem_days and day in saved:
+            data = self._load_day(day)
+            if data:
+                data["days"] = sorted(set(mem_days) | set(saved))
+                return data
         if not bars:  # first look after a restart: fetch once if Kite is logged in
             try:
                 now = self.o._clock()
@@ -375,6 +435,7 @@ class RuleBooks:
             return {"bars": [], "days": [], "note": "no candles yet: they load at the first 15-minute close with Kite logged in"}
         d = _date.fromisoformat(day) if day else bars[-1].start.astimezone(IST_TZ).date()
         out = day_chart(bars, d)
+        out["days"] = sorted(set(out.get("days") or []) | set(saved))
         trades = []
         books = [("CMV", self.o.redis_client)] + [(b.upper(), rc) for b, rc in self.books.items()]
         for name, rc in books:
