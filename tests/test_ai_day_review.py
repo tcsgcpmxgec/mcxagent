@@ -51,14 +51,30 @@ class DayReviewTests(unittest.TestCase):
 
     def test_review_ok_and_rejects_listed(self):
         ans = json.dumps({"day_summary": "rally from 5500 to 5570", "big_moves": ["09:00-10:45 up 70"], "cmv_right": ["caught it"],
-                          "cmv_wrong": [], "gemini_verdicts": "confirm was right",
-                          "suggestions": [{"param": "trail_atr", "value": "2.5", "why": "gave back"},
-                                          {"param": "magic", "value": "1", "why": "?"}]})
+                          "cmv_wrong": [], "gemini_verdicts": "confirm was right", "stop_feedback": "ok",
+                          "change_required": True,
+                          "suggestions": [{"param": "trail_atr", "value": "2.5", "why": "gave back", "evidence_times": ["09:15", "09:45"]},
+                                          {"param": "magic", "value": "1", "why": "?", "evidence_times": ["09:15", "09:30"]}]})
         r = day_review.review_day(journal(), client=FakeClient(ans), model="m", cfg=CFG, day="2026-11-18")
         self.assertEqual(r["status"], "OK")
         self.assertEqual([s["param"] for s in r["suggestions"]], ["trail_atr"])
         self.assertEqual(len(r["rejected_suggestions"]), 1)
         self.assertIn("suggests (backtest first): trail_atr 3.0 -> 2.5", narrator.narrate_journal(r)[0][3])
+
+    def test_no_change_unless_required_and_evidenced(self):
+        def run(required, times):
+            ans = json.dumps({"day_summary": "x", "big_moves": [], "cmv_right": [], "cmv_wrong": [], "stop_feedback": "",
+                              "change_required": required,
+                              "suggestions": [{"param": "trail_atr", "value": "2.5", "why": "w", "evidence_times": times}]})
+            return day_review.review_day(journal(), client=FakeClient(ans), model="m", cfg=CFG, day="d")
+        r = run(False, ["09:15", "09:45"])
+        self.assertEqual((r["suggestions"], r["change_required"]), ([], False))
+        self.assertIn("no change is required", r["rejected_suggestions"][0]["rejected_because"])
+        r = run(True, ["09:15", "13:00"])  # 13:00 is not a bar of the day
+        self.assertEqual(r["suggestions"], [])
+        self.assertIn("evidence on 1", r["rejected_suggestions"][0]["rejected_because"])
+        r = run(True, ["09:15", "09:30"])
+        self.assertEqual(r["suggestions"][0]["evidence_times"], ["09:15", "09:30"])
 
     def test_review_never_raises(self):
         r = day_review.review_day(journal(), client=FakeClient("nope"), model="m", cfg=CFG, day="d")

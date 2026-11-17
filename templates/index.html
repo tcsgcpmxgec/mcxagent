@@ -217,7 +217,8 @@
         <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
           <div class="text-slate-400 mb-1">Live check today</div>
           <div id="gemini-score" class="text-slate-200">--</div>
-          <div class="text-slate-500 mt-1">right = CONFIRM on a winner or REJECT on a loser</div>
+          <div class="text-slate-500 mt-1">right = CONFIRM on a winner or REJECT on a loser; predictions checked on live prices at the horizon;
+            stop advice = exit where Gemini said vs where CMV exited</div>
         </div>
         <div class="lg:col-span-2 bg-slate-950/60 border border-slate-800 rounded-lg p-3">
           <div class="text-slate-400 mb-1">Latest day review <span id="gemini-review-day" class="text-slate-500"></span></div>
@@ -581,13 +582,19 @@
         const sc = d.scorecard || {}, t = sc.today || {}, v = t.verdicts || {};
         document.getElementById('gemini-status').textContent = sc.enabled ? (sc.model + ' | calls ok ' + (sc.ok || 0) + ', errors ' + (sc.error || 0) + ', skipped ' + (sc.skipped || 0)) : 'off (AI_SHADOW_ENABLED=false)';
         document.getElementById('gemini-score').innerHTML = 'Verdicts: CONFIRM ' + esc(v.CONFIRM || 0) + ' · CAUTION ' + esc(v.CAUTION || 0) + ' · REJECT ' + esc(v.REJECT || 0) +
-          '<br>Closed trades checked ' + esc(t.trades_checked || 0) + ': <span class="text-emerald-300">right ' + esc(t.right || 0) + '</span> · <span class="text-rose-300">wrong ' + esc(t.wrong || 0) + '</span> · caution ' + esc(t.caution || 0);
+          '<br>Closed trades checked ' + esc(t.trades_checked || 0) + ': <span class="text-emerald-300">right ' + esc(t.right || 0) + '</span> · <span class="text-rose-300">wrong ' + esc(t.wrong || 0) + '</span> · caution ' + esc(t.caution || 0) +
+          ['bar', 'trade_watch'].map((k) => { const p = (t.predictions || {})[k] || {}; const n = p.checked || 0;
+            return '<br>' + (k === 'bar' ? 'Next-hour calls' : 'Trade-watch 30m calls') + ': ' + esc(n) + ' checked' + (n ? ', direction right ' + esc(p.direction_right || 0) + ' (' + Math.round(100 * (p.direction_right || 0) / n) + '%), inside range ' + esc(p.inside_range || 0) : '') + (p.expired ? ', expired ' + esc(p.expired) : ''); }).join('') +
+          (() => { const a = t.advice || {}; return '<br>Stop advice on closed trades: <span class="text-emerald-300">better ' + esc(a.BETTER || 0) + '</span> · <span class="text-rose-300">worse ' + esc(a.WORSE || 0) + '</span> · not hit ' + esc(a.NOT_TRIGGERED || 0) +
+            ' · net ' + num(t.advice_points_diff || 0, 1) + ' pts | watch calls ' + esc(t.watch_calls || 0) + (sc.predictions_open ? ' | open calls ' + esc(sc.predictions_open) : ''); })();
         const r = d.latest_review;
         if (r) {
           document.getElementById('gemini-review-day').textContent = r.day || '';
           document.getElementById('gemini-review').textContent = r.status !== 'OK' ? (r.status + ': ' + (r.error || '')) :
             [r.day_summary, (r.big_moves || []).length ? 'Moves: ' + r.big_moves.join(' | ') : '', (r.cmv_wrong || []).length ? 'CMV wrong: ' + r.cmv_wrong.join(' | ') : '',
-             (r.cmv_right || []).length ? 'CMV right: ' + r.cmv_right.join(' | ') : '', r.gemini_verdicts ? 'Gemini on itself: ' + r.gemini_verdicts : ''].filter(Boolean).join('\n');
+             (r.cmv_right || []).length ? 'CMV right: ' + r.cmv_right.join(' | ') : '', r.stop_feedback ? 'Stops: ' + r.stop_feedback : '',
+             r.gemini_verdicts ? 'Gemini on itself: ' + r.gemini_verdicts : '',
+             (r.suggestions || []).length ? '' : 'Rule change: none needed today'].filter(Boolean).join('\n');
         }
         const rows = d.suggestions || [];
         const fresh = rows.filter((e) => e.status === 'NEW');

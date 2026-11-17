@@ -5,6 +5,10 @@ On every closed CMV bar the model reviews the engine's live decision and answers
   stance       LONG / SHORT / FLAT         - what position the AI itself would want now
   stop_view    OK / TOO_TIGHT / TOO_WIDE / NA, target_view OK / TOO_NEAR / TOO_FAR / NA - on CMV's plan
   key_levels   support / resistance prices it is watching; each MUST be a price from the facts (else dropped + flagged)
+  next_hour    prediction: direction UP / DOWN / SIDEWAYS and the high / low it expects in the next 60 minutes
+               (scored live by ai.tracker against the prices the engine sees)
+  suggested_stop  the stop it would use now when CMV enters or holds (scored at the trade's close: would it have
+               exited better or worse than CMV's own stop and exits?)
 Derived here in code, never taken from the model:
   * engine_stance   - what CMV wants after this bar (ENTER LONG -> LONG, HOLD SHORT -> SHORT, EXIT/NONE/BLOCK/SKIP -> FLAT)
   * agrees          - ai stance == engine stance
@@ -18,13 +22,21 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from typing import Any, Final, Iterable
+import time
+from typing import Any, Callable, Final, Iterable
 
 STANCES: Final[tuple[str, ...]] = ("LONG", "SHORT", "FLAT")
 VERDICTS: Final[tuple[str, ...]] = ("CONFIRM", "CAUTION", "REJECT")
 STOP_VIEWS: Final[tuple[str, ...]] = ("OK", "TOO_TIGHT", "TOO_WIDE", "NA")
 TARGET_VIEWS: Final[tuple[str, ...]] = ("OK", "TOO_NEAR", "TOO_FAR", "NA")
 LEVEL_KINDS: Final[tuple[str, ...]] = ("SUPPORT", "RESISTANCE")
+DIRECTIONS: Final[tuple[str, ...]] = ("UP", "DOWN", "SIDEWAYS")
+MAX_RANGE_ATR: Final[float] = 6.0     # a predicted high-low wider than this many ATR is not a prediction
+MAX_STOP_ATR: Final[float] = 5.0      # a suggested stop further than this many ATR from the price is ignored
+PREDICTION_SCHEMA: Final[dict[str, Any]] = {"type": "OBJECT", "properties": {
+    "direction": {"type": "STRING", "enum": list(DIRECTIONS)},
+    "expected_high": {"type": "NUMBER"}, "expected_low": {"type": "NUMBER"}},
+    "required": ["direction", "expected_high", "expected_low"]}
 BARS_SENT: Final[int] = 24          # ASSUMPTION: 6 hours of 15m bars is enough recent context
 DAYS_SENT: Final[int] = 10          # ASSUMPTION: two weeks of daily closes
 HEADLINES_SENT: Final[int] = 5
@@ -42,11 +54,14 @@ SCHEMA: Final[dict[str, Any]] = {
         "key_levels": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
             "price": {"type": "NUMBER"}, "kind": {"type": "STRING", "enum": list(LEVEL_KINDS)}},
             "required": ["price", "kind"]}},
+        "next_hour": PREDICTION_SCHEMA,
+        "suggested_stop": {"type": "NUMBER"},
         "reasons": {"type": "ARRAY", "items": {"type": "STRING"}},
         "risk_flags": {"type": "ARRAY", "items": {"type": "STRING"}},
     },
-    "required": ["verdict", "stance", "confidence", "stop_view", "target_view", "reasons"],
-    "propertyOrdering": ["verdict", "stance", "confidence", "stop_view", "target_view", "key_levels", "reasons", "risk_flags"],
+    "required": ["verdict", "stance", "confidence", "stop_view", "target_view", "next_hour", "reasons"],
+    "propertyOrdering": ["verdict", "stance", "confidence", "stop_view", "target_view", "key_levels", "next_hour",
+                         "suggested_stop", "reasons", "risk_flags"],
 }
 
 SYSTEM: Final[str] = (
@@ -56,6 +71,9 @@ SYSTEM: Final[str] = (
     "REJECT if you think it is wrong (this includes CMV staying flat when you see a clear trade, or holding a position "
     "you would exit). Judge CMV's stop and targets when it has a plan (else NA). key_levels: at most 4 support or "
     "resistance prices, each copied exactly from a bar high, low or close in the facts. "
+    "next_hour: predict the next 60 minutes from the last price: direction (SIDEWAYS = a net move under a quarter of "
+    "atr_15m), and the highest and lowest price you expect. suggested_stop: only when CMV enters or holds a position, "
+    "the stop price you would use right now (it may equal CMV's stop). "
     "Your answer is recorded, shown next to CMV's decision and scored when trades close; it does not place trades. "
     "Use ONLY the facts in the JSON you are given. Do not use any price, level or event you remember from elsewhere. "
     "If the facts are not enough to prefer a side, answer FLAT. "
@@ -69,6 +87,24 @@ def _r(v: Any, d: int = 2) -> Any:
         return round(float(v), d)
     except (TypeError, ValueError):
         return None
+
+
+RETRY_WAITS_S: Final[tuple[float, ...]] = (3.0, 8.0)   # Vertex 429/503/504 are usually brief capacity limits
+
+
+def with_retry(fn: Callable[[], Any], *, waits: tuple[float, ...] = RETRY_WAITS_S,
+               sleep: Callable[[float], None] = time.sleep) -> Any:
+    """Call fn; on a transient model error (429 / 503 / 504 in the message) wait and try again, then re-raise."""
+    for i in range(len(waits) + 1):
+        try:
+            return fn()
+        except Exception as exc:  # noqa: BLE001 - only transient codes are retried
+            msg = str(exc)
+            if i >= len(waits) or not any(c in msg for c in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "504",
+                                                             "DEADLINE_EXCEEDED")):
+                raise
+            sleep(waits[i])
+    raise RuntimeError("unreachable")
 
 
 def engine_stance(action: str, side: str) -> str:
@@ -86,6 +122,9 @@ def build_facts(*, rec: dict[str, Any], bars: Iterable[Any], days: Iterable[Any]
         "symbol": rec.get("symbol"),
         "bar_closed_at_ist": rec.get("bar_end"),
         "last_price": _r(rec.get("ltp")),
+        "last_bar": ({"t": bl[-1].start.strftime("%m-%d %H:%M"), "o": _r(bl[-1].o), "h": _r(bl[-1].h), "l": _r(bl[-1].l),
+                      "c": _r(bl[-1].c), "close_below_high": _r(bl[-1].h - bl[-1].c), "close_above_low": _r(bl[-1].c - bl[-1].l)}
+                     if bl else None),
         "bars_15m_oldest_first": [{"t": b.start.strftime("%m-%d %H:%M"), "o": _r(b.o), "h": _r(b.h), "l": _r(b.l), "c": _r(b.c)}
                                   for b in bl],
         "daily_closes_oldest_first": [{"d": b.start.strftime("%Y-%m-%d"), "c": _r(b.c)} for b in dl],
@@ -156,6 +195,43 @@ def unsupported_numbers(texts: Iterable[str], facts: dict[str, Any]) -> list[flo
     return bad
 
 
+def check_prediction(p: Any, price: Any, atr: Any) -> tuple[dict[str, Any] | None, str]:
+    """A usable prediction: known direction, low < high, the current price inside the range, not absurdly wide."""
+    if not isinstance(p, dict):
+        return None, "missing"
+    d = str(p.get("direction") or "").upper()
+    try:
+        hi, lo, px = float(p.get("expected_high")), float(p.get("expected_low")), float(price)
+    except (TypeError, ValueError):
+        return None, "high/low not numbers"
+    if d not in DIRECTIONS:
+        return None, f"bad direction {p.get('direction')!r}"
+    if not lo < hi:
+        return None, "low not below high"
+    if not lo <= px <= hi:
+        return None, f"range {lo}-{hi} does not contain the price {px}"
+    a = float(atr or 0)
+    if a > 0 and hi - lo > MAX_RANGE_ATR * a:
+        return None, f"range wider than {MAX_RANGE_ATR:g} ATR"
+    return {"direction": d, "expected_high": round(hi, 2), "expected_low": round(lo, 2)}, ""
+
+
+def check_stop(stop: Any, side: str, price: Any, atr: Any) -> tuple[float | None, str]:
+    """A suggested stop on the protective side of the price (below for LONG, above for SHORT), within MAX_STOP_ATR."""
+    if stop is None or side not in ("LONG", "SHORT"):
+        return None, ""
+    try:
+        x, px = float(stop), float(price)
+    except (TypeError, ValueError):
+        return None, "stop not a number"
+    if (side == "LONG" and x >= px) or (side == "SHORT" and x <= px):
+        return None, f"stop {x} is on the wrong side of the price {px} for a {side}"
+    a = float(atr or 0)
+    if a > 0 and abs(px - x) > MAX_STOP_ATR * a:
+        return None, f"stop more than {MAX_STOP_ATR:g} ATR away"
+    return round(x, 2), ""
+
+
 def parse(raw: str, facts: dict[str, Any]) -> dict[str, Any]:
     """Model text -> validated opinion. Raises ValueError on anything malformed (the caller journals it as ERROR)."""
     try:
@@ -195,10 +271,17 @@ def parse(raw: str, facts: dict[str, Any]) -> dict[str, Any]:
     flags = [str(x)[:120] for x in (d.get("risk_flags") or [])][:5]
     eng = facts.get("engine") or {}
     es = engine_stance(str(eng.get("decision") or ""), str(eng.get("side") or ""))
+    pred, pred_err = check_prediction(d.get("next_hour"), facts.get("last_price"), eng.get("atr_15m"))
+    stop, stop_err = check_stop(d.get("suggested_stop"), es, facts.get("last_price"), eng.get("atr_15m"))
+    own = [x for x in (pred or {}).values() if isinstance(x, float)] + ([stop] if stop is not None else [])
+    unsupported = [x for x in unsupported_numbers(reasons + flags, facts)
+                   if not any(abs(x - k) <= max(abs(k) * NUM_TOLERANCE, 0.01) for k in own)]
     return {
         "verdict": verdict, "stance": stance, "confidence": round(conf, 3), "stop_view": stop_view,
         "target_view": target_view, "key_levels": levels, "reasons": reasons, "risk_flags": flags,
         "engine_stance": es, "agrees": stance == es,
         "would_veto": eng.get("decision") == "ENTER" and verdict == "REJECT",
-        "unsupported_numbers": invented + unsupported_numbers(reasons + flags, facts),
+        "next_hour": pred, "prediction_error": pred_err or None,
+        "suggested_stop": stop, "suggested_stop_error": stop_err or None,
+        "unsupported_numbers": invented + unsupported,
     }

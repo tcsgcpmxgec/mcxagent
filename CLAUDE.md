@@ -23,16 +23,21 @@ The old quant engine, trend/levels/range/candle/price-action/mtf rules, trade ma
 one position, kill switch (cooldown, max trades/day and consecutive-loss limits were removed on the owner's instruction).
 
 ## Gemini layer (branch research, 2026-11-17): advice only, never trades
-- ai/shadow.py: on every closed CMV bar Gemini (Vertex, gemini-3.5-flash, thinking low) gives a verdict CONFIRM/CAUTION/REJECT,
-  its own stance, stop/target view and key levels (prices must come from the facts sent). Journal AI_OPINION; when a CMV trade
-  closes, AI_TRADE_CHECK scores the verdict. Off unless AI_SHADOW_ENABLED=true. Feed lines read "Gemini ...".
-- ai/day_review.py: at /api/admin/daily-close Gemini reviews the live day and suggests <= 3 changes, each ONE CmvConfig setting
-  in an allowed range. ai/ledger.py keeps them across days in gs://<bucket>/ai/suggestions.json.
-- research/cmv_backtest.py --ledger-bucket / --review / --set: baseline vs candidate, full period + both halves + the market
-  since the suggestion. CONVINCING only with more net Rs overall and in each half, no deeper drawdown, >= 20 trades.
+Main job: predict and advise on CMV's live decisions and stops; rule changes only when really required.
+- ai/shadow.py (AI_SHADOW_ENABLED, default off; Vertex gemini-3.5-flash, thinking low, retries on 429/503/504):
+  bar check on every closed CMV bar (verdict CONFIRM/CAUTION/REJECT, stance, next-hour direction + high/low, suggested stop,
+  key levels from the facts) -> AI_OPINION; trade watch between bars while a CMV position is open (asks again after a
+  0.5 ATR move or near the stop: HOLD/TIGHTEN_STOP/EXIT_NOW + 30-minute prediction) -> AI_TRADE_ADVICE.
+- ai/tracker.py scores live: AI_PREDICTION_CHECK (direction right, inside range) and, in AI_TRADE_CHECK, the entry verdict
+  plus "exit where Gemini's first acting stop/exit advice said vs CMV's exit" (fills at the level, partials not modelled).
+- ai/day_review.py at /api/admin/daily-close: feedback on the day, CMV's stops, Gemini's own calls; change_required defaults
+  false, a suggestion needs evidence on >= 2 of the day's bars and must be ONE CmvConfig setting in range.
+  ai/ledger.py keeps suggestions in gs://<bucket>/ai/suggestions.json.
+- research/cmv_backtest.py --ledger-bucket / --review / --set: CONVINCING only with more net Rs overall and in each half,
+  no deeper drawdown, >= 20 trades; plus the result on the market since the suggestion. research/ai_score.py: multi-day score.
 - Owner approves on the dashboard Gemini panel (admin key). Approval records only; the owner sets CMV_* and redeploys.
-- Tests: in Cloud Shell without an active gcloud account, test_live_only hangs and test_route_security fails on Google auth
-  (pre-existing); run `gcloud config set account ...` first.
+- GCP (done 2026-11-17): mcx-quant-runner has roles/aiplatform.user; aiplatform + generativelanguage APIs enabled.
+- Tests: Cloud Shell needs an active gcloud account, else test_live_only hangs and test_route_security fails on auth.
 
 ## Known limits (2026-11-17)
 - Curve evidence is thin: stored M1+M2 overlap only 19 Oct - 11 Nov 2026 (about 17 sessions). The daily job now stores

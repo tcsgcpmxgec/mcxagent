@@ -139,6 +139,23 @@ def score(entries: list[dict[str, Any]], horizons: tuple[int, ...] = (4, 8)) -> 
                        for v in ("CONFIRM", "CAUTION", "REJECT") for g in [[t for t in scored if t["verdict"] == v]]},
     }
     out["verdicts"] = dict(Counter(o.get("verdict") for o in ok.values()))
+    preds: dict[str, Any] = {}
+    for src in ("bar", "trade_watch"):
+        cs = [e for e in entries if e.get("event") == "AI_PREDICTION_CHECK" and e.get("source") == src]
+        okc = [c for c in cs if c.get("status") == "OK"]
+        n = len(okc)
+        preds[src] = {"checked": n, "expired": len(cs) - n,
+                      "direction_hit_rate": round(sum(bool(c.get("direction_right")) for c in okc) / n, 3) if n else None,
+                      "inside_range_rate": round(sum(bool(c.get("inside_range")) for c in okc) / n, 3) if n else None,
+                      "by_predicted": {d: sum(1 for c in okc if (c.get("predicted") or {}).get("direction") == d) for d in ("UP", "DOWN", "SIDEWAYS")},
+                      "actual_mix": dict(Counter(c.get("actual_direction") for c in okc)), "trust": n >= MIN_N}
+    out["predictions"] = preds
+    adv = [e.get("stop_advice") for e in entries if e.get("event") == "AI_TRADE_CHECK" and e.get("stop_advice")]
+    diffs = [float(a.get("points_diff") or 0) for a in adv if a.get("result") in ("BETTER", "WORSE", "SAME")]
+    out["stop_advice"] = {"trades": len(adv), "results": dict(Counter(a.get("result") for a in adv)),
+                          "acted": _stat(diffs) if diffs else {"n": 0},
+                          "total_points_diff": round(sum(diffs), 1),
+                          "watch_calls": sum(1 for e in entries if e.get("event") == "AI_TRADE_ADVICE")}
     return out
 
 
@@ -161,6 +178,15 @@ def render(r: dict[str, Any]) -> str:
               f"  AI would veto {vb['vetoed']} (losers {vb['vetoed_losers']}), their P&L Rs {vb['vetoed_pnl_inr']:,.2f}",
               f"  CMV minus vetoed: Rs {vb['cmv_minus_vetoed_pnl_inr']:,.2f}" + ("" if vb["trust"] else "  TOO FEW TO TRUST")]
     lines += [f"  AI said {v}: {g['n']} trades, {g['winners']} winners, Rs {g['pnl_inr']:,.2f}" for v, g in vb["by_verdict"].items()]
+    for src, p in (r.get("predictions") or {}).items():
+        lines.append(f"-- predictions ({src}): {p['checked']} checked, {p['expired']} expired, direction hit {p['direction_hit_rate']}, "
+                     f"inside range {p['inside_range_rate']}, said {p['by_predicted']}, went {p['actual_mix']}"
+                     + ("" if p["trust"] else "  TOO FEW TO TRUST"))
+    sa = r.get("stop_advice") or {}
+    if sa:
+        a = sa["acted"]
+        lines.append(f"-- stop advice: {sa['trades']} trades {sa['results']}, total {sa['total_points_diff']:+.1f} pts vs CMV exits "
+                     f"(per acted trade: {_fmt(a) if a.get('n') else 'n=0'} -- in POINTS here, not ATR), {sa['watch_calls']} watch calls")
     return "\n".join(lines)
 
 

@@ -141,7 +141,8 @@ class LiveEngineRunner:
         self._chart: dict[str, dict[str, Any]] = {}
         self._forming: dict[str, dict[str, Any]] = {}  # display only: the current bar built from live prices
         self.ver = VerRunner(self)  # second, separate engine (VWAP + 9 EMA + RSI); VER_ENABLED=false turns it off
-        self.ai = AiShadow(journal=self.journal, project_id=self.project_id)  # opinion only; AI_SHADOW_ENABLED turns it on
+        self.ai = AiShadow(journal=self.journal, project_id=self.project_id,  # advice only; AI_SHADOW_ENABLED turns it on
+                           clock=lambda: self._clock().astimezone(IST_TZ))
         if self.ai.enabled:
             self.journal.add_listener(self.ai.on_journal)  # live scorecard: AI verdict vs each closed CMV trade
 
@@ -217,6 +218,11 @@ class LiveEngineRunner:
                                  "ws_state": self.stream.ws_state, "active_contract": pair.m1.tradingsymbol,
                                  "expiry": str(pair.m1.expiry), "m2_contract": pair.m2.tradingsymbol if pair.m2 else None}
         closed_ids = self._manage(sym, ltp, now)
+        if self.ai.enabled:  # Gemini: score predictions on this live price; watch the open trade (never acts on it)
+            try:
+                self.ai.on_price(sym, ltp, [self._ai_position(p) for p in self._cmv_positions(sym)])
+            except Exception as exc:  # noqa: BLE001 - Gemini must never stop CMV
+                logger.warning("Gemini on_price failed for %s: %s", sym, exc)
         try:
             ver_rep = await asyncio.to_thread(self.ver.on_cycle, sym, pair, ltp, now)
         except Exception as exc:  # noqa: BLE001 - the VER engine must never stop CMV
@@ -372,6 +378,14 @@ class LiveEngineRunner:
                            plan=self._ai_plan(dec, pos, bars[-1].c, watch),
                            headlines=lambda: self.news_feed.context().to_journal().get("latest") or [])
         return {**rec, "watch": watch, "m1_expiry": str(pair.m1.expiry), "rolled": pair.rolled}
+
+    def _ai_position(self, p: Any) -> dict[str, Any]:
+        side, entry, atr = p.side, float(p.entry_price), float(p.atr_at_entry or 0.0)
+        sgn = 1 if side == "LONG" else -1
+        targets = [round(entry + sgn * k * atr, 2) for k in self.cfg.target_levels()][int(p.targets_hit or 0):] if atr else []
+        return {"trade_id": p.trade_id, "side": side, "entry": entry, "stop": float(p.stop_loss),
+                "best": float(p.peak_price or entry), "lots": p.lots, "atr": atr, "targets": targets,
+                "opened_at": str(p.opened_at)}
 
     def _ai_plan(self, dec: Any, pos: Any, close: float, watch: dict[str, Any]) -> dict[str, Any]:
         """CMV's own numbers for the AI to judge: stop and staged targets of a new or open trade, and the watch triggers."""

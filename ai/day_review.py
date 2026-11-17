@@ -1,8 +1,11 @@
 """Gemini end-of-day review: reads the day's LIVE journal, explains the price moves against CMV's decisions and
 Gemini's own live verdicts, and suggests rule changes as testable CMV settings. Never changes a setting.
 
-Each suggestion must be ONE CmvConfig parameter (TUNABLE below) with a value inside the allowed range; anything
-else is rejected and listed. Every accepted suggestion comes with the backtest flag that tests it:
+Rule changes only when really required: Gemini must first answer change_required (default false) and each
+suggestion must name at least MIN_EVIDENCE bar times of today where the change would have changed CMV's outcome;
+those times are checked against the day's bars. Each suggestion must be ONE CmvConfig parameter (TUNABLE below) with a
+value inside the allowed range; anything else is rejected and listed. The review's main job is feedback: how CMV's
+decisions and stops did against the live moves, and how Gemini's own predictions and stop advice did. Every accepted suggestion comes with the backtest flag that tests it:
     python3 research/cmv_backtest.py <data args> --set stop_atr=2.5
 The backtest decides (see --set in research/cmv_backtest.py). One day is never evidence on its own.
 
@@ -36,6 +39,7 @@ TUNABLE: Final[dict[str, Any]] = {
     "first_entry": "HH:MM", "last_entry": "HH:MM",
 }
 MAX_SUGGESTIONS: Final[int] = 3
+MIN_EVIDENCE: Final[int] = 2       # ASSUMPTION: one bar is an anecdote; a change must have helped on at least two
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 SYSTEM: Final[str] = (
@@ -45,9 +49,13 @@ SYSTEM: Final[str] = (
     "1) Describe the day's main price moves (times and prices from price_path). "
     "2) Say what CMV got right and wrong against those moves (missed moves, late entries, stops hit, blocked trades). "
     "3) Say which Gemini verdicts were right or wrong. "
-    "4) Suggest at most 3 rule changes. Each must change exactly ONE parameter listed in tunable (current value shown) "
-    "to a value inside its allowed range, and say which bars of today it would have changed. Prefer no suggestion to a "
-    "weak one. The owner backtests every suggestion and adopts it only if the backtest convinces."
+    "Use gemini_predictions and gemini_stop_advice: how did Gemini's own predictions and stop advice do today? "
+    "4) Feedback on CMV's stops: were they hit by noise, or too loose for the moves? "
+    "5) Rule changes ONLY IF REALLY REQUIRED: set change_required=false unless the same weakness cost money or missed a "
+    "clear move on at least two bars today. If true, suggest at most 3 changes; each changes exactly ONE parameter in "
+    "tunable (current value shown) to a value inside its allowed range, and lists evidence_times: the HH:MM bar times "
+    "(from price_path) where it would have changed the outcome. No change is the normal answer. The owner backtests every "
+    "suggestion and adopts it only if the backtest convinces."
 )
 
 SCHEMA: Final[dict[str, Any]] = {
@@ -58,12 +66,16 @@ SCHEMA: Final[dict[str, Any]] = {
         "cmv_right": {"type": "ARRAY", "items": {"type": "STRING"}},
         "cmv_wrong": {"type": "ARRAY", "items": {"type": "STRING"}},
         "gemini_verdicts": {"type": "STRING"},
+        "stop_feedback": {"type": "STRING"},
+        "change_required": {"type": "BOOLEAN"},
         "suggestions": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
             "param": {"type": "STRING"}, "value": {"type": "STRING"}, "why": {"type": "STRING"},
-            "expected_effect": {"type": "STRING"}}, "required": ["param", "value", "why"]}},
+            "evidence_times": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "expected_effect": {"type": "STRING"}}, "required": ["param", "value", "why", "evidence_times"]}},
     },
-    "required": ["day_summary", "big_moves", "cmv_right", "cmv_wrong", "suggestions"],
-    "propertyOrdering": ["day_summary", "big_moves", "cmv_right", "cmv_wrong", "gemini_verdicts", "suggestions"],
+    "required": ["day_summary", "big_moves", "cmv_right", "cmv_wrong", "stop_feedback", "change_required", "suggestions"],
+    "propertyOrdering": ["day_summary", "big_moves", "cmv_right", "cmv_wrong", "gemini_verdicts", "stop_feedback",
+                         "change_required", "suggestions"],
 }
 
 
@@ -93,10 +105,26 @@ def day_facts(entries: list[dict[str, Any]], cfg: CmvConfig, day: str = "") -> d
         "trades_closed": [{"trade_id": e.get("trade_id"), "exit": e.get("exit_price"), "pnl_inr": e.get("realized_pnl_inr"),
                            "exit_reason": e.get("exit_reason"), "partial": bool(e.get("partial"))} for e in closes],
         "gemini_trade_checks": [{"trade_id": e.get("trade_id"), "verdict": e.get("verdict"), "pnl_inr": e.get("pnl_inr"),
-                                 "gemini_right": e.get("ai_right")} for e in by("AI_TRADE_CHECK")],
+                                 "gemini_right": e.get("ai_right"), "stop_advice": e.get("stop_advice")}
+                                for e in by("AI_TRADE_CHECK")],
+        "gemini_predictions": _prediction_summary(by("AI_PREDICTION_CHECK")),
+        "gemini_stop_advice": [{"t": _hm(e.get("journal_ts")), "trade_id": e.get("trade_id"), "price": e.get("price"),
+                                "action": e.get("action"), "new_stop": e.get("new_stop"), "cmv_stop": e.get("cmv_stop")}
+                               for e in by("AI_TRADE_ADVICE") if e.get("status") == "OK"],
         "decision_counts": dict(Counter(e.get("action") for e in decisions)),
         "tunable": {k: {"current": getattr(cfg, k), "allowed": list(v) if isinstance(v, tuple) else v} for k, v in TUNABLE.items()},
     }
+
+
+def _prediction_summary(checks: list[dict[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for src in ("bar", "trade_watch"):
+        ok = [c for c in checks if c.get("source") == src and c.get("status") == "OK"]
+        out[src] = {"checked": len(ok), "direction_right": sum(bool(c.get("direction_right")) for c in ok),
+                    "inside_range": sum(bool(c.get("inside_range")) for c in ok),
+                    "misses": [{"t": _hm(c.get("made_at")), "said": (c.get("predicted") or {}).get("direction"),
+                                "went": c.get("actual_direction")} for c in ok if not c.get("direction_right")][:10]}
+    return out
 
 
 def check_suggestion(s: dict[str, Any], cfg: CmvConfig) -> tuple[dict[str, Any] | None, str]:
@@ -149,11 +177,25 @@ def parse(raw: str, facts: dict[str, Any], cfg: CmvConfig) -> dict[str, Any]:
     if not isinstance(d, dict):
         raise ValueError("not a JSON object")
     accepted, rejected = [], []
+    required = d.get("change_required") is True
+    bar_times = {str(x.get("t")) for x in facts.get("price_path") or []}
     for s in (d.get("suggestions") or [])[:MAX_SUGGESTIONS]:
-        ok, why = check_suggestion(s if isinstance(s, dict) else {}, cfg)
-        (accepted.append(ok) if ok else rejected.append({"suggestion": s, "rejected_because": why}))
+        s = s if isinstance(s, dict) else {}
+        if not required:
+            rejected.append({"suggestion": s, "rejected_because": "Gemini said no change is required"})
+            continue
+        ev = sorted({str(t)[:5] for t in s.get("evidence_times") or []} & bar_times)
+        if len(ev) < MIN_EVIDENCE:
+            rejected.append({"suggestion": s, "rejected_because": f"evidence on {len(ev)} of today's bars (need {MIN_EVIDENCE})"})
+            continue
+        ok, why = check_suggestion(s, cfg)
+        if ok:
+            ok["evidence_times"] = ev
+            accepted.append(ok)
+        else:
+            rejected.append({"suggestion": s, "rejected_because": why})
     texts = [str(d.get("day_summary") or "")] + [str(x) for k in ("big_moves", "cmv_right", "cmv_wrong") for x in d.get(k) or []]
-    texts.append(str(d.get("gemini_verdicts") or ""))
+    texts += [str(d.get("gemini_verdicts") or ""), str(d.get("stop_feedback") or "")]
     texts += [a["why"] for a in accepted]
     return {
         "day_summary": str(d.get("day_summary") or "")[:1200],
@@ -161,13 +203,19 @@ def parse(raw: str, facts: dict[str, Any], cfg: CmvConfig) -> dict[str, Any]:
         "cmv_right": [str(x)[:300] for x in d.get("cmv_right") or []][:6],
         "cmv_wrong": [str(x)[:300] for x in d.get("cmv_wrong") or []][:6],
         "gemini_verdicts": str(d.get("gemini_verdicts") or "")[:800],
+        "stop_feedback": str(d.get("stop_feedback") or "")[:800],
+        "change_required": required and bool(accepted),
         "suggestions": accepted, "rejected_suggestions": rejected,
         "unsupported_numbers": opinion.unsupported_numbers(texts, facts),
     }
 
 
-def review_day(entries: list[dict[str, Any]], *, client: Any, model: str, cfg: CmvConfig, day: str) -> dict[str, Any]:
+def review_day(entries: list[dict[str, Any]], *, client: Any, model: str, cfg: CmvConfig, day: str,
+               sleep: Any = None) -> dict[str, Any]:
     """One Gemini call. Never raises: failures come back as status ERROR."""
+    import time
+
+    sleep = sleep or time.sleep
     out: dict[str, Any] = {"event": "AI_DAY_REVIEW", "day": day, "model": model}
     try:
         facts = day_facts(entries, cfg, day)
@@ -186,7 +234,8 @@ def review_day(entries: list[dict[str, Any]], *, client: Any, model: str, cfg: C
             conf = types.GenerateContentConfig(**conf)  # type: ignore[assignment]
         except Exception:  # noqa: BLE001 - tests pass a fake client that takes the dict
             pass
-        resp = client.models.generate_content(model=model, contents=prompt, config=conf)
+        resp = opinion.with_retry(lambda: client.models.generate_content(model=model, contents=prompt, config=conf),
+                                  sleep=sleep)
         if not getattr(resp, "text", None):
             raise ValueError("empty response")
         return {**out, "status": "OK", **parse(resp.text, facts, cfg),

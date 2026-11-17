@@ -88,6 +88,11 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
             plan = f" | stop {e.get('stop_view')}, targets {e.get('target_view')}"
         lv = ", ".join(f"{'S' if x.get('kind') == 'SUPPORT' else 'R'} {_n(x.get('price'))}" for x in e.get("key_levels") or [])
         lv = f" | levels {lv}" if lv else ""
+        nh = e.get("next_hour") or {}
+        if nh:
+            lv += f" | next hr {nh.get('direction')} {_n(nh.get('expected_low'))}-{_n(nh.get('expected_high'))}"
+        if e.get("suggested_stop") is not None:
+            lv += f" | Gemini stop {_n(e.get('suggested_stop'), 1)}"
         why = "; ".join(e.get("reasons") or [])[:180]
         warn = " | unverified numbers dropped" if e.get("unsupported_numbers") else ""
         level = {"CONFIRM": "good", "CAUTION": "warn", "REJECT": "warn"}.get(verdict, "info")
@@ -96,13 +101,42 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     if ev == "AI_TRADE_CHECK":
         t = e.get("today") or {}
         res = {True: "Gemini was RIGHT", False: "Gemini was WRONG", None: "not scored"}[e.get("ai_right")]
+        sa = e.get("stop_advice") or {}
+        adv = ""
+        if sa.get("result") in ("BETTER", "WORSE", "SAME"):
+            adv = (f" | stop advice ({sa.get('advice')} via {sa.get('advice_source')}) would exit {_n(sa.get('gemini_exit'), 1)} vs CMV "
+                   f"{_n(sa.get('cmv_exit'), 1)}: {sa.get('result')} by {_n(abs(float(sa.get('points_diff') or 0)), 1)} pts")
+        elif sa.get("result") == "NOT_TRIGGERED":
+            adv = f" | stop advice never hit ({sa.get('advice_given', 0)} given)"
         return [("AI", "good" if e.get("ai_right") else "info", sym,
-                 f"Gemini check on closed trade: Gemini said {e.get('verdict') or 'nothing'}, trade {_inr(e.get('pnl_inr'))} -> {res} "
-                 f"| today right {t.get('right', 0)} / wrong {t.get('wrong', 0)} / caution {t.get('caution', 0)}")]
+                 f"Gemini check on closed trade: Gemini said {e.get('verdict') or 'nothing'}, trade {_inr(e.get('pnl_inr'))} -> {res}"
+                 f"{adv} | today right {t.get('right', 0)} / wrong {t.get('wrong', 0)} / caution {t.get('caution', 0)}")]
+    if ev == "AI_TRADE_ADVICE":
+        tm = str(e.get("journal_ts") or "")[11:16]
+        if e.get("status") != "OK":
+            return [("AI", "warn", sym, f"Gemini {tm} trade watch: no advice ({e.get('status')}: {str(e.get('error') or '')[:100]})")]
+        act = str(e.get("action"))
+        what = f"TIGHTEN stop {_n(e.get('cmv_stop'), 1)} -> {_n(e.get('new_stop'), 1)}" if act == "TIGHTEN_STOP" else act
+        p30 = e.get("next_30min") or {}
+        pred = f" | next 30m {p30.get('direction')} {_n(p30.get('expected_low'))}-{_n(p30.get('expected_high'))}" if p30 else ""
+        why = "; ".join(e.get("reasons") or [])[:160]
+        return [("AI", "warn" if act != "HOLD" else "info", sym,
+                 f"Gemini {tm} trade watch ({e.get('side')} @ {_n(e.get('price'), 1)}): {what}{pred} | {why}")]
+    if ev == "AI_PREDICTION_CHECK":
+        if e.get("status") != "OK":
+            return []
+        pr = e.get("predicted") or {}
+        mark = "right" if e.get("direction_right") else "wrong"
+        rng = "inside" if e.get("inside_range") else "outside"
+        src = "next hr" if e.get("source") == "bar" else "next 30m"
+        return [("AI", "good" if e.get("direction_right") else "info", sym,
+                 f"Gemini {str(e.get('made_at'))[11:16]} {src} call {pr.get('direction')} {_n(pr.get('expected_low'))}-"
+                 f"{_n(pr.get('expected_high'))}: went {e.get('actual_direction')} ({_n(e.get('actual_low'))}-{_n(e.get('actual_high'))}) "
+                 f"-> direction {mark}, {rng} range")]
     if ev == "AI_DAY_REVIEW":
         if e.get("status") != "OK":
             return [("AI", "warn", "", f"Gemini day review {e.get('day')}: {e.get('status')} {str(e.get('error') or '')[:120]}")]
-        sug = "; ".join(f"{x.get('param')} {x.get('from')} -> {x.get('to')}" for x in e.get("suggestions") or []) or "no rule change"
+        sug = "; ".join(f"{x.get('param')} {x.get('from')} -> {x.get('to')}" for x in e.get("suggestions") or []) or "no rule change needed"
         return [("AI", "info", "", f"Gemini day review {e.get('day')}: {str(e.get('day_summary') or '')[:200]} | "
                                    f"suggests (backtest first): {sug}")]
     if ev in ("CURVE_ROLL", "CURVE_CONTRACTS"):
