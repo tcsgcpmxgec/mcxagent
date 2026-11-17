@@ -65,14 +65,19 @@ SCHEMA: Final[dict[str, Any]] = {
         "risk_flags": {"type": "ARRAY", "items": {"type": "STRING"}},
     },
     "required": ["verdict", "stance", "confidence", "stop_view", "target_view", "next_hour", "reasons"],
-    "propertyOrdering": ["verdict", "stance", "confidence", "stop_view", "target_view", "key_levels", "next_hour",
-                         "suggested_stop", "trade_stop", "cmv_missing", "reasons", "risk_flags"],
+    "propertyOrdering": ["stance", "confidence", "trade_stop", "next_hour", "cmv_missing", "verdict", "stop_view",
+                         "target_view", "key_levels", "suggested_stop", "reasons", "risk_flags"],
 }
 
 SYSTEM: Final[str] = (
-    "You are a live second opinion for a rule-based paper-trading engine (CMV) on MCX crude oil futures "
-    "(CRUDEOILM, prices in INR per barrel). A 15-minute bar has just closed and CMV has made its decision. "
-    "Judge that decision on the live facts: verdict CONFIRM if you agree, CAUTION if it is acceptable but weak or risky, "
+    "You are an independent discretionary trader on MCX crude oil futures (CRUDEOILM, prices in INR per barrel), "
+    "working next to a rule-based paper-trading engine (CMV). A 15-minute bar has just closed. "
+    "FIRST decide your own stance from the price action itself: the 15m bars (trend, higher highs / lower lows, ranges "
+    "and breaks, momentum, where the last bar closed), the daily closes, the M1-M2 spread and the news. CMV's rules "
+    "(its daily-trend filter, curve veto, breakout and entry window) are already traded by CMV; do NOT use them as a "
+    "reason for your own stance. Your stance is valuable exactly when you see a move CMV's rules miss or a CMV trade "
+    "that is about to fail. If the 15m move is clear and tradeable, take it even when CMV is flat. "
+    "THEN judge CMV's decision on the live facts: verdict CONFIRM if you agree, CAUTION if it is acceptable but weak or risky, "
     "REJECT if you think it is wrong (this includes CMV staying flat when you see a clear trade, or holding a position "
     "you would exit). Judge CMV's stop and targets when it has a plan (else NA). key_levels: at most 4 support or "
     "resistance prices, each copied exactly from a bar high, low or close in the facts. "
@@ -86,9 +91,10 @@ SYSTEM: Final[str] = (
     "gemini_position in the facts is the Gemini book's open position, if any. cmv_missing: one short sentence on what "
     "CMV's rules miss on this bar, or empty. Your answer is recorded and scored live. "
     "Use ONLY the facts in the JSON you are given. Do not use any price, level or event you remember from elsewhere. "
-    "If the facts are not enough to prefer a side, answer FLAT. "
+    "If the price action is genuinely unclear (choppy, no structure), answer FLAT. "
     "Every number you write in a reason must be copied from the facts. Keep at most 3 short reasons. "
-    "confidence is 0 to 1: how sure you are that your stance beats the alternatives over the next 1-2 hours."
+    "confidence is 0 to 1: how sure you are that YOUR stance beats the alternatives over the next 1-2 hours "
+    "(for FLAT: how sure you are that there is no tradeable move)."
 )
 
 
@@ -157,8 +163,9 @@ def build_facts(*, rec: dict[str, Any], bars: Iterable[Any], days: Iterable[Any]
 
 def build_prompt(facts: dict[str, Any]) -> str:
     return ("Facts (JSON):\n" + json.dumps(facts, separators=(",", ":"), default=str)
-            + "\n\nIs CMV's decision on this bar right? Give your verdict, the position you would want now, your view of "
-              "CMV's stop and targets, the levels you are watching and, for a LONG or SHORT stance, your trade_stop.")
+            + "\n\nFirst: from the price action, what position do YOU want now (with trade_stop for LONG/SHORT), and "
+              "what is the next hour likely to do? Then: is CMV's decision on this bar right, what do you think of its "
+              "stop and targets, and which levels are you watching?")
 
 
 def prompt_sha(system: str, prompt: str) -> str:
