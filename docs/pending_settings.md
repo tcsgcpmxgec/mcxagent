@@ -38,3 +38,16 @@ VER (same ver.rules; exits checked on 5m closes, live checks every 5 s):
 - Live start 12:30: 180 trades, 19% wins, -Rs 9,380, DD -Rs 21,363. Start 18:00 (the original spec): 89 trades,
   +Rs 2,024 (half 1 -3,666, half 2 +5,690). 09:30: -Rs 8,306. 4H MACD filter off: -Rs 42,656. 1H filter: -Rs 16,343.
   The 4H filter is essential; the 12:30 start looks like the problem. Owner to decide (VER_START=18:00).
+
+# 30-point scalp rules, 17 Nov 2026 - NOTHING applied; review with the owner
+Script: research/scalp_rules.py, results: research/results/scalp_rules_2026-11-17.json (1,200 rule sets). Real MCX 5m,
+10 Aug - 16 Nov (71 sessions), target +30, stops 15/20/25, breakeven +15, time stop 60 min, 1 lot, costs (about Rs 63 =
+6.3 pts per trade plus 1 pt slippage per side), max 6 scalps a day. Chosen on 10 Aug - 27 Sep, checked on 28 Sep - 16 Nov.
+- 0 of 1,068 rule sets (>= 20 trades) were positive in both halves; none positive over the full period.
+- Only 25 of 1,200 have a positive GROSS edge before costs. Best: momentum bar (>= 1.5 ATR, close in top/bottom 20%)
+  + VWAP side + 15m trend + 30 pts of room, US session 17:30-22:45, stop 25: 84 trades, 52% wins, +3.0 pts/trade gross,
+  -Rs 2,747 net (both halves negative). Even counting bars that touched stop and target as wins: about -Rs 1,627.
+- Breakouts (brk6) and EMA pullbacks are worst (median -Rs 35k / -37k): they trade too often into noise.
+Read: with 5m rules alone a 30-pt scalp does not beat ~8 pts of costs + slippage per trade. The best base (momo + vw +
+t15 + room, US session) has ~3 pts/trade gross; Gemini would have to remove enough losing scalps to add ~4-5 pts/trade.
+That is the next test (research/gemini_hybrid.py style: cached Gemini answers on the same bars).
