@@ -31,7 +31,7 @@ from ver.live import VerRunner
 from core import paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
-from core.freshness import IST_TZ
+from core.freshness import IST_TZ, parse_timestamp
 from core.journal import DecisionJournal
 from core.news import NewsFeed
 from data_feed import KiteDataFeed, NoLiveDataError
@@ -453,7 +453,18 @@ class LiveEngineRunner:
         now = self._clock()
         return {**self.data_feed.session.snapshot(), "market_open": is_mcx_market_open(now),
                 "respect_market_hours": self.respect_market_hours, "cycle_count": self.state.cycle_count,
-                "websocket": self.stream.ws_state, "symbols": {s: dict(self._connection.get(s, {})) for s in self.symbols}}
+                "websocket": self.stream.ws_state, "symbols": {s: self._symbol_connection(s, now) for s in self.symbols}}
+
+    def _symbol_connection(self, sym: str, now: datetime) -> dict[str, Any]:
+        """Per-symbol status plus tick_age_s, measured at read time so a stopped engine shows as stale.
+
+        core/today.py and core/admin_status.py judge freshness from tick_age_s; without it they report
+        "no fresh tick" even while live ticks arrive.
+        """
+        info = dict(self._connection.get(sym, {}))
+        tick_dt = parse_timestamp(info.get("tick_ts"))
+        info["tick_age_s"] = round((now - tick_dt).total_seconds(), 1) if tick_dt else None
+        return info
 
 
 async def _cli_main() -> None:  # pragma: no cover
