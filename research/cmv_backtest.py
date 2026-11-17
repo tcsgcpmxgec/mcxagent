@@ -99,13 +99,27 @@ def run(cfg: CmvConfig, m1: Series, m2: Series | None, next_m1: Series | None, m
     log_counts: dict[str, int] = {}
     day_pnl: dict[date, float] = {}
 
-    def close_trade(p: decision.OpenTrade, px: float, t: datetime, why: str, rec: list[dict[str, Any]]) -> float:
+    parts: dict[int, dict[str, Any]] = {}  # staged-target closes so far, per open trade (id)
+
+    def take_slice(p: decision.OpenTrade, px: float, lots: int, why: str) -> float:
+        """Close `lots` of p at px (a staged target); the trade record is written when the last lot closes."""
         pts = (px - p.entry) if p.side == "LONG" else (p.entry - px)
-        cost = round_trip_cost_inr(side=p.side, entry=p.entry, exit=px, multiplier=mult, lots=p.lots)
-        inr = pts * mult * p.lots - cost
+        inr = pts * mult * lots - round_trip_cost_inr(side=p.side, entry=p.entry, exit=px, multiplier=mult, lots=lots)
+        acc = parts.setdefault(id(p), {"inr": 0.0, "pts_lots": 0.0, "why": []})
+        acc["inr"] += inr
+        acc["pts_lots"] += pts * lots
+        acc["why"].append(why)
+        p.lots -= lots
+        return inr
+
+    def close_trade(p: decision.OpenTrade, px: float, t: datetime, why: str, rec: list[dict[str, Any]]) -> float:
+        """Close the remaining lots and record the whole trade once (pts = average per lot over the lots at entry)."""
+        n0 = p.initial_lots or p.lots
+        inr = take_slice(p, px, p.lots, why) if p.lots > 0 else 0.0
+        acc = parts.pop(id(p))
         rec.append({"opened": f"{p.opened_at:%Y-%m-%d %H:%M}", "closed": f"{t:%Y-%m-%d %H:%M}", "side": p.side,
-                    "entry": p.entry, "exit": round(px, 2), "lots": p.lots, "pts": round(pts, 1),
-                    "net_inr": round(inr, 0), "exit_reason": why})
+                    "entry": p.entry, "exit": round(px, 2), "lots": n0, "pts": round(acc["pts_lots"] / n0, 1),
+                    "net_inr": round(acc["inr"], 0), "exit_reason": " + ".join(acc["why"])})
         return inr
 
     for r in m1.rows5:  # the clock: every stored 5-minute bar of the original M1
@@ -139,7 +153,26 @@ def run(cfg: CmvConfig, m1: Series, m2: Series | None, next_m1: Series | None, m
                 if hit:
                     exit_px, why = p.stop - sgn * SLIP, "stop/trail"
                 else:
-                    decision.on_price(p, h if sgn > 0 else l, cfg)
+                    fav = h if sgn > 0 else l
+                    decision.on_price(p, fav, cfg)
+                    th0 = p.targets_hit
+                    n, _ = decision.on_target(p, fav, cfg)
+                    if n:  # fill each target reached at its own price (the open on a gap through it)
+                        tp = decision.target_prices(p, cfg)
+                        plan = decision.target_lots(p.initial_lots or p.lots, len(tp))
+                        left = n
+                        for i in range(th0, p.targets_hit):
+                            k = left if i == p.targets_hit - 1 else min(plan[i], left)
+                            left -= k
+                            fill = (max(tp[i], o) if sgn > 0 else min(tp[i], o)) - sgn * SLIP
+                            if p.lots - k <= 0:
+                                exit_px, why = fill, f"T{i + 1}"
+                                break
+                            if k:
+                                got = take_slice(p, fill, k, f"T{i + 1}")
+                                if meta is None:
+                                    equity += got
+                                    day_pnl[d] = day_pnl.get(d, 0.0) + got
             if exit_px is None and flatten:
                 exit_px, why = c - sgn * SLIP, "23:15 flatten"
             if exit_px is not None:
@@ -198,12 +231,14 @@ def run(cfg: CmvConfig, m1: Series, m2: Series | None, next_m1: Series | None, m
             sgn = 1 if dec.side == "LONG" else -1
             entry = c + sgn * SLIP
             stop = entry - sgn * (abs(c - dec.stop))
-            pos = decision.OpenTrade(dec.side, entry, stop, entry, dec.lots, float(dec.context["atr"]), t_end)
+            pos = decision.OpenTrade(dec.side, entry, stop, entry, dec.lots, float(dec.context["atr"]), t_end,
+                                     initial_lots=dec.lots)
         elif dec.action == "BLOCK" and "curve" in dec.reason and pos is None:
             sgn = 1 if dec.side == "LONG" else -1
             a = float(dec.context["atr"])
             entry = c + sgn * SLIP
-            shadows.append((decision.OpenTrade(dec.side, entry, entry - sgn * cfg.stop_atr * a, entry, 1, a, t_end), {}))
+            shadows.append((decision.OpenTrade(dec.side, entry, entry - sgn * cfg.stop_atr * a, entry, 1, a, t_end,
+                                               initial_lots=1), {}))
 
     out = stats([x["pts"] for x in trades], [x["net_inr"] for x in trades])
     out["decisions"] = log_counts

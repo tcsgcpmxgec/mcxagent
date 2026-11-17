@@ -31,7 +31,7 @@ from ver.live import VerRunner
 from core import paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
-from core.freshness import IST_TZ
+from core.freshness import IST_TZ, parse_timestamp
 from core.journal import DecisionJournal
 from core.news import NewsFeed
 from data_feed import KiteDataFeed, NoLiveDataError
@@ -263,8 +263,21 @@ class LiveEngineRunner:
         out = []
         for p in positions:
             ot = decision.OpenTrade(p.side, float(p.entry_price), float(p.stop_loss),
-                                    float(p.peak_price or p.entry_price), p.lots, float(p.atr_at_entry or 0.0))
+                                    float(p.peak_price or p.entry_price), p.lots, float(p.atr_at_entry or 0.0),
+                                    targets_hit=int(p.targets_hit), initial_lots=int(p.initial_lots or p.lots))
             hit, why, new_stop = decision.on_price(ot, ltp, self.cfg)
+            if not hit:
+                n, twhy = decision.on_target(ot, ltp, self.cfg)
+                if n:
+                    if new_stop is not None:  # the trail moved on this same price: keep it for the remaining lots
+                        paper_trader.move_stop(redis_client=rc, journal=self.journal, pos=p, new_stop=new_stop, ltp=ltp,
+                                               reason=why)
+                        new_stop = None
+                    c = paper_trader.take_target(redis_client=rc, journal=self.journal, pos=p, ltp=ltp, lots=n,
+                                                 targets_hit=ot.targets_hit, detail=twhy)
+                    out.append(c.trade_id)
+                    if n >= p.lots:
+                        continue
             if hit:
                 moved = float(p.stop_loss) != float(p.initial_stop or p.stop_loss)
                 c = paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp,
@@ -310,7 +323,8 @@ class LiveEngineRunner:
         if positions:
             p = positions[0]
             pos = decision.OpenTrade(p.side, float(p.entry_price), float(p.stop_loss), float(p.peak_price or p.entry_price),
-                                     p.lots, float(p.atr_at_entry or 0.0))
+                                     p.lots, float(p.atr_at_entry or 0.0), targets_hit=int(p.targets_hit),
+                                     initial_lots=int(p.initial_lots or p.lots))
         limits = "" if pos else risk_limits.entry_block(closed_trades=closed_trades, open_positions=len(positions),
                                                         unrealized_inr=unreal, baseline_capital_inr=baseline, now=now)
         if not PAPER_AUTO_TRADE and not limits:
@@ -331,7 +345,8 @@ class LiveEngineRunner:
             stop_points = abs(bars[-1].c - dec.stop)
             pos_ = paper_trader.open_position(redis_client=rc, journal=self.journal, symbol=sym, side=dec.side, ltp=ltp,
                                               stop_points=stop_points, lots=dec.lots, atr=float(dec.context["atr"]),
-                                              bar_ts=bar_ts, reason=dec.reason, context=dec.context)
+                                              bar_ts=bar_ts, reason=dec.reason, context=dec.context,
+                                              target_atr=cfg.target_levels())
             note = f"opened {pos_.trade_id}"
         elif dec.action == "EXIT":
             for p in positions:
@@ -453,7 +468,18 @@ class LiveEngineRunner:
         now = self._clock()
         return {**self.data_feed.session.snapshot(), "market_open": is_mcx_market_open(now),
                 "respect_market_hours": self.respect_market_hours, "cycle_count": self.state.cycle_count,
-                "websocket": self.stream.ws_state, "symbols": {s: dict(self._connection.get(s, {})) for s in self.symbols}}
+                "websocket": self.stream.ws_state, "symbols": {s: self._symbol_connection(s, now) for s in self.symbols}}
+
+    def _symbol_connection(self, sym: str, now: datetime) -> dict[str, Any]:
+        """Per-symbol status plus tick_age_s, measured at read time so a stopped engine shows as stale.
+
+        core/today.py and core/admin_status.py judge freshness from tick_age_s; without it they report
+        "no fresh tick" even while live ticks arrive.
+        """
+        info = dict(self._connection.get(sym, {}))
+        tick_dt = parse_timestamp(info.get("tick_ts"))
+        info["tick_age_s"] = round((now - tick_dt).total_seconds(), 1) if tick_dt else None
+        return info
 
 
 async def _cli_main() -> None:  # pragma: no cover

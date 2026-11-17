@@ -263,6 +263,29 @@ class RunnerGateTests(unittest.TestCase):
         self.assertEqual(r.connection_status()["symbols"]["CRUDEOILM"]["active_contract"], "M26DEC")
 
 
+    def test_connection_status_reports_tick_age_that_the_dashboard_reads(self):
+        from core.admin_status import FRESH_TICK_S
+        from core.journal import DecisionJournal
+        from core.today import build_today
+
+        clock = {"now": AT_BAR}
+        r = engine_runner.LiveEngineRunner(data_feed=StubFeed(AT_BAR), redis_client=MemorystoreRedisClient(),
+                                           journal=DecisionJournal(),
+                                           clock=lambda: clock["now"].astimezone(timezone.utc))
+        self.assertIsNone(r.connection_status()["symbols"]["CRUDEOILM"]["tick_age_s"])  # no tick yet
+        asyncio.run(r.evaluate_symbol("CRUDEOILM"))
+        clock["now"] = AT_BAR + timedelta(seconds=7)
+        conn = r.connection_status()
+        self.assertEqual(conn["symbols"]["CRUDEOILM"]["tick_age_s"], 7.0)
+        today = build_today(closed_trades=[], open_positions=[], baseline_capital_inr=20000.0, market_open=True,
+                            kite={"session_state": "ACTIVE"}, redis_backend="IN_MEMORY_FALLBACK", news={}, runner={"last_cycle_at": clock["now"].isoformat(), "running": True},
+                            connection=conn, now=clock["now"])
+        gate = next(g for g in today["gates"] if g["id"] == "data")
+        self.assertEqual((gate["ok"], gate["detail"]), (True, "fresh ticks"))
+        clock["now"] = AT_BAR + timedelta(seconds=FRESH_TICK_S + 30)  # engine stopped: the age keeps growing
+        self.assertGreater(r.connection_status()["symbols"]["CRUDEOILM"]["tick_age_s"], FRESH_TICK_S)
+
+
 class RunnerTradeTests(unittest.TestCase):
     def enter(self, r, side="LONG", lots=2, stop=7950.0):
         from cmv.decision import Decision
