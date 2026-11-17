@@ -84,6 +84,7 @@
           <div>
             <div id="state-text" class="text-base sm:text-lg font-semibold text-white">Loading...</div>
             <div id="state-asof" class="text-[11px] font-mono text-slate-500 mt-0.5"></div>
+            <div id="stale-banner" class="hidden text-[11px] font-mono text-amber-300 mt-0.5"></div>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -413,6 +414,7 @@
         document.getElementById('state-banner').className = 'rounded-xl border bg-slate-900/80 p-4 ' + st[1];
         document.getElementById('state-text').textContent = d.headline.text;
         document.getElementById('state-asof').textContent = 'as of ' + d.as_of.slice(11, 19) + ' IST';
+        markFresh();
         document.getElementById('gates').innerHTML = d.gates.map((g) =>
           '<span class="px-2 py-1 rounded border ' + (g.ok ? 'border-emerald-500/30 text-emerald-300 bg-emerald-500/5' : 'border-rose-500/40 text-rose-300 bg-rose-500/10') + '">' +
           (g.ok ? '&#10003; ' : '&#10007; ') + esc(g.label) + (g.ok ? '' : ': ' + esc(g.detail)) + '</span>').join('');
@@ -481,11 +483,18 @@
         document.getElementById('chart-price').classList.toggle('hidden', bars.length === 0);
         document.getElementById('chart-curve').classList.toggle('hidden', bars.length === 0);
         document.getElementById('chart-title').textContent = d.m1 ? d.m1 + ' ' + (d.timeframe_min || 15) + 'm' + (d.m2 ? ' | curve vs ' + d.m2 : '') : '';
+        const f = d.forming;
         document.getElementById('chart-status').textContent = (d.ltp != null ? 'live ' + num(d.ltp, 0) + ' | spread ' + num(d.live_spread, 0) + ' | ' : '') +
+          (f ? 'bar now O ' + num(f.o, 0) + ' H ' + num(f.h, 0) + ' L ' + num(f.l, 0) + ' | ' : '') +
           (d.updated_at ? 'updated ' + new Date(d.updated_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }) : (d.status || 'waiting'));
+        markFresh();
         if (!chartP || !bars.length) return;
         const T = (b) => b.t + IST;
-        S.candles.setData(bars.map((b) => ({ time: T(b), open: b.o, high: b.h, low: b.l, close: b.c })));
+        const candles = bars.map((b) => ({ time: T(b), open: b.o, high: b.h, low: b.l, close: b.c }));
+        // the bar in progress, built from live prices (display only; the engine decides on closed Kite bars)
+        if (f && f.t > bars[bars.length - 1].t) candles.push({ time: f.t + IST, open: f.o, high: f.h, low: f.l, close: f.c,
+          color: '#94a3b880', wickColor: '#cbd5e1', borderColor: f.c >= f.o ? '#22c55e' : '#ef4444' });
+        S.candles.setData(candles);
         const line = (k) => bars.filter((b) => b[k] != null).map((b) => ({ time: T(b), value: b[k] }));
         S.maF.setData(line('ma_fast')); S.maS.setData(line('ma_slow')); S.hi.setData(line('range_high')); S.lo.setData(line('range_low'));
         S.spread.setData(line('spread'));
@@ -559,6 +568,17 @@
         document.getElementById('watchdog-tbody').innerHTML = (w.rows || []).map((x) => '<tr><td class="py-1.5">' + esc(x.metric) + '</td><td class="text-right">' + esc(x.live ?? '--') + '</td><td class="text-right">' + esc(x.backtest ?? '--') + '</td></tr>').join('');
       } catch (err) { document.getElementById('watchdog-verdict').textContent = 'Could not load the watchdog'; }
     }
+
+    // staleness: warn when the page has not had fresh data for 15 s (e.g. the browser paused a background tab)
+    let lastFresh = Date.now();
+    function markFresh() { lastFresh = Date.now(); document.getElementById('stale-banner').classList.add('hidden'); }
+    setInterval(() => {
+      const s = Math.round((Date.now() - lastFresh) / 1000);
+      if (s >= 15) { const b = document.getElementById('stale-banner'); b.classList.remove('hidden');
+        b.textContent = 'Not updated for ' + s + ' s (last ' + new Date(lastFresh).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }) + '). Retrying...'; }
+    }, 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshAll(); });
+    window.addEventListener('focus', () => { if (Date.now() - lastFresh > 6000) refreshAll(); });
 
     async function refreshAll() {
       await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus(), refreshChart(), refreshBacktest(), refreshWatchdog()]);
