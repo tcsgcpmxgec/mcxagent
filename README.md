@@ -2,7 +2,7 @@
 
 Paper-trading engine for MCX CRUDEOILM (CRUDEOIL supported) on GCP Cloud Run, with live data from Kite Connect.
 One rule set decides every entry, size and exit. No AI council and no LLM call is on the decision path; Gemini
-is used only by the optional, non-blocking pre/post-market summaries (`services/market_routines.py`).
+is used only by the advice-only Gemini layer (`ai/`, off unless `AI_SHADOW_ENABLED=true`): it predicts and comments, it never trades.
 
 ## The engine (`cmv/`)
 

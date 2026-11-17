@@ -8,7 +8,6 @@ from services.firestore_logger import (
 from services.market_routines import (
     GlobalParitySnapshot,
     MarketLifecycleRoutineService,
-    PostMarketCriticAgent,
     PostMarketRoutineReport,
     PreMarketRoutineReport,
 )
@@ -44,7 +43,6 @@ __all__ = [
     "MultiContractTarget",
     "PaperPosition",
     "PendingTradeSignal",
-    "PostMarketCriticAgent",
     "PostMarketRoutineReport",
     "PreMarketRoutineReport",
     "TelegramSignalBot",

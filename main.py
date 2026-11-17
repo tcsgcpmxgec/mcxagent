@@ -95,7 +95,7 @@ def _initialize_cold_start_services() -> None:
     runtime.redis_client.initialize_paper_ledger(force_reset=False)
     runtime.telemetry_logger = FirestoreBigQueryLogger(project_id=project_id)
     runtime.broker_executor = get_broker_executor(redis_client=runtime.redis_client)
-    _ = gemini_key  # Gemini is used only by the optional, non-blocking pre/post-market summaries (market_routines)
+    _ = gemini_key  # Gemini is used only by the advice-only ai/ layer (AI_SHADOW_ENABLED); never on the decision path
     runtime.telegram_bot = TelegramSignalBot(
         bot_token=tg_token,
         default_chat_id=tg_chat_id,
@@ -674,7 +674,7 @@ async def pre_market_routine_endpoint(
 async def post_market_routine_endpoint(
     payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Cloud Scheduler endpoint (11:30 PM IST): Settles open positions, flushes to BigQuery, and runs Post-Market Critic Agent."""
+    """Cloud Scheduler endpoint (11:30 PM IST): Settles open positions and flushes to BigQuery."""
     service = _get_market_routines_service()
     report = await service.run_post_market_routine(payload)
     return report.to_dict()

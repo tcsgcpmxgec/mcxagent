@@ -9,13 +9,11 @@
 2. Post-Market Routine (Cloud Scheduler @ 11:30 PM IST):
    - Settles all open intraday paper positions in Redis at EOD mark prices
    - Flushes accumulated audit trails and closed trades to Firestore & BigQuery
-   - Invokes the Post-Market Critic Agent (Gemini 2.5 Flash) to write distilled
-     session lessons into the Firestore Agent Learnings collection
+   (The old Gemini "critic agent" was removed on 2026-11-17: the Gemini day review in ai/day_review.py replaces it.)
 """
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -30,36 +28,11 @@ from engine.indicators import CPRMetrics, compute_cpr_compression
 from services.firestore_logger import FirestoreBigQueryLogger
 from services.redis_client import ClosedPaperTrade, KEY_PREFIX, MemorystoreRedisClient
 
-try:
-    from google import genai
-    from google.genai import types
-except ImportError:  # pragma: no cover
-    genai = None  # type: ignore[assignment]
-    types = None  # type: ignore[assignment]
-
 logger = logging.getLogger("mcxagent.services.market_routines")
 
 IST_TIMEZONE: Final[timezone] = timezone(timedelta(hours=5, minutes=30))
 GLOBAL_PARITY_REDIS_KEY: Final[str] = f"{KEY_PREFIX}:macro:global_parity"
 SESSION_CPR_REDIS_PREFIX: Final[str] = f"{KEY_PREFIX}:cpr"
-
-CRITIC_JSON_SCHEMA: Final[dict[str, Any]] = {
-    "type": "OBJECT",
-    "properties": {
-        "regime": {"type": "STRING"},
-        "lesson_summary": {"type": "STRING"},
-        "parameter_adjustments": {
-            "type": "OBJECT",
-            "properties": {
-                "cpr_compression_threshold_pct": {"type": "NUMBER"},
-                "min_expectancy_r": {"type": "NUMBER"},
-                "stop_atr_multiplier": {"type": "NUMBER"},
-            },
-        },
-    },
-    "required": ["regime", "lesson_summary", "parameter_adjustments"],
-}
-
 
 @dataclass(frozen=True, slots=True)
 class GlobalParitySnapshot:
@@ -107,93 +80,10 @@ class PostMarketRoutineReport:
     session_realized_pnl_inr: float
     closing_equity_inr: float
     bigquery_flushed: bool
-    critic_learning_id: str
-    critic_lesson_summary: str
     status: str
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
-
-
-class PostMarketCriticAgent:
-    """Automated Post-Market Critic Agent (gemini-2.5-flash) that distills EOD lessons learned."""
-
-    def __init__(
-        self,
-        *,
-        api_key: str | None = None,
-        client: Any | None = None,
-        model: str = "gemini-2.5-flash",
-    ) -> None:
-        self.api_key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-        self._client = client
-        self.model = model
-
-    @property
-    def client(self) -> Any:
-        if self._client is None:
-            if genai is None:
-                raise RuntimeError("google-genai SDK is not installed.")
-            self._client = genai.Client(api_key=self.api_key) if self.api_key else genai.Client()
-        return self._client
-
-    def evaluate_session(
-        self,
-        *,
-        portfolio_summary: dict[str, Any],
-        settled_trades: list[dict[str, Any]],
-    ) -> dict[str, Any]:
-        """Analyze EOD trade performance and generate distilled quantitative learnings."""
-        total_trades = int(portfolio_summary.get("total_trades", len(settled_trades)))
-        realized_pnl = float(portfolio_summary.get("realized_pnl_inr", 0.0))
-
-        if self._client is None and (genai is None or not self.api_key):
-            # Deterministic offline synthesis when running in dry-run / CI without a live API key
-            outcome_label = "profitable" if realized_pnl >= 0 else "drawdown"
-            return {
-                "regime": "BREAKOUT_EXPANSION",
-                "lesson_summary": (
-                    f"EOD Critic Review ({total_trades} trades, net PnL ₹{realized_pnl:,.2f}, {outcome_label}): "
-                    "CPR compression breakouts aligned with POC maintained positive R-expectancy (>= 0.35R)."
-                ),
-                "parameter_adjustments": {
-                    "cpr_compression_threshold_pct": 0.25,
-                    "min_expectancy_r": 0.35,
-                    "stop_atr_multiplier": 1.2,
-                },
-            }
-
-        prompt = (
-            "You are the Automated Post-Market Critic Agent for an institutional MCX Crude Oil trading desk.\n"
-            "Review today's closed paper trades and portfolio summary at the 11:30 PM IST MCX close, "
-            "and output distilled quantitative lessons and parameter calibration recommendations:\n"
-            f"Portfolio Summary: {json.dumps(portfolio_summary, indent=2)}\n"
-            f"Settled Trades: {json.dumps(settled_trades, indent=2)}"
-        )
-
-        config: Any
-        if types is not None and hasattr(types, "GenerateContentConfig"):
-            config = types.GenerateContentConfig(
-                temperature=0.1,
-                response_mime_type="application/json",
-                response_schema=CRITIC_JSON_SCHEMA,
-            )
-        else:
-            config = {
-                "temperature": 0.1,
-                "response_mime_type": "application/json",
-                "response_schema": CRITIC_JSON_SCHEMA,
-            }
-
-        response = self.client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=config,
-        )
-        raw_text = getattr(response, "text", None)
-        if not raw_text:
-            raise ValueError("Post-Market Critic Agent returned an empty response.")
-        return json.loads(raw_text)
 
 
 class MarketLifecycleRoutineService:
@@ -205,14 +95,10 @@ class MarketLifecycleRoutineService:
         redis_client: MemorystoreRedisClient,
         telemetry_logger: FirestoreBigQueryLogger,
         config: AppConfig | None = None,
-        critic_agent: PostMarketCriticAgent | None = None,
     ) -> None:
         self.redis_client = redis_client
         self.telemetry_logger = telemetry_logger
         self.config = config
-        self.critic_agent = critic_agent or PostMarketCriticAgent(
-            api_key=config.gemini_api_key if config else None
-        )
 
     def _validate_broker_session(self, override_token: str | None = None) -> bool:
         """Verify that Kite Connect broker API key and session access token are present."""
@@ -373,41 +259,7 @@ class MarketLifecycleRoutineService:
 
         portfolio_summary = self.redis_client.get_portfolio_summary()
 
-        # 2. Invoke the Post-Market Critic Agent to distill session learnings
-        settled_dicts = [t.to_dict() for t in settled_trades]
-        critic_review = await asyncio.to_thread(
-            self.critic_agent.evaluate_session,
-            portfolio_summary=portfolio_summary,
-            settled_trades=settled_dicts,
-        )
-
-        avg_realized_r = (
-            sum(t.realized_r_multiple for t in settled_trades) / len(settled_trades)
-            if settled_trades
-            else 0.0
-        )
-        avg_expected_r = (
-            sum(t.expectancy_r for t in settled_trades) / len(settled_trades)
-            if settled_trades
-            else 0.35
-        )
-        representative_trade_id = (
-            settled_trades[-1].trade_id
-            if settled_trades
-            else f"eod_session_{datetime.now(IST_TIMEZONE).strftime('%Y%m%d')}"
-        )
-
-        learning_receipt = await self.telemetry_logger.log_agent_learning(
-            trade_id=representative_trade_id,
-            symbol="CRUDEOIL",
-            realized_r_multiple=avg_realized_r,
-            expected_r_multiple=avg_expected_r,
-            regime=str(critic_review.get("regime", "BREAKOUT_EXPANSION")),
-            lesson_summary=str(critic_review.get("lesson_summary", "")),
-            parameter_adjustments=dict(critic_review.get("parameter_adjustments") or {}),
-        )
-
-        # 3. Flush all accumulated closed trades, audit logs, and learnings to Firestore & BigQuery
+        # 2. Flush all accumulated closed trades and audit logs to Firestore & BigQuery
         await self.telemetry_logger.flush()
 
         report = PostMarketRoutineReport(
@@ -419,8 +271,6 @@ class MarketLifecycleRoutineService:
             session_realized_pnl_inr=float(portfolio_summary.get("realized_pnl_inr", 0.0)),
             closing_equity_inr=float(portfolio_summary.get("realized_capital_inr", 20000.0)),
             bigquery_flushed=True,
-            critic_learning_id=learning_receipt["document_id"],
-            critic_lesson_summary=str(critic_review.get("lesson_summary", "")),
             status="EOD_SETTLED_AND_ARCHIVED",
         )
         logger.info("Post-Market routine completed: settled=%d", len(settled_trades))
