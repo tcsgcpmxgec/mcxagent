@@ -33,15 +33,19 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
     ev = e.get("event")
     sym = str(e.get("symbol") or "")
     if ev == "PAPER_OPENED":
+        if e.get("engine") == "VER":
+            return [("TRADE", "good", sym, f"VER OPENED {e.get('side')} {sym} x{e.get('lots')} at {_n(e.get('entry'), 2)} | "
+                                          f"exit on VWAP cross, RSI 80/20 or the ATR stop | slippage {_n(e.get('slippage_points'), 1)} pt")]
         return [("TRADE", "good", sym,
-                 f"OPENED {e.get('side')} {sym} x{e.get('lots')} at {_n(e.get('entry'), 2)} | stop {_n(e.get('stop'))} | "
+                 f"CMV OPENED {e.get('side')} {sym} x{e.get('lots')} at {_n(e.get('entry'), 2)} | stop {_n(e.get('stop'))} | "
                  f"no fixed target (ATR trail) | slippage {_n(e.get('slippage_points'), 1)} pt")]
     if ev == "PAPER_CLOSED":
         net = e.get("realized_pnl_inr")
         extra = f" | {e['managed_reason']}" if e.get("managed_reason") else ""
         costs = f", costs {_inr(e.get('costs_inr'))}" if e.get("costs_inr") else ""
+        eng = "VER " if str(e.get("setup") or "").startswith("ver") else "CMV "
         return [("TRADE", "good" if float(net or 0) > 0 else "bad", sym,
-                 f"CLOSED {e.get('side')} {sym}: {e.get('exit_reason')} at {_n(e.get('exit_price'), 2)} | "
+                 f"{eng}CLOSED {e.get('side')} {sym}: {e.get('exit_reason')} at {_n(e.get('exit_price'), 2)} | "
                  f"{_inr(net)} net ({_n(e.get('realized_r_multiple'), 2)}R{costs}){extra}")]
     if ev == "TRADE_MANAGED":
         if e.get("action") == "MOVE_STOP":
@@ -67,6 +71,12 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
         if act == "BLOCK" and "disagree" in why:
             why = f"curve {e.get('curve')} is against a {e.get('side')}"
         return [("AGENT", level, sym, f"{act} {e.get('side') or ''}: {why[:160]} | {ctx}".replace(" :", ":"))]
+    if ev == "VER_DECISION":
+        act = e.get("action")
+        if act == "NONE":
+            return []
+        level = {"ENTER": "good", "EXIT": "info", "BLOCK": "warn"}.get(str(act), "info")
+        return [("AGENT", level, sym, f"VER {act} {e.get('side') or ''}: {e.get('reason')}".replace("  ", " "))]
     if ev in ("CURVE_ROLL", "CURVE_CONTRACTS"):
         verb = "Rolled to" if ev == "CURVE_ROLL" else "Trading"
         return [("SYSTEM", "info", sym, f"{verb} {e.get('m1')} (expiry {e.get('m1_expiry')}); curve vs {e.get('m2')}")]

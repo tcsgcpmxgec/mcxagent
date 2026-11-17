@@ -153,6 +153,8 @@ class PaperPosition:
     peak_price: Decimal | None = None  # best price seen since entry (high for LONG, low for SHORT)
     atr_at_entry: Decimal | None = None
     management_log: str = ""
+    targets_hit: int = 0      # staged targets already taken (cmv targets_atr)
+    initial_lots: int = 0     # lots at entry; 0 on positions opened before staged targets existed
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -182,6 +184,8 @@ class PaperPosition:
             peak_price=Decimal(str(data["peak_price"])) if data.get("peak_price") not in (None, "None") else None,
             atr_at_entry=Decimal(str(data["atr_at_entry"])) if data.get("atr_at_entry") not in (None, "None") else None,
             management_log=str(data.get("management_log", "")),
+            targets_hit=int(data.get("targets_hit", 0) or 0),
+            initial_lots=int(data.get("initial_lots", 0) or 0),
         )
 
     def __str__(self) -> str:
@@ -519,6 +523,7 @@ class MemorystoreRedisClient:
             initial_stop=stop_dec,
             peak_price=entry_dec,
             atr_at_entry=Decimal(str(atr)).quantize(Decimal("0.01")) if atr else None,
+            initial_lots=lots,
         )
 
         self.client.hset(
@@ -672,11 +677,15 @@ class MemorystoreRedisClient:
         exit_reason: str = "TARGET_OR_STOP",
         exit_slippage_points: float = 0.0,
         apply_costs: bool = False,
+        lots: int | None = None,
+        position_updates: dict[str, Any] | None = None,
     ) -> ClosedPaperTrade:
         """Close an active paper position, update the ₹20,000 capital ledger, and return the closed trade.
 
         `exit_slippage_points` fills the exit that many points worse than `exit_price`; `apply_costs`
         deducts brokerage/taxes/exchange charges (core.costs) from the realized P&L. Both default off.
+        `lots` below the open lots closes only that many (a staged target): the closed part is recorded as its own
+        closed trade and the rest stays open with `position_updates` applied.
         """
         resolved_id = trade_id.trade_id if isinstance(trade_id, PaperPosition) else str(trade_id)
         raw_pos = self.client.hget(self._positions_hash_key(), resolved_id)
@@ -684,6 +693,13 @@ class MemorystoreRedisClient:
             raise KeyError(f"Open paper position '{resolved_id}' not found in Memorystore.")
 
         pos = PaperPosition.from_dict(json.loads(raw_pos))
+        from dataclasses import replace as _replace
+
+        remaining: PaperPosition | None = None
+        if lots is not None and 0 < lots < pos.lots:
+            remaining = _replace(pos, lots=pos.lots - lots, initial_lots=pos.initial_lots or pos.lots,
+                                 **(position_updates or {}))
+            pos = _replace(pos, lots=lots)
         raw_exit = Decimal(str(exit_price))
         slip = Decimal(str(exit_slippage_points))
         raw_exit = raw_exit - slip if pos.side == "LONG" else raw_exit + slip
@@ -746,7 +762,15 @@ class MemorystoreRedisClient:
             setup=str(pos.strategy_tag or ""),
         )
 
-        self.client.hdel(self._positions_hash_key(), resolved_id)
+        if remaining is not None:
+            px = Decimal(str(remaining.current_price))
+            remaining = _replace(remaining, unrealized_pnl_inr=(
+                self._compute_signed_points(remaining.side, remaining.entry_price, px)
+                * remaining.point_multiplier * Decimal(remaining.lots)).quantize(Decimal("0.01")))
+            self.client.hset(self._positions_hash_key(), resolved_id,
+                             json.dumps(remaining.to_dict(), separators=(",", ":")))
+        else:
+            self.client.hdel(self._positions_hash_key(), resolved_id)
         remaining_unrealized = sum(
             (p.unrealized_pnl_inr for p in self.list_open_positions()), Decimal("0.00")
         )

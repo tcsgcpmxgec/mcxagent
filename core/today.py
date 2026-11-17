@@ -48,6 +48,19 @@ def _f(x: Any) -> float | None:
         return None
 
 
+def staged_targets(pos: Any, cfg: CmvConfig | None = None) -> list[float]:
+    """T1/T2/T3 of a CMV position: entry +/- k x ATR(at entry), the same as cmv.decision.target_prices.
+    Computed here (not read from the ledger's target_price) so positions opened before targets existed show them."""
+    if str(getattr(pos, "strategy_tag", "") or "cmv").split("|")[0].lower() != "cmv":
+        return []
+    a = _f(getattr(pos, "atr_at_entry", None)) or 0.0
+    entry = _f(pos.entry_price) or 0.0
+    if a <= 0 or entry <= 0:
+        return []
+    sgn = 1.0 if pos.side == "LONG" else -1.0
+    return [round(entry + sgn * k * a, 2) for k in (cfg or CmvConfig.from_env()).target_levels()]
+
+
 def position_view(pos: Any) -> dict[str, Any]:
     entry = _f(pos.entry_price) or 0.0
     stop = _f(pos.stop_loss) or 0.0
@@ -58,9 +71,12 @@ def position_view(pos: Any) -> dict[str, Any]:
     log = str(pos.management_log or "")
     last_action = log.split("|")[-1] if "|" in log else ""
     return {
+        "engine": str(getattr(pos, "strategy_tag", "") or "cmv").split("|")[0].upper(),
         "symbol": pos.symbol, "side": pos.side, "lots": pos.lots,
         "entry": entry, "price": price, "stop": stop, "initial_stop": initial,
         "target": _f(pos.target_price), "r_now": round(pts / risk, 2) if risk > 0 else None,
+        "targets": staged_targets(pos), "targets_hit": int(getattr(pos, "targets_hit", 0) or 0),
+        "initial_lots": int(getattr(pos, "initial_lots", 0) or 0) or pos.lots,
         "pnl_inr": _f(pos.unrealized_pnl_inr),
         "stop_moved": abs(stop - initial) > 1e-9,
         "last_management": last_action,
@@ -80,6 +96,7 @@ def symbol_view(symbol: str, rep: dict[str, Any]) -> dict[str, Any]:
         "spread": rep.get("spread"), "curve": rep.get("curve"), "curve_value": rep.get("curve_value"),
         "spread_method": rep.get("spread_method"), "atr": rep.get("atr"), "lots": rep.get("lots"),
         "sizing": rep.get("sizing_reason"), "curve_mode": rep.get("curve_mode"), "watch": rep.get("watch") or {},
+        "ver": rep.get("ver") or {},
     }
 
 
@@ -167,7 +184,8 @@ def build_today(
         "today": {"trades": len(todays), "gross_inr": round(gross, 2), "costs_inr": round(costs, 2), "net_inr": round(net, 2)},
         "open_positions": [position_view(p) for p in open_positions],
         "closed_today": [
-            {"symbol": t.get("symbol"), "side": t.get("side"), "lots": t.get("lots"), "entry": t.get("entry_price"), "exit": t.get("exit_price"),
+            {"engine": "-".join(x for x in (str(t.get("setup") or "cmv").split("|")[0].upper(),
+                                            (str(t.get("setup") or "").split("|") + ["", "", "", ""])[3]) if x), "symbol": t.get("symbol"), "side": t.get("side"), "lots": t.get("lots"), "entry": t.get("entry_price"), "exit": t.get("exit_price"),
              "reason": t.get("exit_reason"), "r": t.get("realized_r_multiple"), "points": t.get("realized_points"),
              "gross_inr": t.get("gross_pnl_inr", t.get("realized_pnl_inr")), "costs_inr": t.get("costs_inr", 0.0),
              "net_inr": t.get("realized_pnl_inr"), "closed_at": t.get("closed_at")}

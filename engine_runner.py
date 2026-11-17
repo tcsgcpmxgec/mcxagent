@@ -27,10 +27,11 @@ from cmv.bars import Bar, closed, from_rows
 from cmv.config import CmvConfig
 from cmv.contracts import CurvePair, futures_from_dump, select
 from cmv.ticks import PriceStream
+from ver.live import VerRunner
 from core import paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
-from core.freshness import IST_TZ
+from core.freshness import IST_TZ, parse_timestamp
 from core.journal import DecisionJournal
 from core.news import NewsFeed
 from data_feed import KiteDataFeed, NoLiveDataError
@@ -136,6 +137,8 @@ class LiveEngineRunner:
         self._last_blocked: dict[str, tuple[str, float]] = {}
         self._last_flush = 0.0
         self._chart: dict[str, dict[str, Any]] = {}
+        self._forming: dict[str, dict[str, Any]] = {}  # display only: the current bar built from live prices
+        self.ver = VerRunner(self)  # second, separate engine (VWAP + 9 EMA + RSI); VER_ENABLED=false turns it off
 
     # ------------------------------------------------------------------ helpers
     def _blocked(self, sym: str, status: str, reason: str) -> dict[str, Any]:
@@ -204,10 +207,16 @@ class LiveEngineRunner:
         ltp = prices[pair.m1.tradingsymbol]
         m2_ltp = prices.get(pair.m2.tradingsymbol) if pair.m2 else None
         live_spread = round(ltp - m2_ltp, 2) if m2_ltp is not None else None
+        self._track_forming(sym, ltp, now)
         self._connection[sym] = {"status": "OK", "status_reason": "", "tick_source": source, "tick_ts": now.isoformat(),
                                  "ws_state": self.stream.ws_state, "active_contract": pair.m1.tradingsymbol,
                                  "expiry": str(pair.m1.expiry), "m2_contract": pair.m2.tradingsymbol if pair.m2 else None}
         closed_ids = self._manage(sym, ltp, now)
+        try:
+            ver_rep = await asyncio.to_thread(self.ver.on_cycle, sym, pair, ltp, now)
+        except Exception as exc:  # noqa: BLE001 - the VER engine must never stop CMV
+            logger.warning("VER engine error for %s: %s", sym, exc)
+            ver_rep = {"error": f"{type(exc).__name__}: {exc}"[:200]}
 
         rep = self.state.last_reports.get(sym, {})
         bar_end = last_bar_end(now, self.cfg.timeframe_min)
@@ -224,7 +233,7 @@ class LiveEngineRunner:
         rep = {**rep, "symbol": sym, "status": "OK", "status_reason": "", "ltp": ltp, "m2_ltp": m2_ltp,
                "live_spread": live_spread, "price_source": source, "m1": pair.m1.tradingsymbol,
                "m2": pair.m2.tradingsymbol if pair.m2 else None, "timestamp": now.isoformat(),
-               "auto_closed_trades": closed_ids}
+               "auto_closed_trades": closed_ids, "ver": ver_rep}
         self.state.last_reports[sym] = rep
         try:
             self.feed.observe(sym, ltp=ltp, view=rep, why=str(rep.get("reason") or ""))
@@ -232,11 +241,16 @@ class LiveEngineRunner:
             logger.warning("feed observe failed: %s", exc)
         return rep
 
+    def _cmv_positions(self, sym: str) -> list[Any]:
+        """CMV manages and counts only its own positions (VER positions belong to the VER engine)."""
+        return [p for p in self.redis_client.list_open_positions(symbol=sym)
+                if str(getattr(p, "strategy_tag", "") or "").startswith(paper_trader.STRATEGY_TAG)]
+
     def _manage(self, sym: str, ltp: float, now: datetime) -> list[str]:
         """Every live price: MTM, daily-loss hard stop, flatten time, stop and ATR trail."""
         rc = self.redis_client
         rc.update_mark_to_market(symbol=sym, current_price=ltp)
-        positions = rc.list_open_positions(symbol=sym)
+        positions = self._cmv_positions(sym)
         if not positions:
             return []
         ist = now.astimezone(IST_TZ)
@@ -244,16 +258,28 @@ class LiveEngineRunner:
         unreal = sum(float(p.unrealized_pnl_inr) for p in positions)
         loss = risk_limits.daily_loss_hit(closed_trades=rc.list_closed_trades(limit=200), unrealized_inr=unreal,
                                           baseline_capital_inr=float(summary.get("baseline_capital_inr", INITIAL_PAPER_CAPITAL_INR)), now=now)
-        if loss:
-            return paper_trader.flatten_all(redis_client=rc, journal=self.journal, symbol=sym, ltp=ltp, reason="DAILY_LOSS_LIMIT")
-        if ist.hour * 60 + ist.minute >= FLATTEN_AT_IST_MINUTES:
-            return paper_trader.flatten_all(redis_client=rc, journal=self.journal, symbol=sym, ltp=ltp,
-                                            reason="END_OF_DAY_FLATTEN")
+        if loss or ist.hour * 60 + ist.minute >= FLATTEN_AT_IST_MINUTES:
+            reason = "DAILY_LOSS_LIMIT" if loss else "END_OF_DAY_FLATTEN"
+            return [paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp, exit_reason=reason).trade_id
+                    for p in positions]
         out = []
         for p in positions:
             ot = decision.OpenTrade(p.side, float(p.entry_price), float(p.stop_loss),
-                                    float(p.peak_price or p.entry_price), p.lots, float(p.atr_at_entry or 0.0))
+                                    float(p.peak_price or p.entry_price), p.lots, float(p.atr_at_entry or 0.0),
+                                    targets_hit=int(p.targets_hit), initial_lots=int(p.initial_lots or p.lots))
             hit, why, new_stop = decision.on_price(ot, ltp, self.cfg)
+            if not hit:
+                n, twhy = decision.on_target(ot, ltp, self.cfg)
+                if n:
+                    if new_stop is not None:  # the trail moved on this same price: keep it for the remaining lots
+                        paper_trader.move_stop(redis_client=rc, journal=self.journal, pos=p, new_stop=new_stop, ltp=ltp,
+                                               reason=why)
+                        new_stop = None
+                    c = paper_trader.take_target(redis_client=rc, journal=self.journal, pos=p, ltp=ltp, lots=n,
+                                                 targets_hit=ot.targets_hit, detail=twhy)
+                    out.append(c.trade_id)
+                    if n >= p.lots:
+                        continue
             if hit:
                 moved = float(p.stop_loss) != float(p.initial_stop or p.stop_loss)
                 c = paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp,
@@ -289,17 +315,18 @@ class LiveEngineRunner:
             d2 = {x.start.date(): x.c for x in self._daily_bars(sym, pair.m2.instrument_token, ist_today)}
             dsp = [x.c - d2[x.start.date()] for x in days if x.start.date() in d2]
         rc = self.redis_client
-        positions = rc.list_open_positions(symbol=sym)
+        positions = self._cmv_positions(sym)
         summary = rc.get_portfolio_summary()
         baseline = float(summary.get("baseline_capital_inr", INITIAL_PAPER_CAPITAL_INR))
         equity = float(summary.get("current_equity_inr", baseline))
         closed_trades = rc.list_closed_trades(limit=200)
-        unreal = sum(float(p.unrealized_pnl_inr) for p in positions)
+        unreal = sum(float(p.unrealized_pnl_inr) for p in rc.list_open_positions(symbol=sym))
         pos = None
         if positions:
             p = positions[0]
             pos = decision.OpenTrade(p.side, float(p.entry_price), float(p.stop_loss), float(p.peak_price or p.entry_price),
-                                     p.lots, float(p.atr_at_entry or 0.0))
+                                     p.lots, float(p.atr_at_entry or 0.0), targets_hit=int(p.targets_hit),
+                                     initial_lots=int(p.initial_lots or p.lots))
         limits = "" if pos else risk_limits.entry_block(closed_trades=closed_trades, open_positions=len(positions),
                                                         unrealized_inr=unreal, baseline_capital_inr=baseline, now=now)
         if not PAPER_AUTO_TRADE and not limits:
@@ -320,7 +347,8 @@ class LiveEngineRunner:
             stop_points = abs(bars[-1].c - dec.stop)
             pos_ = paper_trader.open_position(redis_client=rc, journal=self.journal, symbol=sym, side=dec.side, ltp=ltp,
                                               stop_points=stop_points, lots=dec.lots, atr=float(dec.context["atr"]),
-                                              bar_ts=bar_ts, reason=dec.reason, context=dec.context)
+                                              bar_ts=bar_ts, reason=dec.reason, context=dec.context,
+                                              target_atr=cfg.target_levels())
             note = f"opened {pos_.trade_id}"
         elif dec.action == "EXIT":
             for p in positions:
@@ -368,6 +396,17 @@ class LiveEngineRunner:
                 "timeframe_min": cfg.timeframe_min, "bars": out_bars, "curve_level": level,
                 "spread_method": cfg.spread_method, "watch": dec.context.get("watch"), "decision": dec.action}
 
+    def _track_forming(self, sym: str, ltp: float, now: datetime) -> None:
+        """Display only (never used for decisions): OHLC of the bar in progress from the live prices this loop sees.
+        The open is the first price seen in the bar, so after a restart mid-bar it is approximate."""
+        step = self.cfg.timeframe_min * 60
+        start = int(now.timestamp()) // step * step  # IST is UTC+5:30, a multiple of 15 min, so this matches Kite bars
+        f = self._forming.get(sym)
+        if not f or f["t"] != start:
+            self._forming[sym] = {"t": start, "o": ltp, "h": ltp, "l": ltp, "c": ltp}
+        else:
+            f.update(h=max(f["h"], ltp), l=min(f["l"], ltp), c=ltp)
+
     def chart(self, sym: str) -> dict[str, Any]:
         """Chart data plus the live price/spread and today's trades (for markers). In memory; no Kite calls."""
         sym = normalize_base_symbol(sym)
@@ -375,6 +414,9 @@ class LiveEngineRunner:
         rep = self.state.last_reports.get(sym, {})
         base.update({"symbol": sym, "ltp": rep.get("ltp"), "live_spread": rep.get("live_spread"),
                      "updated_at": rep.get("timestamp"), "status": rep.get("status")})
+        f = self._forming.get(sym)
+        bars = base.get("bars") or []
+        base["forming"] = dict(f) if f and (not bars or f["t"] > bars[-1]["t"]) else None
         rc = self.redis_client
         today = self._clock().astimezone(IST_TZ).date().isoformat()
         trades = []
@@ -384,7 +426,7 @@ class LiveEngineRunner:
                                                      "exit_reason", "realized_pnl_inr")})
         base["trades"] = trades
         base["open"] = [{"side": p.side, "entry": float(p.entry_price), "stop": float(p.stop_loss),
-                         "opened_at": p.opened_at, "lots": p.lots} for p in rc.list_open_positions(symbol=sym)]
+                         "opened_at": p.opened_at, "lots": p.lots} for p in self._cmv_positions(sym)]
         return base
 
     # ------------------------------------------------------------------ loop
@@ -442,7 +484,18 @@ class LiveEngineRunner:
         now = self._clock()
         return {**self.data_feed.session.snapshot(), "market_open": is_mcx_market_open(now),
                 "respect_market_hours": self.respect_market_hours, "cycle_count": self.state.cycle_count,
-                "websocket": self.stream.ws_state, "symbols": {s: dict(self._connection.get(s, {})) for s in self.symbols}}
+                "websocket": self.stream.ws_state, "symbols": {s: self._symbol_connection(s, now) for s in self.symbols}}
+
+    def _symbol_connection(self, sym: str, now: datetime) -> dict[str, Any]:
+        """Per-symbol status plus tick_age_s, measured at read time so a stopped engine shows as stale.
+
+        core/today.py and core/admin_status.py judge freshness from tick_age_s; without it they report
+        "no fresh tick" even while live ticks arrive.
+        """
+        info = dict(self._connection.get(sym, {}))
+        tick_dt = parse_timestamp(info.get("tick_ts"))
+        info["tick_age_s"] = round((now - tick_dt).total_seconds(), 1) if tick_dt else None
+        return info
 
 
 async def _cli_main() -> None:  # pragma: no cover

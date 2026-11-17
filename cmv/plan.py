@@ -54,6 +54,15 @@ def _side(kind: str, *, ready_trend: bool, trigger: float, ma_fast: float, ma_sl
     }
 
 
+def decision_targets(position: Any, cfg: CmvConfig) -> list[float]:
+    """Staged target prices of an open position (same formula as cmv.decision.target_prices)."""
+    atr_ = float(getattr(position, "atr", 0) or 0)
+    if atr_ <= 0:
+        return []
+    sgn = 1.0 if position.side == "LONG" else -1.0
+    return [round(position.entry + sgn * k * atr_, 2) for k in cfg.target_levels()]
+
+
 def watch(*, bars: list[Bar], mom: Momentum, cur: CurveState, a: float, cfg: CmvConfig, position: Any | None,
           capital: float, max_risk_fraction: float) -> dict[str, Any]:
     if len(bars) < max(cfg.ma_slow, cfg.breakout_n) or a <= 0:
@@ -67,11 +76,17 @@ def watch(*, bars: list[Bar], mom: Momentum, cur: CurveState, a: float, cfg: Cmv
     base = {"next_check": nxt, "atr": round(a, 1), "stop_pts": round(cfg.stop_atr * a, 1),
             "trail_pts": round(cfg.trail_atr * a, 1), "range_high": hi, "range_low": lo,
             "ma_fast": round(f, 2), "ma_slow": round(s, 2),
-            "target": f"none: a {cfg.trail_atr:g} ATR trailing stop ({cfg.trail_atr * a:.0f} pts) decides the exit"}
+            "target": (", ".join(f"T{i + 1} {k:g} ATR ({k * a:.0f} pts)" for i, k in enumerate(cfg.target_levels()))
+                       + f" from entry, each closing a share of the lots; the {cfg.trail_atr:g} ATR trail still runs"
+                       if cfg.target_levels() else
+                       f"none: a {cfg.trail_atr:g} ATR trailing stop ({cfg.trail_atr * a:.0f} pts) decides the exit")}
     if position is not None:
         side = position.side
         sgn = 1.0 if side == "LONG" else -1.0
+        tps = decision_targets(position, cfg)
         exits = [f"price touches the stop {position.stop:.0f} (checked every live price)",
+                 *([f"targets {', '.join(f'T{i + 1} {p:.0f}' for i, p in enumerate(tps))} "
+                    f"({getattr(position, 'targets_hit', 0)} taken)"] if tps else []),
                  f"the trail moves the stop {cfg.trail_atr * position.atr:.0f} pts behind the best price ({position.best:.0f})",
                  f"a {cfg.timeframe_min}m close turns the trend {'DOWN' if sgn > 0 else 'UP'} "
                  f"(close {'below' if sgn > 0 else 'above'} MA{cfg.ma_fast} {f:.0f} with MA{cfg.ma_fast} "

@@ -234,6 +234,42 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(decision.on_price(t, 7960.0, self.cfg)[2], None)  # never loosened
         self.assertTrue(decision.on_price(t, 7971.0, self.cfg)[0])
 
+    def test_staged_targets_off_by_default(self):
+        t = decision.OpenTrade("LONG", 8000.0, 7980.0, 8000.0, 3, 10.0, initial_lots=3)
+        self.assertEqual(decision.on_target(t, 8100.0, self.cfg), (0, ""))
+
+    def test_staged_targets_close_a_share_each_and_the_last_closes_the_rest(self):
+        cfg = replace(self.cfg, targets_atr="1,2,3")
+        t = decision.OpenTrade("SHORT", 8000.0, 8020.0, 8000.0, 3, 10.0, initial_lots=3)
+        self.assertEqual(decision.target_prices(t, cfg), [7990.0, 7980.0, 7970.0])
+        self.assertEqual(decision.on_target(t, 7995.0, cfg)[0], 0)
+        n, why = decision.on_target(t, 7990.0, cfg)
+        self.assertEqual((n, t.targets_hit), (1, 1))
+        self.assertIn("T1", why)
+        t.lots -= n
+        self.assertEqual(decision.on_target(t, 7990.0, cfg)[0], 0)  # T1 is taken once
+        n, _ = decision.on_target(t, 7969.0, cfg)                    # a gap through T2 and T3 closes the rest
+        self.assertEqual((n, t.targets_hit), (2, 3))
+
+    def test_target_lot_split(self):
+        self.assertEqual(decision.target_lots(3, 3), [1, 1, 1])
+        self.assertEqual(decision.target_lots(4, 3), [2, 1, 1])
+        self.assertEqual(decision.target_lots(1, 3), [1, 0, 0])      # 1 lot exits whole at T1
+
+    def test_targets_do_not_change_the_stop_or_trail(self):
+        cfg = replace(self.cfg, targets_atr="1,2,3")
+        a = decision.OpenTrade("SHORT", 8000.0, 8020.0, 8000.0, 1, 10.0)
+        b = decision.OpenTrade("SHORT", 8000.0, 8020.0, 8000.0, 1, 10.0)
+        for px in (8010.0, 7940.0, 7960.0, 7971.0):
+            self.assertEqual(decision.on_price(a, px, self.cfg), decision.on_price(b, px, cfg))
+
+    def test_targets_accept_slash_for_gcloud_env(self):
+        self.assertEqual(replace(self.cfg, targets_atr="1/2/3").target_levels(), [1.0, 2.0, 3.0])
+
+    def test_bad_targets_rejected(self):
+        with self.assertRaises(ValueError):
+            replace(self.cfg, targets_atr="2,1").target_levels()
+
 
 # ------------------------------------------------------------------ report and watchdog
 class ReportTests(unittest.TestCase):

@@ -84,6 +84,7 @@
           <div>
             <div id="state-text" class="text-base sm:text-lg font-semibold text-white">Loading...</div>
             <div id="state-asof" class="text-[11px] font-mono text-slate-500 mt-0.5"></div>
+            <div id="stale-banner" class="hidden text-[11px] font-mono text-amber-300 mt-0.5"></div>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -167,6 +168,26 @@
       </div>
     </section>
 
+    <!-- 3b. Second engine: VWAP + 9 EMA + RSI (separate from CMV) -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+        <h2 class="text-sm font-semibold text-white">VER engine: VWAP + 9 EMA + RSI + 4H MACD trend <span class="text-slate-400 font-normal">(separate from CMV, 5-minute bars)</span></h2>
+        <span id="ver-status" class="text-[11px] font-mono text-slate-400"></span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 text-[11px] font-mono">
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">4H trend (MACD + EMA50)</div><div id="ver-trend" class="font-bold mt-0.5">--</div></div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">Bias (VWAP)</div><div id="ver-bias" class="font-bold mt-0.5">--</div></div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">VWAP</div><div id="ver-vwap" class="font-bold mt-0.5 text-white">--</div></div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">9 EMA</div><div id="ver-ema" class="font-bold mt-0.5 text-white">--</div></div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">RSI 14 (entry 40-60, exit 80/20)</div><div id="ver-rsi" class="font-bold mt-0.5 text-white">--</div></div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5"><div class="text-slate-400">Position</div><div id="ver-pos" class="font-bold mt-0.5 text-slate-300">none</div></div>
+      </div>
+      <div id="ver-reason" class="mt-2 text-[11px] font-mono text-slate-300"></div>
+      <div id="ver-last" class="mt-1 text-[11px] font-mono text-slate-400"></div>
+      <div class="mt-1 text-[10px] text-slate-500">Rules: 4H trend (MACD above signal and price above EMA50 = longs only; mirrored for shorts) and VWAP side must agree. Entry: pullback to the 9 EMA with RSI 40-60.
+        Exit: opposite VWAP cross or RSI 80/20 (checked on every live price); protective stop 3 x ATR(14), ATR also sizes the lots. Window shown top right (London 12:30-18:00, US 18:00-22:30), flat 23:15, EIA pause, 1 lot. Trades are labelled LONDON or US.</div>
+    </section>
+
     <!-- 4. Feeds -->
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
@@ -192,7 +213,7 @@
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs font-mono">
             <thead class="text-slate-400 border-b border-slate-800"><tr>
-              <th class="pb-2">Side</th><th class="pb-2">Lots</th><th class="pb-2">Entry</th><th class="pb-2">Exit</th><th class="pb-2">Why</th>
+              <th class="pb-2">Engine</th><th class="pb-2">Side</th><th class="pb-2">Lots</th><th class="pb-2">Entry</th><th class="pb-2">Exit</th><th class="pb-2">Why</th>
               <th class="pb-2 text-right">Pts</th><th class="pb-2 text-right">Costs</th><th class="pb-2 text-right">Net</th>
             </tr></thead>
             <tbody id="closed-today-tbody" class="divide-y divide-slate-800/60"><tr><td colspan="8" class="py-3 text-slate-500">No closed trades today</td></tr></tbody>
@@ -332,6 +353,21 @@
       return '<div>' + head + '<div class="' + (x.ready ? 'text-slate-200' : 'text-slate-500') + '">' + plan + '</div>' + needs + '</div>';
     }
 
+    function renderVer(r) {
+      const tr = document.getElementById('ver-trend'); tr.textContent = r.trend_4h || '--'; tr.className = 'font-bold mt-0.5 ' + sideCls(r.trend_4h); tr.title = r.trend_4h_reason || '';
+      const b = document.getElementById('ver-bias'); b.textContent = r.bias || '--'; b.className = 'font-bold mt-0.5 ' + sideCls(r.bias);
+      document.getElementById('ver-vwap').textContent = num(r.vwap, 0);
+      document.getElementById('ver-ema').textContent = num(r.ema, 0);
+      document.getElementById('ver-rsi').textContent = num(r.rsi, 1) + (r.atr ? ' | ATR ' + num(r.atr, 1) + ', stop ' + num(r.stop_pts, 0) + ' pts' : '');
+      const p = r.position;
+      document.getElementById('ver-pos').innerHTML = p ? '<span class="' + sideCls(p.side) + '">' + esc(p.side) + '</span> x' + p.lots + ' @ ' + num(p.entry, 0) : 'none';
+      document.getElementById('ver-status').textContent = (r.error ? 'error: ' + r.error : (r.bar ? 'last 5m bar ' + r.bar : 'waiting for live 5m bars'))
+        + (r.lag_s != null ? ' | decided ' + num(r.lag_s, 1) + ' s after the bar closed' : '') + (r.window ? ' | window ' + r.window : '');
+      document.getElementById('ver-reason').textContent = r.reason ? (r.action ? r.action + ': ' : '') + r.reason : '';
+      const l = r.last_decision;
+      document.getElementById('ver-last').textContent = l ? 'Last trade action ' + l.time + ': ' + l.action + ' ' + (l.side || '') + ' - ' + l.reason : '';
+    }
+
     function renderPlan(v, open) {
       const w = v.watch || {};
       document.getElementById('plan-contract').textContent = v.m1 ? v.m1 + (v.m2 ? ' vs ' + v.m2 : '') : '';
@@ -378,6 +414,7 @@
         document.getElementById('state-banner').className = 'rounded-xl border bg-slate-900/80 p-4 ' + st[1];
         document.getElementById('state-text').textContent = d.headline.text;
         document.getElementById('state-asof').textContent = 'as of ' + d.as_of.slice(11, 19) + ' IST';
+        markFresh();
         document.getElementById('gates').innerHTML = d.gates.map((g) =>
           '<span class="px-2 py-1 rounded border ' + (g.ok ? 'border-emerald-500/30 text-emerald-300 bg-emerald-500/5' : 'border-rose-500/40 text-rose-300 bg-rose-500/10') + '">' +
           (g.ok ? '&#10003; ' : '&#10007; ') + esc(g.label) + (g.ok ? '' : ': ' + esc(g.detail)) + '</span>').join('');
@@ -387,16 +424,20 @@
         const lr = d.limits.allowed || /already open/.test(d.limits.reason || '') ? '' : ' | ' + d.limits.reason;
         document.getElementById('td-limits').textContent = 'Daily loss stop at -' + money(d.limits.loss_limit_inr) + ' | day ' + money(d.limits.day_net_inr) + lr;
         document.getElementById('td-open').innerHTML = d.open_positions.length ? d.open_positions.map((p) =>
-          '<div class="text-slate-200"><b class="' + sideCls(p.side) + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
+          '<div class="text-slate-200 mb-2"><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">' + esc(p.engine || 'CMV') + '</span> <b class="' + sideCls(p.side) + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
           '<br>entry ' + num(p.entry, 2) + ' | now ' + num(p.price, 2) + '<br><span class="' + tone(p.pnl_inr) + '">' + money(p.pnl_inr) + '</span>' +
           '<br>stop ' + num(p.stop, 0) + (p.stop_moved ? ' <span class="text-sky-300">(trailed from ' + num(p.initial_stop, 0) + ')</span>' : '') +
-          '<br><span class="text-slate-500">no fixed target: ATR trail</span></div>').join('') : 'No open trade.';
+          '<br><span class="text-slate-500">' + (p.engine === 'VER' ? 'exit: VWAP cross, RSI 80/20 or ATR stop'
+            : (p.targets && p.targets.length
+              ? 'targets ' + p.targets.map((t, i) => 'T' + (i + 1) + ' ' + num(t, 0) + (i < p.targets_hit ? ' &#10003;' : '')).join(' | ') + ' + ATR trail'
+              : 'no fixed target: ATR trail')) + '</span></div>').join('') : 'No open trade.';
         const v = (d.symbols || [])[0];
-        if (v) renderPlan(v, d.open_positions);
-        document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => '<tr><td class="py-1.5 ' + sideCls(t.side) + '">' + esc(t.side) +
+        if (v) renderPlan(v, (d.open_positions || []).filter((p) => p.engine !== 'VER'));
+        if (v) renderVer(v.ver || {});
+        document.getElementById('closed-today-tbody').innerHTML = d.closed_today.length ? d.closed_today.map((t) => '<tr><td class="py-1.5 text-slate-300">' + esc(t.engine || 'CMV') + '</td><td class="' + sideCls(t.side) + '">' + esc(t.side) +
           '</td><td>' + esc(t.lots ?? '') + '</td><td>' + num(t.entry, 0) + '</td><td>' + num(t.exit, 0) + '</td><td>' + esc(t.reason) + '</td><td class="text-right">' + num(t.points, 1) +
           '</td><td class="text-right text-slate-400">' + money(t.costs_inr) + '</td><td class="text-right font-semibold ' + tone(t.net_inr) + '">' + money(t.net_inr) + '</td></tr>').join('')
-          : '<tr><td colspan="8" class="py-3 text-slate-500">No closed trades today</td></tr>';
+          : '<tr><td colspan="9" class="py-3 text-slate-500">No closed trades today</td></tr>';
         document.getElementById('whatsnew-list').innerHTML = d.whats_new.map((t) => '<li>' + esc(t) + '</li>').join('');
       } catch (err) {
         document.getElementById('state-text').textContent = 'Could not load live status';
@@ -442,11 +483,18 @@
         document.getElementById('chart-price').classList.toggle('hidden', bars.length === 0);
         document.getElementById('chart-curve').classList.toggle('hidden', bars.length === 0);
         document.getElementById('chart-title').textContent = d.m1 ? d.m1 + ' ' + (d.timeframe_min || 15) + 'm' + (d.m2 ? ' | curve vs ' + d.m2 : '') : '';
+        const f = d.forming;
         document.getElementById('chart-status').textContent = (d.ltp != null ? 'live ' + num(d.ltp, 0) + ' | spread ' + num(d.live_spread, 0) + ' | ' : '') +
+          (f ? 'bar now O ' + num(f.o, 0) + ' H ' + num(f.h, 0) + ' L ' + num(f.l, 0) + ' | ' : '') +
           (d.updated_at ? 'updated ' + new Date(d.updated_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }) : (d.status || 'waiting'));
+        markFresh();
         if (!chartP || !bars.length) return;
         const T = (b) => b.t + IST;
-        S.candles.setData(bars.map((b) => ({ time: T(b), open: b.o, high: b.h, low: b.l, close: b.c })));
+        const candles = bars.map((b) => ({ time: T(b), open: b.o, high: b.h, low: b.l, close: b.c }));
+        // the bar in progress, built from live prices (display only; the engine decides on closed Kite bars)
+        if (f && f.t > bars[bars.length - 1].t) candles.push({ time: f.t + IST, open: f.o, high: f.h, low: f.l, close: f.c,
+          color: '#94a3b880', wickColor: '#cbd5e1', borderColor: f.c >= f.o ? '#22c55e' : '#ef4444' });
+        S.candles.setData(candles);
         const line = (k) => bars.filter((b) => b[k] != null).map((b) => ({ time: T(b), value: b[k] }));
         S.maF.setData(line('ma_fast')); S.maS.setData(line('ma_slow')); S.hi.setData(line('range_high')); S.lo.setData(line('range_low'));
         S.spread.setData(line('spread'));
@@ -520,6 +568,17 @@
         document.getElementById('watchdog-tbody').innerHTML = (w.rows || []).map((x) => '<tr><td class="py-1.5">' + esc(x.metric) + '</td><td class="text-right">' + esc(x.live ?? '--') + '</td><td class="text-right">' + esc(x.backtest ?? '--') + '</td></tr>').join('');
       } catch (err) { document.getElementById('watchdog-verdict').textContent = 'Could not load the watchdog'; }
     }
+
+    // staleness: warn when the page has not had fresh data for 15 s (e.g. the browser paused a background tab)
+    let lastFresh = Date.now();
+    function markFresh() { lastFresh = Date.now(); document.getElementById('stale-banner').classList.add('hidden'); }
+    setInterval(() => {
+      const s = Math.round((Date.now() - lastFresh) / 1000);
+      if (s >= 15) { const b = document.getElementById('stale-banner'); b.classList.remove('hidden');
+        b.textContent = 'Not updated for ' + s + ' s (last ' + new Date(lastFresh).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }) + '). Retrying...'; }
+    }, 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshAll(); });
+    window.addEventListener('focus', () => { if (Date.now() - lastFresh > 6000) refreshAll(); });
 
     async function refreshAll() {
       await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus(), refreshChart(), refreshBacktest(), refreshWatchdog()]);

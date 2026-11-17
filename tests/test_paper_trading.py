@@ -6,7 +6,7 @@ from unittest import mock
 from core import risk_limits
 from core.freshness import IST_TZ
 from core.journal import DecisionJournal
-from core.paper_trader import close_position, flatten_all, move_stop, open_position
+from core.paper_trader import close_position, flatten_all, move_stop, open_position, take_target
 from services.redis_client import MemorystoreRedisClient
 
 
@@ -66,6 +66,19 @@ class ExecutorTests(unittest.TestCase):
         self.assertGreater(float(pos.target_price), 50000.0)
         opened = next(r for r in self.records if r["event"] == "PAPER_OPENED")
         self.assertEqual(opened["context"]["trend"], "UP")
+
+    def test_staged_target_closes_part_and_keeps_the_rest_open(self):
+        pos = open_position(redis_client=self.redis, journal=self.journal, symbol="CRUDEOILM", side="LONG", ltp=6200.0,
+                            stop_points=20.0, lots=3, atr=10.0, bar_ts="b1", reason="test",
+                            context={"spread_method": "carrymom"}, target_atr=[1, 2, 3])
+        self.assertEqual(float(pos.target_price), 6231.0)            # last target: entry 6201 + 3 x 10
+        take_target(redis_client=self.redis, journal=self.journal, pos=pos, ltp=6211.0, lots=1, targets_hit=1, detail="T1")
+        left = self.redis.list_open_positions()[0]
+        self.assertEqual((left.lots, left.targets_hit, left.initial_lots), (2, 1, 3))
+        closed = self.redis.list_closed_trades()[-1]
+        self.assertEqual((closed["lots"], closed["exit_reason"]), (1, "TARGET_1"))
+        take_target(redis_client=self.redis, journal=self.journal, pos=left, ltp=6231.0, lots=2, targets_hit=3, detail="T3")
+        self.assertEqual(self.redis.list_open_positions(), [])
 
     def test_move_stop_is_journaled(self):
         pos = self.open_long()
