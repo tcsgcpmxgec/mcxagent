@@ -146,6 +146,8 @@ class VerRunner:
             used = sum(float(p.entry_price) * mult * MARGIN_FRACTION * p.lots for p in rc.list_open_positions())
             free_lots = int(max(0.0, equity * MAX_MARGIN_UTILISATION - used) // (ltp * mult * MARGIN_FRACTION))
             lots = min(sz.lots, free_lots, self.cfg.max_lots)
+            if risk_limits.no_limits():  # paper, no capital limits: never skip for margin
+                lots = max(1, min(sz.lots, self.cfg.max_lots))
             ctx.update({"stop_pts": round(sz.stop_points, 1), "atr_lots": sz.lots, "free_margin_lots": free_lots, "lots": lots})
             if block:
                 action, why = "BLOCK", block

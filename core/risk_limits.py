@@ -24,6 +24,14 @@ MAX_OPEN_POSITIONS: Final[int] = int(os.getenv("MAX_OPEN_POSITIONS", "1"))
 KILL_SWITCH_ENV: Final[str] = "TRADING_KILL_SWITCH"
 
 
+def no_limits() -> bool:
+    """PAPER_NO_LIMITS=true (owner, 18 Nov 2026: paper trading, no limits on capital or trades): sizing never skips a
+    trade (at least 1 lot, no margin cap). Rule-book re-entry is a separate switch (RULEBOOKS_REENTRY): on the
+    72-session replay it turned the rejection book from +10,555 to -8,528, so it stays off unless the owner says so.
+    Read at call time; research backtests run without it."""
+    return os.getenv("PAPER_NO_LIMITS", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def kill_switch_on() -> bool:
     return os.getenv(KILL_SWITCH_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 

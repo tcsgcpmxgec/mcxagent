@@ -17,6 +17,7 @@ from math import floor
 
 from core.contracts import get_multiplier
 from core.costs import max_lots_by_margin
+from core.risk_limits import no_limits
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +38,10 @@ def size(*, symbol: str, capital: float, max_risk_fraction: float, atr_points: f
     if atr_points <= 0 or per_lot <= 0:
         return Size(0, 0.0, 0.0, budget, "ATR unavailable")
     by_risk = floor(budget / per_lot)
+    if no_limits():  # paper, no capital limits: the risk-based size, never under 1 lot, no margin cap
+        lots = max(1, by_risk) if vol_sizing else 1
+        return Size(lots, stop_points, per_lot, budget,
+                    f"{lots} lot(s): no capital limits (PAPER_NO_LIMITS); risk size would be {by_risk}")
     if by_risk < 1:
         return Size(0, stop_points, per_lot, budget,
                     f"under 1 lot: stop {stop_points:.0f} pts = Rs {per_lot:,.0f}/lot > risk budget Rs {budget:,.0f}")

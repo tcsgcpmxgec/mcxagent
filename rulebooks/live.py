@@ -10,7 +10,8 @@ Every engine cycle (~5 s) with the M1 live price the CMV loop already has:
     -> paper trade at the live price (the book's slippage and costs, core.paper_trader) -> journal RULEBOOK_DECISION
 One position per book, one entry per side per day per book. The kill switch blocks new entries. Errors here never stop
 CMV (the caller catches them).
-Settings (env): RULEBOOKS_ENABLED false | RULEBOOKS_CAPITAL_INR 40000 | RULEBOOKS_LOTS 1 | RULEBOOKS_BOOKS rej,ses
+Settings (env): RULEBOOKS_ENABLED false | RULEBOOKS_CAPITAL_INR 40000 | RULEBOOKS_LOTS 1 | RULEBOOKS_BOOKS rej,ses |
+RULEBOOKS_REENTRY false (true = a book may re-enter a side it already traded today; replay: rej +10,555 -> -8,528)
 """
 
 from __future__ import annotations
@@ -152,7 +153,7 @@ class RuleBooks:
         r = sg_mod.india_range(day)
         for book in self.books:
             pos = self.positions(book, sym)
-            taken = self._sides_today(book, sym, today)
+            taken = set() if _on("RULEBOOKS_REENTRY") else self._sides_today(book, sym, today)
             if pos:
                 p = pos[0]
                 look = f"holding {p.side} from {float(p.entry_price):.0f}, stop {float(p.stop_loss):.0f}"
@@ -283,7 +284,7 @@ class RuleBooks:
         sigs = sg_mod.rejection_signals(day, atrs) if book == "rej" else sg_mod.session_signals(day)
         if not sigs:
             return
-        taken = self._sides_today(book, sym, bar.start.astimezone(IST_TZ).date())
+        taken = set() if _on("RULEBOOKS_REENTRY") else self._sides_today(book, sym, bar.start.astimezone(IST_TZ).date())
         sigs = [s for s in sigs if s.side not in taken]
         if not sigs:
             self._decision(book, sym, bar, "SKIP", "signal side already traded today")

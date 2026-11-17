@@ -372,3 +372,17 @@ class ResearchEntryTests(unittest.TestCase):
         d2 = decision.on_bar(now=NOW, bars=bars(closes), days=busy, spreads=[], m1_closes=[], days_between=None,
                              position=None, capital=20000.0, max_risk_fraction=0.05, cfg=cfg)
         self.assertEqual(d2.action, "ENTER")
+
+
+class NoLimitsSizingTests(unittest.TestCase):
+    def test_paper_no_limits_never_skips_for_risk_or_margin(self):
+        import os
+        from unittest import mock
+        from cmv import sizing
+        kw = dict(symbol="CRUDEOILM", capital=5000.0, max_risk_fraction=0.02, atr_points=40.0, stop_atr=2.0, price=8000.0)
+        self.assertEqual(sizing.size(**kw).lots, 0)                      # default: under 1 lot -> skip
+        with mock.patch.dict(os.environ, {"PAPER_NO_LIMITS": "true"}):
+            s = sizing.size(**kw)
+            self.assertEqual(s.lots, 1)
+            self.assertIn("no capital limits", s.reason)
+            self.assertEqual(sizing.size(**{**kw, "capital": 400000.0}).lots, 10)  # 8,000 risk / 800 per lot: risk size kept, no margin cap
