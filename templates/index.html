@@ -425,7 +425,10 @@
           '<div class="text-slate-200 mb-2"><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">' + esc(p.engine || 'CMV') + '</span> <b class="' + sideCls(p.side) + '">' + esc(p.side) + '</b> <b>' + esc(p.symbol) + '</b> x' + p.lots +
           '<br>entry ' + num(p.entry, 2) + ' | now ' + num(p.price, 2) + '<br><span class="' + tone(p.pnl_inr) + '">' + money(p.pnl_inr) + '</span>' +
           '<br>stop ' + num(p.stop, 0) + (p.stop_moved ? ' <span class="text-sky-300">(trailed from ' + num(p.initial_stop, 0) + ')</span>' : '') +
-          '<br><span class="text-slate-500">' + (p.engine === 'VER' ? 'exit: VWAP cross, RSI 80/20 or ATR stop' : 'no fixed target: ATR trail') + '</span></div>').join('') : 'No open trade.';
+          '<br><span class="text-slate-500">' + (p.engine === 'VER' ? 'exit: VWAP cross, RSI 80/20 or ATR stop'
+            : (p.targets && p.targets.length
+              ? 'targets ' + p.targets.map((t, i) => 'T' + (i + 1) + ' ' + num(t, 0) + (i < p.targets_hit ? ' &#10003;' : '')).join(' | ') + ' + ATR trail'
+              : 'no fixed target: ATR trail')) + '</span></div>').join('') : 'No open trade.';
         const v = (d.symbols || [])[0];
         if (v) renderPlan(v, (d.open_positions || []).filter((p) => p.engine !== 'VER'));
         if (v) renderVer(v.ver || {});
