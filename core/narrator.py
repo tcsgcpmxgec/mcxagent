@@ -77,6 +77,28 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
             return []
         level = {"ENTER": "good", "EXIT": "info", "BLOCK": "warn"}.get(str(act), "info")
         return [("AGENT", level, sym, f"VER {act} {e.get('side') or ''}: {e.get('reason')}".replace("  ", " "))]
+    if ev == "AI_OPINION":  # live second opinion: shown and scored, never acted on
+        bar = str(e.get("bar_start") or "")[11:16]
+        if e.get("status") != "OK":
+            return [("AI", "warn", sym, f"Gemini {bar} bar: no check ({e.get('status')}: {str(e.get('error') or '')[:120]})")]
+        cmv = f"CMV {e.get('engine_action')} {e.get('engine_side') or ''}".strip()
+        verdict = str(e.get("verdict"))
+        plan = ""
+        if e.get("stop_view") not in (None, "NA") or e.get("target_view") not in (None, "NA"):
+            plan = f" | stop {e.get('stop_view')}, targets {e.get('target_view')}"
+        lv = ", ".join(f"{'S' if x.get('kind') == 'SUPPORT' else 'R'} {_n(x.get('price'))}" for x in e.get("key_levels") or [])
+        lv = f" | levels {lv}" if lv else ""
+        why = "; ".join(e.get("reasons") or [])[:180]
+        warn = " | unverified numbers dropped" if e.get("unsupported_numbers") else ""
+        level = {"CONFIRM": "good", "CAUTION": "warn", "REJECT": "warn"}.get(verdict, "info")
+        return [("AI", level, sym, f"Gemini {bar} bar: {verdict} {cmv} (Gemini wants {e.get('stance')}, "
+                                   f"{_n(e.get('confidence'), 2)}){plan}{lv} | {why}{warn}")]
+    if ev == "AI_TRADE_CHECK":
+        t = e.get("today") or {}
+        res = {True: "Gemini was RIGHT", False: "Gemini was WRONG", None: "not scored"}[e.get("ai_right")]
+        return [("AI", "good" if e.get("ai_right") else "info", sym,
+                 f"Gemini check on closed trade: Gemini said {e.get('verdict') or 'nothing'}, trade {_inr(e.get('pnl_inr'))} -> {res} "
+                 f"| today right {t.get('right', 0)} / wrong {t.get('wrong', 0)} / caution {t.get('caution', 0)}")]
     if ev in ("CURVE_ROLL", "CURVE_CONTRACTS"):
         verb = "Rolled to" if ev == "CURVE_ROLL" else "Trading"
         return [("SYSTEM", "info", sym, f"{verb} {e.get('m1')} (expiry {e.get('m1_expiry')}); curve vs {e.get('m2')}")]
