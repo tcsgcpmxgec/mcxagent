@@ -16,6 +16,13 @@ What code decides, never the model:
     LIVE price between GEM_STOP_MIN_ATR and GEM_STOP_MAX_ATR x ATR(15m), the answer arrived within GEM_MAX_SIGNAL_AGE_S
     of the bar close, inside CMV's entry window, no Gemini position open, kill switch off, the Gemini book's daily
     loss limit not hit
+  plus four rules from the 17 Nov 2026 live day (4 trades, 4 losses, all flip-flops inside a 7956-8072 range):
+    GEM_REQUIRE_DAILY     only in the direction of CMV's daily trend (UP -> LONG, DOWN -> SHORT; none = no entry)
+    GEM_CONFIRM_BARS 2    Gemini gave the same stance on the previous bar too (memory starts empty after a restart)
+    GEM_NO_CHASE_PCT 0.25 no LONG when the bar closed in its top 25% (SHORT: bottom 25%) and the bar's range was
+                          >= GEM_CHASE_RANGE_ATR 1.0 x ATR: Gemini bought the high / sold the low every time on 17 Nov
+    GEM_LAST_ENTRY 22:30  no new Gemini entry after this IST time (leaves 45 min before the 23:15 flatten)
+  These are from ONE day; they are not backtested.
   size: the same ATR / risk formula as CMV (cmv.sizing) on the Gemini book's equity, capped by GEM_MAX_LOTS
   exits: the stop on every live price (code); Gemini's stance changes (next bar); EXIT_NOW or TIGHTEN_STOP from the
     trade watch; the Gemini book's daily loss limit; the 23:15 flatten. A stop is only ever tightened, never widened.
@@ -24,7 +31,8 @@ Fills: the live price when the engine reads the answer (4-15 s after the bar clo
 slippage and costs as CMV (core.paper_trader).
 
 Settings (env): GEM_ENGINE_ENABLED false | GEM_PAPER_CAPITAL_INR 40000 | GEM_MAX_LOTS 1 | GEM_MIN_CONFIDENCE 0.6 |
-GEM_STOP_MIN_ATR 0.5 | GEM_STOP_MAX_ATR 3 | GEM_MAX_SIGNAL_AGE_S 180 | GEM_MIN_TRADES_TO_JUDGE 30.
+GEM_STOP_MIN_ATR 0.5 | GEM_STOP_MAX_ATR 3 | GEM_MAX_SIGNAL_AGE_S 180 | GEM_MIN_TRADES_TO_JUDGE 30 |
+GEM_REQUIRE_DAILY true | GEM_CONFIRM_BARS 2 | GEM_NO_CHASE_PCT 0.25 (0 = off) | GEM_CHASE_RANGE_ATR 1.0 | GEM_LAST_ENTRY 22:30.
 Needs AI_SHADOW_ENABLED=true (the bar check is its signal). Errors here never stop CMV (the caller catches them).
 """
 
@@ -102,6 +110,12 @@ class GemEngine:
         self.max_age_s = float(os.getenv("GEM_MAX_SIGNAL_AGE_S", "180"))
         self.min_trades = int(os.getenv("GEM_MIN_TRADES_TO_JUDGE", "30"))
         self.flatten_min = int(os.getenv("FLATTEN_AT_IST_MINUTES", str(23 * 60 + 15)))
+        self.require_daily = _on("GEM_REQUIRE_DAILY", "true")
+        self.confirm_bars = max(1, int(os.getenv("GEM_CONFIRM_BARS", "2")))
+        self.no_chase_pct = float(os.getenv("GEM_NO_CHASE_PCT", "0.25"))
+        self.chase_range_atr = float(os.getenv("GEM_CHASE_RANGE_ATR", "1.0"))
+        self.last_entry = os.getenv("GEM_LAST_ENTRY", "22:30")
+        self._stances: dict[str, list[str]] = {}          # symbol -> Gemini's stances on the latest bars, newest last
         self._lock = threading.Lock()
         self._signals: dict[str, dict[str, Any]] = {}     # symbol -> latest unread AI_OPINION
         self._advice: dict[str, dict[str, Any]] = {}      # trade_id -> latest unread AI_TRADE_ADVICE (book GEM)
@@ -217,6 +231,9 @@ class GemEngine:
                "cmv_side": sig.get("engine_side") or None, "cmv_stance": cmv_stance, "cmv_missing": sig.get("cmv_missing"),
                "reasons": sig.get("reasons"), "lag_s": lag, "atr": atr, "engine": "GEM"}
         action, why, lots = "NONE", "", 0
+        hist = self._stances.setdefault(sym, [])
+        hist.append(stance)
+        del hist[:-self.confirm_bars]
         pos = self.positions(sym)
         if pos:
             p = pos[0]
@@ -258,8 +275,13 @@ class GemEngine:
         t = now.astimezone(IST_TZ)
         if not (_hm(cfg.first_entry) <= t.hour * 60 + t.minute <= _hm(cfg.last_entry)):
             return "SKIP", f"outside the entry window {cfg.first_entry}-{cfg.last_entry} IST", 0, {}
+        if t.hour * 60 + t.minute > _hm(self.last_entry):
+            return "SKIP", f"after the Gemini book's last entry {self.last_entry} IST", 0, {}
         if atr <= 0:
             return "SKIP", "ATR unavailable", 0, {}
+        rule = self._rules(sym, sig, side, atr)
+        if rule:
+            return "SKIP", rule, 0, {}
         sg = 1.0 if side == "LONG" else -1.0
         dist = sg * (ltp - float(tstop))
         if dist <= 0:
@@ -291,6 +313,29 @@ class GemEngine:
             context={**ctx, **extra}, strategy_tag=f"{TAG}|{rel}|{side}")
         return "ENTER", f"{side} {lots} lot(s), stop {float(tstop):.1f} ({k:.2f} ATR), {rel}", lots, {**extra, "trade_id": p.trade_id}
 
+    def _rules(self, sym: str, sig: dict[str, Any], side: str, atr: float) -> str:
+        """The 17 Nov rules. Returns why the entry is refused, or "" to allow it. Missing facts refuse (fail closed)."""
+        if self.require_daily:
+            daily = str(sig.get("daily") or "NONE")
+            if {"UP": "LONG", "DOWN": "SHORT"}.get(daily) != side:
+                return f"daily trend {daily}: {side} not allowed (GEM_REQUIRE_DAILY)"
+        hist = self._stances.get(sym, [])
+        if len(hist) < self.confirm_bars or any(s != side for s in hist[-self.confirm_bars:]):
+            return f"{side} not confirmed on {self.confirm_bars} bars in a row (last stances {hist})"
+        if self.no_chase_pct > 0:
+            b = sig.get("bar") or {}
+            try:
+                h, l, c = float(b["h"]), float(b["l"]), float(b["c"])
+            except (KeyError, TypeError, ValueError):
+                return "closed bar unavailable for the no-chase check"
+            rng = h - l
+            if rng >= self.chase_range_atr * atr and rng > 0:
+                pos_in_bar = (c - l) / rng
+                if (side == "LONG" and pos_in_bar >= 1 - self.no_chase_pct) or (side == "SHORT" and pos_in_bar <= self.no_chase_pct):
+                    return (f"chasing: bar {l:.0f}-{h:.0f} ({rng / atr:.1f} ATR) closed at {c:.0f}, "
+                            f"{'top' if side == 'LONG' else 'bottom'} {self.no_chase_pct:.0%} (GEM_NO_CHASE_PCT)")
+        return ""
+
     # ------------------------------------------------------------------ dashboard
     def status(self, cmv_closed: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         if not self.enabled:
@@ -311,7 +356,10 @@ class GemEngine:
             "all": book_stats(closed), "today": book_stats([t for t in closed if is_today(t)]), "by_relation": by_rel,
             "open": [self.position_facts(s) for s in self.report if self.position_facts(s)],
             "settings": {"max_lots": self.max_lots, "min_confidence": self.min_conf,
-                         "stop_atr": [self.stop_min_atr, self.stop_max_atr], "max_signal_age_s": self.max_age_s},
+                         "stop_atr": [self.stop_min_atr, self.stop_max_atr], "max_signal_age_s": self.max_age_s,
+                         "require_daily": self.require_daily, "confirm_bars": self.confirm_bars,
+                         "no_chase_pct": self.no_chase_pct, "chase_range_atr": self.chase_range_atr,
+                         "last_entry": self.last_entry},
             "last": {s: {k: r.get(k) for k in ("bar", "action", "reason", "relation")} for s, r in self.report.items()},
         }
         if closed and cmv_closed is not None:  # CMV over the same period, for a fair side-by-side

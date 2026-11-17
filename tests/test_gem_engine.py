@@ -26,7 +26,8 @@ def signal(stance="LONG", conf=0.7, stop=5480.0, cmv="FLAT", atr=15.0, bar_end=B
     return e
 
 
-def make(ai_enabled=True):
+def make(ai_enabled=True, rules=False):
+    """rules=False switches off the 17 Nov entry rules so the older tests check one thing each; RuleTests turns them on."""
     j = DecisionJournal()
     events = []
     j.add_listener(events.append)
@@ -35,6 +36,8 @@ def make(ai_enabled=True):
     owner = SimpleNamespace(journal=j, redis_client=main, cfg=CmvConfig(), ai=SimpleNamespace(enabled=ai_enabled),
                             _clock=lambda: NOW)
     g = GemEngine(owner, enabled=True)
+    if not rules:
+        g.require_daily, g.confirm_bars, g.no_chase_pct, g.last_entry = False, 1, 0.0, "23:59"
     j.add_listener(g.on_journal)
     return g, j, events, main
 
@@ -265,6 +268,60 @@ class GeminiAnswerTests(unittest.TestCase):
         self.assertIn("Gemini book", narrator.narrate_journal({**a, "journal_ts": "2026-11-18T10:19:00"})[0][3])
 
 
+class RuleTests(unittest.TestCase):
+    """The 17 Nov 2026 rules, on the shapes of that day's four losing Gemini trades."""
+
+    QUIET = {"o": 5495.0, "h": 5504.0, "l": 5490.0, "c": 5498.0}          # 14 pts < 1 ATR: never a chase
+
+    def run_bars(self, sigs, ltp=5500.0):
+        g, j, events, _ = make(rules=True)
+        for k, sg in enumerate(sigs):
+            t = NOW + timedelta(minutes=15 * k)
+            j.record(sg)
+            g.on_cycle(SYM, ltp, t)
+        return g, ev(events, "GEM_DECISION")
+
+    def sig(self, k=0, stance="LONG", daily="UP", bar=None, stop=None):
+        stop = stop if stop is not None else (5480.0 if stance == "LONG" else 5520.0)
+        return signal(stance=stance, stop=stop, daily=daily, bar=bar or self.QUIET, bar_end=BAR_END + timedelta(minutes=15 * k))
+
+    def test_two_bars_with_the_daily_trend_enter(self):
+        g, ds = self.run_bars([self.sig(0), self.sig(1)])
+        self.assertEqual([d["action"] for d in ds], ["SKIP", "ENTER"])
+        self.assertIn("not confirmed", ds[0]["reason"])
+        self.assertEqual(g.positions(SYM)[0].side, "LONG")
+
+    def test_against_or_without_the_daily_trend_is_refused(self):
+        _, ds = self.run_bars([self.sig(0, daily="DOWN"), self.sig(1, daily="DOWN")])      # 17 Nov 20:45 / 21:45 longs
+        self.assertIn("daily trend DOWN", ds[1]["reason"])
+        _, ds = self.run_bars([self.sig(0, daily=None), self.sig(1, daily=None)])
+        self.assertIn("daily trend NONE", ds[1]["reason"])
+
+    def test_flip_flop_is_refused(self):
+        _, ds = self.run_bars([self.sig(0), self.sig(1, stance="SHORT", daily="DOWN")])  # 17 Nov 21:00 short after a long
+        self.assertEqual(ds[1]["action"], "SKIP")
+        self.assertIn("not confirmed", ds[1]["reason"])
+
+    def test_buying_the_high_of_a_big_bar_is_refused(self):
+        chase = {"o": 5470.0, "h": 5501.0, "l": 5466.0, "c": 5500.0}                   # 35 pts > 1 ATR, closed at the high
+        _, ds = self.run_bars([self.sig(0), self.sig(1, bar=chase)])
+        self.assertIn("chasing", ds[1]["reason"])
+        dump = {"o": 5530.0, "h": 5534.0, "l": 5499.0, "c": 5500.0}                    # short at the low of a big bar
+        _, ds = self.run_bars([self.sig(0, "SHORT", "DOWN"), self.sig(1, "SHORT", "DOWN", bar=dump)])
+        self.assertIn("chasing", ds[1]["reason"])
+        _, ds = self.run_bars([self.sig(0), self.sig(1, bar={"o": 5470.0})])            # bar missing: fail closed
+        self.assertIn("unavailable", ds[1]["reason"])
+
+    def test_no_entry_after_the_gemini_last_entry_time(self):
+        g, j, events, _ = make(rules=True)
+        late = BAR_END.replace(hour=22, minute=45)                                    # 17 Nov 22:45 short
+        for k in (0, 1):
+            j.record(self.sig(0, "SHORT", "DOWN") | {"bar_end": (late + timedelta(minutes=15 * (k - 1))).isoformat()})
+            g.on_cycle(SYM, 5500.0, late + timedelta(minutes=15 * (k - 1), seconds=9))
+        self.assertIn("last entry 22:30", ev(events, "GEM_DECISION")[-1]["reason"])
+        self.assertEqual(g.positions(SYM), [])
+
+
 class RunnerIntegrationTests(unittest.TestCase):
     """Through the real engine loop: CMV decides the bar, Gemini answers, the Gemini book trades on the next cycle."""
 
@@ -287,7 +344,9 @@ class RunnerIntegrationTests(unittest.TestCase):
 
         client = SimpleNamespace(models=SimpleNamespace(
             generate_content=lambda **k: SimpleNamespace(text=answer, usage_metadata=None)))
-        with mock.patch.dict(os.environ, {"GEM_ENGINE_ENABLED": "true"}):
+        relaxed = {"GEM_ENGINE_ENABLED": "true", "GEM_REQUIRE_DAILY": "false", "GEM_CONFIRM_BARS": "1",
+                   "GEM_NO_CHASE_PCT": "0", "GEM_LAST_ENTRY": "23:59"}
+        with mock.patch.dict(os.environ, relaxed):
             r = runner(StubFeed(AT_BAR))
         r.ai = AiShadow(journal=r.journal, client=client, enabled=True, executor=Pool(), clock=lambda: AT_BAR)
         r.journal.add_listener(r.ai.on_journal)
@@ -296,6 +355,8 @@ class RunnerIntegrationTests(unittest.TestCase):
         asyncio.run(r.evaluate_symbol(SYM))                     # CMV decides the bar; Gemini answers (inline)
         (op,) = [e for e in seen if e.get("event") == "AI_OPINION"]
         self.assertEqual((op["status"], op["trade_stop"]), ("OK", 7985.0), op.get("error"))
+        self.assertIn("daily", op)                               # facts for the 17 Nov rules travel with the answer
+        self.assertEqual(set(op["bar"] or {}), {"o", "h", "l", "c"})
         rep = asyncio.run(r.evaluate_symbol(SYM))               # next 5 s cycle: the Gemini book reads it and trades
         self.assertEqual(rep["gem"]["action"], "ENTER", rep["gem"].get("reason"))
         (p,) = r.gem.positions(SYM)

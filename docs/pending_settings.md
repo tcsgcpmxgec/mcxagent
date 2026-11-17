@@ -50,4 +50,19 @@ Script: research/scalp_rules.py, results: research/results/scalp_rules_2026-11-1
 - Breakouts (brk6) and EMA pullbacks are worst (median -Rs 35k / -37k): they trade too often into noise.
 Read: with 5m rules alone a 30-pt scalp does not beat ~8 pts of costs + slippage per trade. The best base (momo + vw +
 t15 + room, US session) has ~3 pts/trade gross; Gemini would have to remove enough losing scalps to add ~4-5 pts/trade.
-That is the next test (research/gemini_hybrid.py style: cached Gemini answers on the same bars).
+Gemini+CMV hybrid backtest (research/gemini_hybrid.py) dropped by the owner on 17 Nov 2026; script removed (git history keeps it).
+
+# Scalping guide (CL/MCL article), tested 17 Nov 2026 - DROPPED, nothing applied
+Scripts: research/scalp_master.py (5m, all combinations, also the 6-year PROXY), research/scalp_article.py (the whole
+guide: US-session timing, EIA, VWAP + 9/20 EMA, pin bars, key-level momentum on volume, volume-node breakout, low-vol
+range rejection, the 80% rule on yesterday's value area, max 15-pt stops, scale-out), research/fetch_kite_minute.py
+(real Kite 1-minute candles). Results in research/results/scalp_*_2026-11-17.json and PROXY_scalp_va80_crudeoil_2025.json.
+- Costs: brokerage is a flat Rs 20 an order, so ~6.2 pts a round trip on 1 CRUDEOILM lot, ~1.9 on 1 CRUDEOIL lot.
+- 5m CRUDEOILM (10 Aug - 16 Nov; Aug-Sep was the thin far month): only the 80% rule looked positive (22 trades, 3 lots).
+- That rule on the 2025 PROXY year: 77 trades, -3.9 pts a trade BEFORE costs, -Rs 41,447 on 1 CRUDEOIL lot.
+- Real 1-minute CRUDEOIL, 1 Oct - 17 Nov (34 sessions), 1 lot: key-level momentum -Rs 51k to -60k (117 trades),
+  volume-node breakout -Rs 54k to -59k (130 trades); US-morning only (first 2.5 h) is better, +1.5 to +2 pts a trade
+  before ~4 pts of costs + slippage, still a net loss. Range rejection / 80% rule / VWAP bounce: too few trades.
+- Order flow (DOM, tape) could not be tested: no order-book history. Gemini as a scalp gate was not built (owner: Gemini
+  is not usable for entries after the 17 Nov live losses).
+Lesson kept: timing matters (US morning is the best window); the setups' edge is smaller than MCX retail costs.

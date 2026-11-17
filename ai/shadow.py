@@ -67,6 +67,15 @@ def _plain(d: dict[str, Any]) -> dict[str, Any]:
     return {k: (dict(v) if isinstance(v, Counter) else _plain(v) if isinstance(v, dict) else v) for k, v in d.items()}
 
 
+def _bar_ohlc(bars: list[Any], rec: dict[str, Any]) -> dict[str, float] | None:
+    """The closed 15m bar of this decision (o/h/l/c), for the Gemini book's no-chase check."""
+    want = str(rec.get("bar_start") or "")
+    for b in reversed(list(bars)[-4:]):
+        if b.start.isoformat() == want:
+            return {"o": float(b.o), "h": float(b.h), "l": float(b.l), "c": float(b.c)}
+    return None
+
+
 class AiShadow:
     def __init__(self, *, journal: Any, client: Any | None = None, enabled: bool | None = None, model: str | None = None,
                  project_id: str | None = None, api_key: str | None = None, executor: Any | None = None,
@@ -188,7 +197,7 @@ class AiShadow:
                 self._ctx[sym] = {"bars": list(bars)[-8:], "rec": dict(rec)}
             key = {"event": "AI_OPINION", "symbol": sym, "bar_start": rec.get("bar_start"), "bar_end": rec.get("bar_end"),
                    "model": self.model, "engine_action": rec.get("action"), "engine_side": rec.get("side") or "",
-                   "ltp": rec.get("ltp"), "atr": rec.get("atr")}
+                   "ltp": rec.get("ltp"), "atr": rec.get("atr"), "daily": rec.get("daily"), "bar": _bar_ohlc(bars, rec)}
             return self._queue(key, self._run, rec, list(bars), list(days), headlines, position, plan, self._clock(),
                                gem_position)
         except Exception as exc:  # noqa: BLE001 - the layer must never touch the engine

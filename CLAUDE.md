@@ -46,6 +46,9 @@ Owner's intent: catch profit CMV's rules miss and stops Gemini could avoid. Not 
   confidence >= GEM_MIN_CONFIDENCE 0.6, stop 0.5-3 ATR on the protective side of the LIVE price, answer <= 180 s after the
   bar, CMV's entry window, one position, kill switch, daily loss of the Gemini book; lots by cmv.sizing capped by GEM_MAX_LOTS 1.
   Exits: stop (code), stance change/FLAT on the next bar, trade-watch EXIT_NOW / TIGHTEN_STOP (never widened), 23:15 flatten.
+- Entry rules added after 17 Nov (4 trades, 4 losses, flip-flops in a range; from one day, NOT backtested): with the
+  daily trend only (GEM_REQUIRE_DAILY), same stance 2 bars in a row (GEM_CONFIRM_BARS), no buying a big bar's top 25% /
+  selling its bottom 25% (GEM_NO_CHASE_PCT, GEM_CHASE_RANGE_ATR), no entry after GEM_LAST_ENTRY 22:30.
 - Own ledger: MemorystoreRedisClient(book="gem") -> mcx:paper:gem:* with GEM_PAPER_CAPITAL_INR (40000). CMV's mcx:paper:*
   keys, limits and trades are untouched. Trades tagged gem|CMV_MISSED|AGAINST_CMV|SAME_AS_CMV|side; GEM_DECISION journaled.
 - Dashboard Gemini panel: Gemini paper book table by relation + CMV over the same period; TOO EARLY under 30 trades.
