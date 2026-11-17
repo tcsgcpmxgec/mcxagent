@@ -178,7 +178,11 @@ def review_day(entries: list[dict[str, Any]], *, client: Any, model: str, cfg: C
         conf: dict[str, Any] = {"system_instruction": SYSTEM, "temperature": 0.0,
                                 "response_mime_type": "application/json", "response_schema": SCHEMA}
         try:
+            import os
+
             from google.genai import types
+            conf["thinking_config"] = types.ThinkingConfig(thinking_level=os.getenv("AI_REVIEW_THINKING", "medium"))
+            conf["http_options"] = types.HttpOptions(timeout=int(float(os.getenv("AI_REVIEW_TIMEOUT_S", "240")) * 1000))
             conf = types.GenerateContentConfig(**conf)  # type: ignore[assignment]
         except Exception:  # noqa: BLE001 - tests pass a fake client that takes the dict
             pass

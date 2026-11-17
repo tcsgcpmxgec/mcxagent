@@ -10,8 +10,9 @@ journaled (OK, ERROR, SKIPPED_BUSY) so the post-market score (research/ai_score.
 
 Settings (env):
   AI_SHADOW_ENABLED  false   turn the shadow on
-  AI_MODEL           gemini-2.5-flash
-  AI_TIMEOUT_S       25      HTTP timeout per call
+  AI_MODEL           gemini-3.5-flash   (checked 2026-11-17: answers on Vertex in mcx01-514711; the 2.5 models return 404)
+  AI_THINKING        low     Gemini 3 thinking level (low | medium | high); low answered in ~10 s in the test
+  AI_TIMEOUT_S       60      HTTP timeout per call (a 15-minute bar leaves plenty of room)
   AI_USE_VERTEX      auto    true: Vertex AI (project credentials); false: Gemini API key (GEMINI_API_KEY);
                              auto: the API key when one is set, else Vertex
   AI_LOCATION        global  Vertex location
@@ -53,8 +54,9 @@ class AiShadow:
                  executor: ThreadPoolExecutor | None = None, timer: Callable[[], float] = time.monotonic) -> None:
         self.journal = journal
         self.enabled = _on("AI_SHADOW_ENABLED") if enabled is None else enabled
-        self.model = model or os.getenv("AI_MODEL", "gemini-2.5-flash").strip()
-        self.timeout_s = float(os.getenv("AI_TIMEOUT_S", "25"))
+        self.model = model or os.getenv("AI_MODEL", "gemini-3.5-flash").strip()
+        self.timeout_s = float(os.getenv("AI_TIMEOUT_S", "60"))
+        self.thinking = os.getenv("AI_THINKING", "low").strip().lower()
         self.project_id = project_id
         self.api_key = api_key if api_key is not None else (os.getenv("GEMINI_API_KEY") or "").strip()
         self._client = client
@@ -95,6 +97,8 @@ class AiShadow:
         cfg: Any = {"system_instruction": opinion.SYSTEM, "temperature": 0.0,
                     "response_mime_type": "application/json", "response_schema": opinion.SCHEMA}
         if types is not None and hasattr(types, "GenerateContentConfig"):
+            if self.thinking:
+                cfg["thinking_config"] = types.ThinkingConfig(thinking_level=self.thinking)
             cfg = types.GenerateContentConfig(**cfg)
         resp = self.client.models.generate_content(model=self.model, contents=prompt, config=cfg)
         text = getattr(resp, "text", None)
