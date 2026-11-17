@@ -113,6 +113,15 @@ class TodayTests(unittest.TestCase):
         self.assertEqual(v["r_now"], 1.0)
         self.assertIn("breakeven", v["last_management"])
 
+    def test_open_position_view_shows_staged_targets_from_atr(self):
+        from dataclasses import replace
+        from core.today import staged_targets
+        from cmv.config import CmvConfig
+        p = pos()
+        p.side, p.entry_price, p.atr_at_entry, p.strategy_tag = "SHORT", Decimal("7881"), Decimal("32.14"), "cmv|carrymom|SHORT"
+        self.assertEqual(staged_targets(p, replace(CmvConfig(), targets_atr="1/2/3")), [7848.86, 7816.72, 7784.58])
+        self.assertEqual(staged_targets(p, CmvConfig()), [])     # targets off
+
 
 
 class WhatsNewTests(unittest.TestCase):
