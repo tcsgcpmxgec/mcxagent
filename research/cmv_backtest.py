@@ -25,6 +25,7 @@ import bisect
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 import json
+from pathlib import Path
 from typing import Any, Final
 
 import pandas as pd
@@ -272,6 +273,90 @@ def _stitched_days(old: Series, new: Series, roll: date, d: date) -> list[Bar]:
     return [x for x in old.days if x.start.date() < roll] + [x for x in new.days if roll <= x.start.date() < d]
 
 
+# ---------- testing a suggested rule change (--set / --review) ------------------------------------------
+MIN_TRADES_TO_ADOPT = 20  # ASSUMPTION: fewer trades than this in the full period never convinces
+
+
+def parse_set(items: list[str], base: CmvConfig) -> CmvConfig:
+    """['stop_atr=2.5', ...] -> base with those fields, typed like the defaults. Raises ValueError on a bad key or value."""
+    from dataclasses import fields as _fields
+
+    names = {f.name for f in _fields(CmvConfig)}
+    kw: dict[str, Any] = {}
+    for it in items:
+        k, _, v = it.partition("=")
+        k, v = k.strip(), v.strip()
+        if k not in names:
+            raise ValueError(f"unknown CMV setting {k!r}")
+        cur = getattr(base, k)
+        kw[k] = (v.lower() in ("1", "true", "yes", "on")) if isinstance(cur, bool) else type(cur)(v)
+    cfg = replace(base, **kw)
+    cfg.target_levels()
+    return cfg
+
+
+def verdict(base: dict[str, Any], cand: dict[str, Any], halves: list[tuple[dict[str, Any], dict[str, Any]]]) -> str:
+    """CONVINCING only if the candidate makes more net Rs over the whole period AND in each half, with no deeper max
+    drawdown and at least MIN_TRADES_TO_ADOPT trades. Otherwise NOT YET with the reason."""
+    why = []
+    if cand.get("trades", 0) < MIN_TRADES_TO_ADOPT:
+        why.append(f"only {cand.get('trades', 0)} trades (< {MIN_TRADES_TO_ADOPT})")
+    if cand.get("net_inr", 0) <= base.get("net_inr", 0):
+        why.append("not more net Rs over the full period")
+    for i, (b, c) in enumerate(halves, 1):
+        if c.get("net_inr", 0) <= b.get("net_inr", 0):
+            why.append(f"not better in half {i}")
+    if cand.get("max_drawdown_inr", 0) > base.get("max_drawdown_inr", 0):
+        why.append("deeper max drawdown")
+    return "CONVINCING" if not why else "NOT YET: " + "; ".join(why)
+
+
+def compare_main(a: Any) -> int:  # pragma: no cover - needs stored history
+    base = CmvConfig.from_env()  # the live settings (CMV_* env) are the baseline
+    m1, m2 = Series(load5(a.m1), base.timeframe_min), Series(load5(a.m2), base.timeframe_min)
+    e1, e2 = date.fromisoformat(a.m1_expiry), date.fromisoformat(a.m2_expiry)
+    start = date.fromisoformat(a.start) if a.start else max(m1.days[0].start.date(), m2.days[0].start.date())
+    end = date.fromisoformat(a.end) if a.end else m1.days[-1].start.date()
+    sessions = sorted({d.start.date() for d in m1.days if start <= d.start.date() <= end})
+    mid = sessions[len(sessions) // 2] if sessions else start
+    cands: dict[str, CmvConfig] = {}
+    if a.set:
+        cands["set: " + " ".join(a.set)] = parse_set(a.set, base)
+    if a.review:
+        rv = json.loads(Path(a.review).read_text())
+        rv = rv.get("gemini_review", rv)
+        flags = []
+        for s in rv.get("suggestions") or []:
+            f = s["backtest_flag"].removeprefix("--set ").strip()
+            flags.append(f)
+            cands[f"gemini: {f}"] = parse_set([f], base)
+        if len(flags) > 1:
+            cands["gemini: all together"] = parse_set(flags, base)
+
+    def go(cfg: CmvConfig, s: date, e: date) -> dict[str, Any]:
+        return run(cfg, m1, m2, m2, e1, e2, s, e)
+
+    b_full, b_h = go(base, start, end), [go(base, start, mid - timedelta(days=1)), go(base, mid, end)]
+    line = lambda n, r: (f"{n:48s} trades {r.get('trades', 0):3d} win {r.get('win_pct', 0):3d}% PF {r.get('profit_factor')} "  # noqa: E731
+                         f"net Rs {r.get('net_inr', 0):+9,.0f} maxDD Rs {r.get('max_drawdown_inr', 0):,.0f}")
+    print(f"period {start}..{end} ({len(sessions)} sessions, halves split at {mid}); costs included")
+    print(line("baseline (current CMV_* settings)", b_full))
+    out: dict[str, Any] = {"period": [str(start), str(end)], "baseline": {k: v for k, v in b_full.items() if k != "trade_list"},
+                           "candidates": {}}
+    for name, cfg in cands.items():
+        full, h = go(cfg, start, end), [go(cfg, start, mid - timedelta(days=1)), go(cfg, mid, end)]
+        v = verdict(b_full, full, list(zip(b_h, h)))
+        print(line(name, full))
+        print(f"{'':48s} halves net Rs {h[0].get('net_inr', 0):+,.0f} / {h[1].get('net_inr', 0):+,.0f} "
+              f"(baseline {b_h[0].get('net_inr', 0):+,.0f} / {b_h[1].get('net_inr', 0):+,.0f}) -> {v}")
+        out["candidates"][name] = {"result": {k: x for k, x in full.items() if k != "trade_list"}, "verdict": v,
+                                   "halves_net_inr": [h[0].get("net_inr", 0), h[1].get("net_inr", 0)]}
+    with open(a.out, "w") as fh:
+        json.dump(out, fh, indent=1, default=str)
+    print(f"Written {a.out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs stored history
     ap = argparse.ArgumentParser()
     ap.add_argument("--m1", help="5m parquet of the near contract (M1)")
@@ -288,7 +373,12 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs stor
     ap.add_argument("--bucket", default=None, help="also store the report in gs://<bucket>/reports/backtest/ for the dashboard")
     ap.add_argument("--project", default=None)
     ap.add_argument("--variants", action="store_true", help="fine-tuning variants (daily bias horizon, carrymom)")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                    help="test a rule change against the current settings (repeatable; e.g. a Gemini suggestion)")
+    ap.add_argument("--review", default=None, help="a Gemini day-review JSON (or post-market report): test each suggestion")
     a = ap.parse_args(argv)
+    if a.set or a.review:
+        return compare_main(a)
     global CAPITAL, DAILY_LOSS_FRACTION
     if a.capital:
         CAPITAL = a.capital

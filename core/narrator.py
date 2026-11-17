@@ -99,6 +99,12 @@ def narrate_journal(e: dict[str, Any]) -> list[tuple[str, str, str, str]]:
         return [("AI", "good" if e.get("ai_right") else "info", sym,
                  f"Gemini check on closed trade: Gemini said {e.get('verdict') or 'nothing'}, trade {_inr(e.get('pnl_inr'))} -> {res} "
                  f"| today right {t.get('right', 0)} / wrong {t.get('wrong', 0)} / caution {t.get('caution', 0)}")]
+    if ev == "AI_DAY_REVIEW":
+        if e.get("status") != "OK":
+            return [("AI", "warn", "", f"Gemini day review {e.get('day')}: {e.get('status')} {str(e.get('error') or '')[:120]}")]
+        sug = "; ".join(f"{x.get('param')} {x.get('from')} -> {x.get('to')}" for x in e.get("suggestions") or []) or "no rule change"
+        return [("AI", "info", "", f"Gemini day review {e.get('day')}: {str(e.get('day_summary') or '')[:200]} | "
+                                   f"suggests (backtest first): {sug}")]
     if ev in ("CURVE_ROLL", "CURVE_CONTRACTS"):
         verb = "Rolled to" if ev == "CURVE_ROLL" else "Trading"
         return [("SYSTEM", "info", sym, f"{verb} {e.get('m1')} (expiry {e.get('m1_expiry')}); curve vs {e.get('m2')}")]

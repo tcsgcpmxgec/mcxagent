@@ -796,6 +796,18 @@ async def daily_close_endpoint() -> dict[str, Any]:
                 contracts_tsyms[sym] = sorted(keys)[-1].rsplit("/", 1)[-1].removesuffix(".parquet")
     analysis_report = await asyncio.to_thread(daily_jobs.post_market_analysis, bucket, store, contracts_tsyms, day)
     report = {"generated_at": now.isoformat(), "history_append": history, **analysis_report}
+    if runner.ai.enabled:  # Gemini end-of-day review: suggestions only, each one backtested before anything changes
+        from ai import day_review
+
+        try:
+            entries = await asyncio.to_thread(daily_jobs.read_journal, bucket, [day])
+            review = await asyncio.to_thread(day_review.review_day, entries, client=runner.ai.client,
+                                             model=runner.ai.model, cfg=runner.cfg, day=day.isoformat())
+        except Exception as exc:  # noqa: BLE001 - the review must never break the daily close
+            review = {"event": "AI_DAY_REVIEW", "day": day.isoformat(), "status": "ERROR", "error": str(exc)[:300]}
+        report["gemini_review"] = review
+        runner.journal.record(review)
+        runner.journal.flush()
     report["stored_at"] = await asyncio.to_thread(daily_jobs.write_report, bucket, "post", day, report)
     return report
 
