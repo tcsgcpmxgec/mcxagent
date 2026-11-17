@@ -3,7 +3,7 @@ page, built from the closed 15m candles the rule books already fetch. Pure funct
 
 Per candle: OHLC, ATR, MA20/MA40, range, upper/lower wick (points, % of range), body, and what it said
   (new day high/low, wick rejection >= 30%, big body >= 0.8 ATR, close beyond the 2-hour high/low).
-Levels:  prior day high/low/close, today's high/low, session ranges India 09:00-13:30, Europe 13:30-18:30,
+Levels:  prior day high/low/close, today's running high/low (per candle), the rolling immediate range per candle,\n         today's high/low, session ranges India 09:00-13:30, Europe 13:30-18:30,
          US 18:30-23:30 (each with its time span), the immediate range (last 8 closed candles = 2 hours).
 Swings:  2-candle fractals labelled HH / LH (highs) and HL / LL (lows) against the previous swing of the same kind.
 Signals: the rule books' own entry signals (rejection, session breakout) replayed candle by candle, and the
@@ -74,6 +74,7 @@ def day_chart(bars: Sequence[Bar], day: date) -> dict[str, Any]:
         dhi = b.h if dhi is None else max(dhi, b.h)
         dlo = b.l if dlo is None else min(dlo, b.l)
         prev8 = day_bars[max(0, k - 8):k]
+        win8 = day_bars[max(0, k - 7):k + 1]
         tags = []
         if newhi:
             tags.append("new day high")
@@ -104,7 +105,8 @@ def day_chart(bars: Sequence[Bar], day: date) -> dict[str, Any]:
                      "ma20": _ma(closes, i, 20), "ma40": _ma(closes, i, 40), "range": round(rng, 1),
                      "body": round(b.c - b.o, 1), "up_wick": round(up_w, 1), "lo_wick": round(lo_w, 1),
                      "up_pct": round(up_w / rng * 100) if rng else 0, "lo_pct": round(lo_w / rng * 100) if rng else 0,
-                     "tags": tags})
+                     "tags": tags, "imm_h": max(x.h for x in win8), "imm_l": min(x.l for x in win8),
+                     "day_h": dhi, "day_l": dlo})
     ranges = []
     for name, t0, t1 in SESSIONS:
         sb = [b for b in day_bars if t0 <= b.start.astimezone(IST_TZ).time() < t1]

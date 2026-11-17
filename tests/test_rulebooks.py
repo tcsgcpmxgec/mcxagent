@@ -166,6 +166,14 @@ class ChartTests(unittest.TestCase):
         taken = {(s["rule"], s["side"]): s["taken"] for s in out["signals"]}
         self.assertTrue(taken[("REJ", "LONG")] and taken[("SES", "LONG")])
         self.assertFalse(taken[("REJ", "SHORT")])   # 15:45 short signal: the book was already long
+        ses = out["trades"][1]
+        self.assertEqual(ses["events"], [{"t": "2026-11-17T18:45:00+05:30", "text": "T1 8007 hit, stop -> 7944"}])
+        self.assertEqual((ses["path"][0]["stop"], ses["path"][-1]["stop"]), (7850.0, 7944.0))
+        self.assertEqual(ses["path"][-1]["t"][11:16], "20:00")       # last candle while open; it exited at that close
+        self.assertEqual(out["trades"][0]["path"][-1]["stop"], 7850.0)  # rejection: the stop never moves
+        b = {x["t"][11:16]: x for x in out["bars"]}
+        self.assertEqual((b["19:45"]["imm_l"], b["19:45"]["imm_h"]), (7970.0, 8072.0))   # immediate range moves with the candles
+        self.assertEqual((b["15:00"]["day_l"], b["15:00"]["day_h"]), (7851.0, 7963.0))
 
 
 if __name__ == "__main__":

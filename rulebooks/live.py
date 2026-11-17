@@ -236,6 +236,45 @@ class RuleBooks:
                        side=s.side, trade_id=p.trade_id, stop=s.stop, ltp=ltp)
 
     # ------------------------------------------------------------------ dashboard / API
+    @staticmethod
+    def _trade_paths(out: dict[str, Any]) -> None:
+        """For each REJ / SES trade: the stop it had on every candle while open (SES steps up at each target), the
+        targets, and the candles where a target was reached. CMV trades: entry and exit only."""
+        bars = out.get("bars") or []
+        for t in out.get("trades", []):
+            if t["book"] not in ("REJ", "SES"):
+                continue
+            o = parse_timestamp(t["opened_at"])
+            sig = None
+            for s in out.get("signals", []):
+                if s["rule"] == t["book"] and s["side"] == t["side"] and abs((parse_timestamp(s["fill_t"]) - o).total_seconds()) <= 600:
+                    sig = s
+                    break
+            if sig is None:
+                continue
+            sg = 1 if t["side"] == "LONG" else -1
+            stop, best, n_hit = float(sig["stop"]), float(t["entry"]), 0
+            end = parse_timestamp(t["closed_at"]) - timedelta(seconds=20) if t.get("closed_at") else None
+            fill = parse_timestamp(sig["fill_t"])
+            r = None
+            if t["book"] == "SES" and sig.get("targets"):
+                step = abs(sig["targets"][1] - sig["targets"][0])
+                r = (sig["targets"][0] - sg * step, step)
+            path, events = [], []
+            for b in bars:
+                bs = parse_timestamp(b["t"])
+                if bs < fill or (end is not None and bs >= end):
+                    continue
+                path.append({"t": b["t"], "stop": round(stop, 1)})
+                best = max(best, b["h"]) if sg > 0 else min(best, b["l"])
+                if r:
+                    new, n = sg_mod.ladder_stop(t["side"], float(t["entry"]), r[0], r[1], best, stop)
+                    if n > n_hit:
+                        events.append({"t": b["t"], "text": f"T{n} {r[0] + sg * n * r[1]:.0f} hit, stop -> {new:.0f}"})
+                        n_hit = n
+                    stop = new
+            t["path"], t["events"], t["targets"], t["signal_stop"] = path, events, sig.get("targets"), sig["stop"]
+
     def chart(self, sym: str, day: str | None = None) -> dict[str, Any]:
         """The day's candles, levels, ranges, swings, signals and every book's trades (CMV, REJ, SES)."""
         from datetime import date as _date
@@ -281,6 +320,7 @@ class RuleBooks:
                                "log": str(p.management_log or "")[-300:]})
         # merge partial exits of one CMV trade is not needed for display: each close is shown as its own exit
         out["trades"] = sorted(trades, key=lambda t: t["opened_at"])
+        self._trade_paths(out)
         for sgl in out.get("signals", []):  # was the signal traded by its book (filled within 10 minutes of the close)?
             ft = parse_timestamp(sgl["fill_t"])
             sgl["taken"] = any(t["book"] == sgl["rule"] and t["side"] == sgl["side"]
