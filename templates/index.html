@@ -206,6 +206,36 @@
       </div>
     </section>
 
+    <!-- 4b. Gemini: live check, day review, suggestions (advice only; CMV decides every trade) -->
+    <section id="gemini-panel" class="bg-slate-900/80 border border-indigo-900/60 rounded-xl p-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+        <h2 class="text-sm font-semibold text-white">Gemini <span class="text-slate-400 font-normal">(second opinion and suggestions; never trades)</span></h2>
+        <span id="gemini-status" class="text-[11px] font-mono text-slate-400">--</span>
+      </div>
+      <div id="gemini-alert" class="hidden mb-3 rounded-lg border border-indigo-700 bg-indigo-950/60 p-2.5 text-xs text-indigo-100"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-[11px] font-mono">
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+          <div class="text-slate-400 mb-1">Live check today</div>
+          <div id="gemini-score" class="text-slate-200">--</div>
+          <div class="text-slate-500 mt-1">right = CONFIRM on a winner or REJECT on a loser</div>
+        </div>
+        <div class="lg:col-span-2 bg-slate-950/60 border border-slate-800 rounded-lg p-3">
+          <div class="text-slate-400 mb-1">Latest day review <span id="gemini-review-day" class="text-slate-500"></span></div>
+          <div id="gemini-review" class="text-slate-200 whitespace-pre-line">No review yet (runs at the daily close).</div>
+        </div>
+      </div>
+      <div class="mt-3 overflow-x-auto">
+        <table class="w-full text-[11px] font-mono">
+          <thead class="text-slate-400"><tr class="text-left">
+            <th class="py-1">Suggestion</th><th>Times</th><th>First</th><th>Backtest</th><th class="text-right">Since suggested (vs now)</th><th>Status</th><th></th>
+          </tr></thead>
+          <tbody id="gemini-sugg" class="text-slate-200"><tr><td colspan="7" class="text-slate-500 py-1">No suggestions yet.</td></tr></tbody>
+        </table>
+        <div class="mt-1 text-[10px] text-slate-500">Each suggestion changes one CMV setting. It is tested with research/cmv_backtest.py --ledger-bucket; "since suggested" is the
+          live-stored market after Gemini made it. Approve only records your decision: the engine changes when you set the CMV_* value and redeploy.</div>
+      </div>
+    </section>
+
     <!-- 5. Trades today and the watchdog -->
     <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-xl p-4">
@@ -545,6 +575,48 @@
       } catch (err) { console.error('Feed error:', err); }
     }
 
+    async function refreshGemini() {
+      try {
+        const d = await (await fetch('/api/v1/ai/panel')).json();
+        const sc = d.scorecard || {}, t = sc.today || {}, v = t.verdicts || {};
+        document.getElementById('gemini-status').textContent = sc.enabled ? (sc.model + ' | calls ok ' + (sc.ok || 0) + ', errors ' + (sc.error || 0) + ', skipped ' + (sc.skipped || 0)) : 'off (AI_SHADOW_ENABLED=false)';
+        document.getElementById('gemini-score').innerHTML = 'Verdicts: CONFIRM ' + esc(v.CONFIRM || 0) + ' · CAUTION ' + esc(v.CAUTION || 0) + ' · REJECT ' + esc(v.REJECT || 0) +
+          '<br>Closed trades checked ' + esc(t.trades_checked || 0) + ': <span class="text-emerald-300">right ' + esc(t.right || 0) + '</span> · <span class="text-rose-300">wrong ' + esc(t.wrong || 0) + '</span> · caution ' + esc(t.caution || 0);
+        const r = d.latest_review;
+        if (r) {
+          document.getElementById('gemini-review-day').textContent = r.day || '';
+          document.getElementById('gemini-review').textContent = r.status !== 'OK' ? (r.status + ': ' + (r.error || '')) :
+            [r.day_summary, (r.big_moves || []).length ? 'Moves: ' + r.big_moves.join(' | ') : '', (r.cmv_wrong || []).length ? 'CMV wrong: ' + r.cmv_wrong.join(' | ') : '',
+             (r.cmv_right || []).length ? 'CMV right: ' + r.cmv_right.join(' | ') : '', r.gemini_verdicts ? 'Gemini on itself: ' + r.gemini_verdicts : ''].filter(Boolean).join('\n');
+        }
+        const rows = d.suggestions || [];
+        const fresh = rows.filter((e) => e.status === 'NEW');
+        const al = document.getElementById('gemini-alert');
+        if (fresh.length) { al.classList.remove('hidden'); al.textContent = 'Gemini has ' + fresh.length + ' new suggestion(s) to backtest: ' + fresh.map((e) => e.param + ' ' + e.from + ' -> ' + e.to).join(', '); }
+        else al.classList.add('hidden');
+        document.getElementById('gemini-sugg').innerHTML = rows.length ? rows.map((e) => {
+          const t = (e.tests || []).slice(-1)[0] || {}, ss = t.since_suggested;
+          const sc = { NEW: 'text-indigo-300', TESTED: 'text-amber-300', APPROVED: 'text-emerald-300', REJECTED: 'text-slate-500' }[e.status] || '';
+          const btn = (st) => '<button data-id="' + esc(e.id) + '" data-st="' + st + '" class="gemini-decide px-1.5 py-0.5 rounded border border-slate-700 hover:bg-slate-800">' + (st === 'APPROVED' ? 'approve' : 'reject') + '</button>';
+          return '<tr class="border-t border-slate-800"><td class="py-1" title="' + esc(((e.whys || []).slice(-1)[0] || {}).why || '') + '">' + esc(e.param) + ' ' + esc(e.from) + ' → ' + esc(e.to) + '</td>' +
+            '<td>' + esc(e.times_suggested) + '</td><td>' + esc(e.first_suggested) + '</td><td>' + esc(t.verdict || 'not tested') + '</td>' +
+            '<td class="text-right ' + (ss ? tone(ss.net_gain_inr) : '') + '">' + (ss ? money(ss.net_gain_inr) + ' over ' + esc(ss.sessions) + ' sessions' : '--') + '</td>' +
+            '<td class="' + sc + '">' + esc(e.status) + '</td><td class="space-x-1 whitespace-nowrap">' + ((e.status === 'TESTED') ? btn('APPROVED') + btn('REJECTED') : e.status === 'NEW' ? btn('REJECTED') : '') + '</td></tr>';
+        }).join('') : '<tr><td colspan="7" class="text-slate-500 py-1">No suggestions yet.</td></tr>';
+        if (d.error) document.getElementById('gemini-status').textContent += ' | ' + d.error;
+      } catch (err) { document.getElementById('gemini-status').textContent = 'Could not load the Gemini panel'; }
+    }
+    document.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('.gemini-decide'); if (!b) return;
+      const note = window.prompt((b.dataset.st === 'APPROVED' ? 'Approve ' : 'Reject ') + b.dataset.id + '? Note (optional):', '');
+      if (note === null) return;
+      const res = await fetch('/api/admin/ai/suggestions/decision', { method: 'POST', headers: adminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ id: b.dataset.id, status: b.dataset.st, note }) });
+      const out = await res.json().catch(() => ({}));
+      window.alert(res.ok ? (out.to_apply ? 'Recorded. To apply it: gcloud run services update ... ' + out.to_apply : 'Recorded.') : ('Failed: ' + (out.detail || res.status)));
+      refreshGemini();
+    });
+
     async function refreshBacktest() {
       try {
         const res = await fetch('/api/v1/backtest/report');
@@ -581,7 +653,7 @@
     window.addEventListener('focus', () => { if (Date.now() - lastFresh > 6000) refreshAll(); });
 
     async function refreshAll() {
-      await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus(), refreshChart(), refreshBacktest(), refreshWatchdog()]);
+      await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus(), refreshChart(), refreshBacktest(), refreshWatchdog(), refreshGemini()]);
     }
 
     if (window.location.search.includes('request_token=')) window.history.replaceState({}, document.title, window.location.pathname);
@@ -592,6 +664,7 @@
     setInterval(refreshLedger, 15000);
     setInterval(refreshKiteStatus, 30000);
     setInterval(refreshWatchdog, 60000);
+    setInterval(refreshGemini, 30000);
   </script>
 </body>
 </html>

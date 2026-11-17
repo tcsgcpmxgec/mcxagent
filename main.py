@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
@@ -415,6 +415,57 @@ async def _measured_system_health(runner: LiveEngineRunner, ledger: dict[str, An
     }
 
 
+_AI_PANEL_CACHE: dict[str, Any] = {"at": 0.0, "data": None}
+
+
+@app.get("/api/v1/ai/panel")
+async def get_ai_panel() -> dict[str, Any]:
+    """Dashboard Gemini panel: live-check scorecard, the latest day review and the suggestion ledger (cached 60 s)."""
+    import time as _time
+
+    runner = _ensure_engine_runner()
+    if _AI_PANEL_CACHE["data"] is None or _time.monotonic() - _AI_PANEL_CACHE["at"] > 60:
+        from ai import ledger
+
+        data: dict[str, Any] = {"suggestions": [], "latest_review": None, "error": ""}
+        try:
+            bucket = _reports_bucket()
+            led = await asyncio.to_thread(ledger.load, bucket)
+            data["suggestions"] = ledger.ranked(led)
+            today = daily_jobs.session_day(datetime.now(IST_TZ))
+            for back in range(0, 7):
+                rep = await asyncio.to_thread(daily_jobs.read_report, bucket, "post", today - timedelta(days=back))
+                if rep and rep.get("gemini_review"):
+                    data["latest_review"] = rep["gemini_review"]
+                    break
+        except Exception as exc:  # noqa: BLE001 - the panel shows what it has
+            data["error"] = f"{type(exc).__name__}: {exc}"[:200]
+        _AI_PANEL_CACHE.update(at=_time.monotonic(), data=data)
+    return {"scorecard": runner.ai.status(), **_AI_PANEL_CACHE["data"]}
+
+
+@app.post("/api/admin/ai/suggestions/decision", dependencies=[Depends(require_admin_key)])
+async def decide_ai_suggestion(payload: dict[str, Any]) -> dict[str, Any]:
+    """Owner's decision on one suggestion: {"id": "stop_atr=2.5", "status": "APPROVED|REJECTED|TESTED", "note": "..."}.
+    Records the decision only; the engine setting changes only when the owner sets CMV_* and redeploys."""
+    from ai import ledger
+
+    bucket = _reports_bucket()
+    led = await asyncio.to_thread(ledger.load, bucket)
+    try:
+        e = ledger.decide(led, str(payload.get("id") or ""), str(payload.get("status") or ""), str(payload.get("note") or ""),
+                          datetime.now(IST_TZ).isoformat())
+    except KeyError:
+        raise HTTPException(status_code=404, detail="no such suggestion")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await asyncio.to_thread(ledger.save, bucket, led)
+    _AI_PANEL_CACHE["data"] = None
+    flag = e["backtest_flag"].removeprefix("--set ")
+    k, _, v = flag.partition("=")
+    return {**e, "to_apply": f"--update-env-vars CMV_{k.upper()}={v}" if e["status"] == "APPROVED" else None}
+
+
 @app.get("/api/v1/ai/scorecard")
 async def get_ai_scorecard() -> dict[str, Any]:
     """AI live check: today's verdict counts and how its verdicts did on CMV trades that closed (shown, never acted on)."""
@@ -808,6 +859,15 @@ async def daily_close_endpoint() -> dict[str, Any]:
         report["gemini_review"] = review
         runner.journal.record(review)
         runner.journal.flush()
+        if review.get("status") == "OK" and review.get("suggestions"):
+            from ai import ledger
+
+            try:  # keep every suggestion across days; the backtest and the owner decide on them later
+                led = await asyncio.to_thread(ledger.load, bucket)
+                review["ledger_ids"] = ledger.add_review(led, review)
+                await asyncio.to_thread(ledger.save, bucket, led)
+            except Exception as exc:  # noqa: BLE001
+                review["ledger_error"] = str(exc)[:200]
     report["stored_at"] = await asyncio.to_thread(daily_jobs.write_report, bucket, "post", day, report)
     return report
 

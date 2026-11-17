@@ -16,7 +16,7 @@ class RouteSecurityTests(unittest.TestCase):
     def test_state_changing_routes_need_key(self):
         for path in ("/api/broker/execute", "/api/kite/session", "/api/engine/run-cycle",
                      "/routines/pre-market", "/routines/post-market",
-                     "/api/admin/pre-market-report", "/api/admin/daily-close"):
+                     "/api/admin/pre-market-report", "/api/admin/daily-close", "/api/admin/ai/suggestions/decision"):
             r = self.c.post(path, json={})
             self.assertEqual(r.status_code, 403, path)
             r = self.c.post(path, json={}, headers={"X-Admin-Key": "wrong"})

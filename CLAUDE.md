@@ -22,6 +22,18 @@ The old quant engine, trend/levels/range/candle/price-action/mtf rules, trade ma
 (git history keeps them). No LLM call on the decision path. Risk limits: MAX_RISK_FRACTION, MAX_DAILY_LOSS_FRACTION,
 one position, kill switch (cooldown, max trades/day and consecutive-loss limits were removed on the owner's instruction).
 
+## Gemini layer (branch research, 2026-11-17): advice only, never trades
+- ai/shadow.py: on every closed CMV bar Gemini (Vertex, gemini-3.5-flash, thinking low) gives a verdict CONFIRM/CAUTION/REJECT,
+  its own stance, stop/target view and key levels (prices must come from the facts sent). Journal AI_OPINION; when a CMV trade
+  closes, AI_TRADE_CHECK scores the verdict. Off unless AI_SHADOW_ENABLED=true. Feed lines read "Gemini ...".
+- ai/day_review.py: at /api/admin/daily-close Gemini reviews the live day and suggests <= 3 changes, each ONE CmvConfig setting
+  in an allowed range. ai/ledger.py keeps them across days in gs://<bucket>/ai/suggestions.json.
+- research/cmv_backtest.py --ledger-bucket / --review / --set: baseline vs candidate, full period + both halves + the market
+  since the suggestion. CONVINCING only with more net Rs overall and in each half, no deeper drawdown, >= 20 trades.
+- Owner approves on the dashboard Gemini panel (admin key). Approval records only; the owner sets CMV_* and redeploys.
+- Tests: in Cloud Shell without an active gcloud account, test_live_only hangs and test_route_security fails on Google auth
+  (pre-existing); run `gcloud config set account ...` first.
+
 ## Known limits (2026-11-17)
 - Curve evidence is thin: stored M1+M2 overlap only 19 Oct - 11 Nov 2026 (about 17 sessions). The daily job now stores
   M1, M2 and M3 so the curve history grows every day. Momentum alone: 62 liquid sessions.

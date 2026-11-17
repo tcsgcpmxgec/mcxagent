@@ -319,9 +319,9 @@ def compare_main(a: Any) -> int:  # pragma: no cover - needs stored history
     end = date.fromisoformat(a.end) if a.end else m1.days[-1].start.date()
     sessions = sorted({d.start.date() for d in m1.days if start <= d.start.date() <= end})
     mid = sessions[len(sessions) // 2] if sessions else start
-    cands: dict[str, CmvConfig] = {}
+    cands: dict[str, tuple[CmvConfig, date | None]] = {}  # name -> (config, day Gemini first suggested it)
     if a.set:
-        cands["set: " + " ".join(a.set)] = parse_set(a.set, base)
+        cands["set: " + " ".join(a.set)] = (parse_set(a.set, base), None)
     if a.review:
         rv = json.loads(Path(a.review).read_text())
         rv = rv.get("gemini_review", rv)
@@ -329,31 +329,62 @@ def compare_main(a: Any) -> int:  # pragma: no cover - needs stored history
         for s in rv.get("suggestions") or []:
             f = s["backtest_flag"].removeprefix("--set ").strip()
             flags.append(f)
-            cands[f"gemini: {f}"] = parse_set([f], base)
+            cands[f] = (parse_set([f], base), date.fromisoformat(rv["day"]) if rv.get("day") else None)
         if len(flags) > 1:
-            cands["gemini: all together"] = parse_set(flags, base)
+            cands["all together: " + " ".join(flags)] = (parse_set(flags, base), None)
+    led, bucket = None, None
+    if a.ledger_bucket:
+        from google.cloud import storage
+
+        from ai import ledger as ledger_mod
+
+        bucket = storage.Client(project=a.project).bucket(a.ledger_bucket)
+        led = ledger_mod.load(bucket)
+        for k, e in led["suggestions"].items():
+            if e["status"] in ("NEW", "TESTED"):
+                try:
+                    cands[k] = (parse_set([k], base), date.fromisoformat(e["first_suggested"]))
+                except ValueError as exc:
+                    print(f"skip {k}: {exc}")
 
     def go(cfg: CmvConfig, s: date, e: date) -> dict[str, Any]:
-        return run(cfg, m1, m2, m2, e1, e2, s, e)
+        return run(cfg, m1, m2, m2, e1, e2, s, e) if s <= e else {"trades": 0, "net_inr": 0}
 
+    slim = lambda r: {k: v for k, v in r.items() if k != "trade_list"}  # noqa: E731
     b_full, b_h = go(base, start, end), [go(base, start, mid - timedelta(days=1)), go(base, mid, end)]
-    line = lambda n, r: (f"{n:48s} trades {r.get('trades', 0):3d} win {r.get('win_pct', 0):3d}% PF {r.get('profit_factor')} "  # noqa: E731
+    line = lambda n, r: (f"{n[:48]:48s} trades {r.get('trades', 0):3d} win {r.get('win_pct', 0):3d}% PF {r.get('profit_factor')} "  # noqa: E731
                          f"net Rs {r.get('net_inr', 0):+9,.0f} maxDD Rs {r.get('max_drawdown_inr', 0):,.0f}")
     print(f"period {start}..{end} ({len(sessions)} sessions, halves split at {mid}); costs included")
     print(line("baseline (current CMV_* settings)", b_full))
-    out: dict[str, Any] = {"period": [str(start), str(end)], "baseline": {k: v for k, v in b_full.items() if k != "trade_list"},
-                           "candidates": {}}
-    for name, cfg in cands.items():
+    out: dict[str, Any] = {"period": [str(start), str(end)], "baseline": slim(b_full), "candidates": {}}
+    for name, (cfg, since) in cands.items():
         full, h = go(cfg, start, end), [go(cfg, start, mid - timedelta(days=1)), go(cfg, mid, end)]
         v = verdict(b_full, full, list(zip(b_h, h)))
+        res: dict[str, Any] = {"at": datetime.now(IST_TZ).isoformat(), "period": [str(start), str(end)], "verdict": v,
+                               "full": slim(full), "baseline_full": slim(b_full),
+                               "halves_net_inr": [h[0].get("net_inr", 0), h[1].get("net_inr", 0)],
+                               "baseline_halves_net_inr": [b_h[0].get("net_inr", 0), b_h[1].get("net_inr", 0)]}
         print(line(name, full))
         print(f"{'':48s} halves net Rs {h[0].get('net_inr', 0):+,.0f} / {h[1].get('net_inr', 0):+,.0f} "
               f"(baseline {b_h[0].get('net_inr', 0):+,.0f} / {b_h[1].get('net_inr', 0):+,.0f}) -> {v}")
-        out["candidates"][name] = {"result": {k: x for k, x in full.items() if k != "trade_list"}, "verdict": v,
-                                   "halves_net_inr": [h[0].get("net_inr", 0), h[1].get("net_inr", 0)]}
+        if since is not None:  # the live market AFTER Gemini suggested it: data it could not have seen
+            s0 = since + timedelta(days=1)
+            bs, cs = go(base, s0, end), go(cfg, s0, end)
+            res["since_suggested"] = {"from": str(s0), "sessions": len([d for d in sessions if d >= s0]),
+                                      "trades": cs.get("trades", 0), "baseline_trades": bs.get("trades", 0),
+                                      "net_inr": cs.get("net_inr", 0), "baseline_net_inr": bs.get("net_inr", 0),
+                                      "net_gain_inr": round(cs.get("net_inr", 0) - bs.get("net_inr", 0), 0)}
+            ss = res["since_suggested"]
+            print(f"{'':48s} since suggested ({ss['from']}, {ss['sessions']} sessions): net Rs {ss['net_inr']:+,.0f} vs "
+                  f"baseline {ss['baseline_net_inr']:+,.0f} (gain {ss['net_gain_inr']:+,.0f})")
+        out["candidates"][name] = res
+        if led is not None and name in led["suggestions"]:
+            ledger_mod.attach_test(led, name, res)
     with open(a.out, "w") as fh:
         json.dump(out, fh, indent=1, default=str)
     print(f"Written {a.out}")
+    if led is not None:
+        print("Ledger updated:", ledger_mod.save(bucket, led))
     return 0
 
 
@@ -376,8 +407,10 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs stor
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                     help="test a rule change against the current settings (repeatable; e.g. a Gemini suggestion)")
     ap.add_argument("--review", default=None, help="a Gemini day-review JSON (or post-market report): test each suggestion")
+    ap.add_argument("--ledger-bucket", default=None, help="test every open suggestion in gs://<bucket>/ai/suggestions.json "
+                                                          "and write the results back (shown on the dashboard)")
     a = ap.parse_args(argv)
-    if a.set or a.review:
+    if a.set or a.review or a.ledger_bucket:
         return compare_main(a)
     global CAPITAL, DAILY_LOSS_FRACTION
     if a.capital:
