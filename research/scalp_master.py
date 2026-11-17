@@ -1,4 +1,4 @@
-"""Backtest of the crude-oil scalping playbook (scalp.rules: the owner's CL/MCL guide adapted to MCX), every combination.
+"""Backtest of the crude-oil scalping playbook (research.scalp_setups: the owner's CL/MCL guide adapted to MCX), every combination.
 
 Real stored MCX CRUDEOILM 5-minute history (M1 stitched at the roll), 1 lot, costs (core.costs) + 1 pt slippage on
 entries and stops; targets are limit fills at the target. 5-minute bars cannot show the order inside a bar, so when the
@@ -33,8 +33,8 @@ from core.freshness import IST_TZ
 from research import cmv_backtest as bt
 from research.rule_variants import stitched_rows
 from research.scalp_rules import features
-from scalp import rules
-from scalp.rules import ScalpConfig, Setup
+from research import scalp_setups as rules
+from research.scalp_setups import ScalpConfig, Setup
 from ver import rules as ver_rules
 
 SLIP: Final[float] = 1.0
