@@ -58,6 +58,7 @@ class RuleBooks:
         self._entry_bar: dict[str, datetime] = {}          # trade_id -> end of the signal bar (ledger opened_at after a restart)
         self._taken: set[tuple[str, str, Any, str]] = set()  # (book, symbol, date, side) entered this session
         self.report: dict[str, dict[str, Any]] = {}
+        self._bars: dict[str, list[Bar]] = {}               # symbol -> the latest closed 15m candles (for the chart)
         if self.enabled:
             for b in names:
                 rc = owner.redis_client.book_client(b, initial_capital_inr=self.capital, capital_env=CAPITAL_ENV)
@@ -112,6 +113,7 @@ class RuleBooks:
                                            "action": "NONE", "reason": "15m bar not available from Kite"})
                 return self._rep(sym, ltp)
             self._last_bar[sym] = bar_end
+            self._bars[sym] = bars
             atrs_all = sg_mod.atr_series(bars)
             today = bar_end.astimezone(IST_TZ).date()
             idx = [i for i, b in enumerate(bars) if b.start.astimezone(IST_TZ).date() == today]
@@ -234,6 +236,58 @@ class RuleBooks:
                        side=s.side, trade_id=p.trade_id, stop=s.stop, ltp=ltp)
 
     # ------------------------------------------------------------------ dashboard / API
+    def chart(self, sym: str, day: str | None = None) -> dict[str, Any]:
+        """The day's candles, levels, ranges, swings, signals and every book's trades (CMV, REJ, SES)."""
+        from datetime import date as _date
+        from rulebooks.chart import day_chart
+        bars = self._bars.get(sym) or []
+        if not bars:  # first look after a restart: fetch once if Kite is logged in
+            try:
+                now = self.o._clock()
+                if getattr(getattr(self.o, "data_feed", None), "session", None) and self.o.data_feed.session.is_active:
+                    pair = self.o._pair(sym, now.astimezone(IST_TZ).date())
+                    bars = closed(from_rows(self.o._candles(sym, pair.m1.instrument_token, "15minute", CANDLE_DAYS), TF), now)
+                    self._bars[sym] = bars
+            except Exception as exc:  # noqa: BLE001 - the chart shows what it has
+                logger.warning("rule book chart fetch failed: %s", exc)
+        if not bars:
+            return {"bars": [], "days": [], "note": "no candles yet: they load at the first 15-minute close with Kite logged in"}
+        d = _date.fromisoformat(day) if day else bars[-1].start.astimezone(IST_TZ).date()
+        out = day_chart(bars, d)
+        trades = []
+        books = [("CMV", self.o.redis_client)] + [(b.upper(), rc) for b, rc in self.books.items()]
+        for name, rc in books:
+            for t in rc.list_closed_trades(limit=200):
+                o = parse_timestamp(t.get("opened_at"))
+                if not o or o.astimezone(IST_TZ).date() != d:
+                    continue
+                if name == "CMV" and not str(t.get("setup") or "").startswith(paper_trader.STRATEGY_TAG):
+                    continue
+                c = parse_timestamp(t.get("closed_at"))
+                trades.append({"book": name, "side": t.get("side"), "lots": t.get("lots"), "entry": float(t.get("entry_price") or 0),
+                               "exit": float(t.get("exit_price") or 0), "stop": float(t.get("stop_loss") or 0),
+                               "opened_at": o.isoformat(), "closed_at": c.isoformat() if c else None,
+                               "reason": t.get("exit_reason"), "pts": float(t.get("realized_points") or 0),
+                               "pnl_inr": float(t.get("realized_pnl_inr") or 0), "open": False})
+            for p in rc.list_open_positions(symbol=sym):
+                o = parse_timestamp(str(p.opened_at))
+                if not o or o.astimezone(IST_TZ).date() != d:
+                    continue
+                if name == "CMV" and not str(p.strategy_tag or "").startswith(paper_trader.STRATEGY_TAG):
+                    continue
+                trades.append({"book": name, "side": p.side, "lots": p.lots, "entry": float(p.entry_price),
+                               "stop": float(p.stop_loss), "initial_stop": float(p.initial_stop or p.stop_loss),
+                               "opened_at": o.isoformat(), "open": True, "pnl_inr": float(p.unrealized_pnl_inr),
+                               "log": str(p.management_log or "")[-300:]})
+        # merge partial exits of one CMV trade is not needed for display: each close is shown as its own exit
+        out["trades"] = sorted(trades, key=lambda t: t["opened_at"])
+        for sgl in out.get("signals", []):  # was the signal traded by its book (filled within 10 minutes of the close)?
+            ft = parse_timestamp(sgl["fill_t"])
+            sgl["taken"] = any(t["book"] == sgl["rule"] and t["side"] == sgl["side"]
+                               and abs((parse_timestamp(t["opened_at"]) - ft).total_seconds()) <= 600 for t in trades)
+        out["symbol"] = sym
+        return out
+
     def status(self) -> dict[str, Any]:
         if not self.enabled:
             return {"enabled": False, "note": "RULEBOOKS_ENABLED is off"}

@@ -22,6 +22,17 @@ The old quant engine, trend/levels/range/candle/price-action/mtf rules, trade ma
 (git history keeps them). No LLM call on the decision path. Risk limits: MAX_RISK_FRACTION, MAX_DAILY_LOSS_FRACTION,
 one position, kill switch (cooldown, max trades/day and consecutive-loss limits were removed on the owner's instruction).
 
+## Rule books (branch research, live since 2026-11-18, RULEBOOKS_ENABLED=true)
+rulebooks/signals.py (pure rules), rulebooks/live.py (runner, own paper books mcx:paper:rej:* and mcx:paper:ses:*, 1 lot,
+Rs 40,000 each), rulebooks/chart.py (dashboard 'Rule books chart': ranges, levels, HH/HL/LH/LL swings, signals, trades).
+- rej: rejection rule (2 ATR move, >= 30% wick at a new day extreme, close past it within 4 candles), stop day extreme, hold to 23:15.
+- ses: Europe breaks the India range (09:00-13:30) 13:30-18:30, stop day extreme, extended targets every 1x range,
+  candle exit after 3 ATR. No filters between the rules (owner's choice). Parity: research/rulebooks_parity.py.
+- API: GET /api/rulebooks/status, GET /api/v1/rulebooks/chart?day=YYYY-MM-DD.
+
+## Gemini: DISABLED 2026-11-18 (owner: not useful). AI_SHADOW_ENABLED=false, GEM_ENGINE_ENABLED=false, panel removed
+from the dashboard. The code below is dormant; the notes are kept for history.
+
 ## Gemini layer (branch research, 2026-11-17): advice only, never trades
 Main job: predict and advise on CMV's live decisions and stops; rule changes only when really required.
 - ai/shadow.py (AI_SHADOW_ENABLED, default off; Vertex gemini-3.5-flash, thinking low, retries on 429/503/504):

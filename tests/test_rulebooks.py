@@ -130,5 +130,43 @@ class LiveBookTests(unittest.TestCase):
         self.assertEqual(s["books"]["ses"]["all"]["trades"], 1)
 
 
+class ChartTests(unittest.TestCase):
+    def test_day_chart_reads_17_nov_like_the_chart_page(self):
+        from rulebooks.chart import day_chart
+        d = day_chart(BARS, DAY)
+        self.assertEqual(len(d["bars"]), 59)
+        self.assertEqual(d["levels"]["prev"], {"day": "2026-11-16", "h": 8338.0, "l": 8000.0, "c": 8010.0})
+        self.assertEqual((d["levels"]["day_low"], d["levels"]["day_high"]), (7851.0, 8072.0))
+        r = {x["name"]: (x["l"], x["h"]) for x in d["ranges"]}
+        self.assertEqual(r, {"India": (7851.0, 7929.0), "Europe": (7877.0, 7991.0), "US": (7947.0, 8072.0)})
+        sw = [(x["t"][11:16], x["label"]) for x in d["swings"]]
+        self.assertIn(("12:30", "LL"), sw)
+        self.assertIn(("19:45", "HH"), sw)
+        self.assertIn(("21:30", "LH"), sw)
+        sig = [(x["t"][11:16], x["rule"], x["side"]) for x in d["signals"]]
+        self.assertEqual(sig[:2], [("13:00", "REJ", "LONG"), ("14:45", "SES", "LONG")])
+        self.assertEqual(d["signals"][1]["targets"], [8007.0, 8085.0, 8163.0])
+        b1230 = [b for b in d["bars"] if b["t"][11:16] == "12:30"][0]
+        self.assertEqual((b1230["lo_wick"], b1230["lo_pct"]), (22.0, 92))
+        self.assertIn("lower-wick rejection 92%", b1230["tags"])
+
+    def test_chart_lists_each_books_trades_and_marks_signals_taken(self):
+        import datetime as _dt
+        rb, _, _, clock = make()
+
+        class ReplayClock(_dt.datetime):  # the ledger stamps opened_at/closed_at with the replay time
+            @classmethod
+            def now(cls, tz=None):
+                return clock["now"].astimezone(tz) if clock["now"] else _dt.datetime.now(tz)
+        with mock.patch("services.redis_client.datetime", ReplayClock):
+            replay(rb, clock)
+        rb._bars["CRUDEOILM"] = BARS
+        out = rb.chart("CRUDEOILM", "2026-11-17")
+        self.assertEqual([(t["book"], t["side"], t["open"]) for t in out["trades"]], [("REJ", "LONG", False), ("SES", "LONG", False)])
+        taken = {(s["rule"], s["side"]): s["taken"] for s in out["signals"]}
+        self.assertTrue(taken[("REJ", "LONG")] and taken[("SES", "LONG")])
+        self.assertFalse(taken[("REJ", "SHORT")])   # 15:45 short signal: the book was already long
+
+
 if __name__ == "__main__":
     unittest.main()

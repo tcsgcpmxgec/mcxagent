@@ -11,6 +11,7 @@ Provides:
 from __future__ import annotations
 
 import asyncio
+import re
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
@@ -447,6 +448,18 @@ async def get_ai_panel() -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 - the panel shows what it has
         gem = {"enabled": runner.gem.enabled, "error": f"{type(exc).__name__}: {exc}"[:200]}
     return {"scorecard": runner.ai.status(), "gem": gem, **_AI_PANEL_CACHE["data"]}
+
+
+@app.get("/api/v1/rulebooks/chart", status_code=status.HTTP_200_OK)
+async def rulebooks_chart(symbol: str = "CRUDEOILM", day: str | None = None) -> dict[str, Any]:
+    """Day chart for the dashboard: candles, levels, session ranges, swings, signals and every book's trades."""
+    runner = _ensure_engine_runner()
+    if day is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise HTTPException(status_code=400, detail="day must be YYYY-MM-DD")
+    try:
+        return await asyncio.to_thread(runner.rules.chart, normalize_base_symbol(symbol), day)
+    except Exception as exc:  # noqa: BLE001 - the panel shows what it has
+        return {"bars": [], "error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
 @app.get("/api/rulebooks/status", status_code=status.HTTP_200_OK)
