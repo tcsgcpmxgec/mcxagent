@@ -1,0 +1,826 @@
+{
+ "Session breakout": [
+  {
+   "name": "both lots extend, targets every 1x range",
+   "net": 41968,
+   "halves": [
+    9226,
+    32742
+   ],
+   "months": {
+    "2026-08": 1662,
+    "2026-09": 10252,
+    "2026-10": 1664,
+    "2026-11": 28390
+   },
+   "max_dd": -7096,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7981.0,
+     "pts": 37.0,
+     "net_inr": 308,
+     "why": "flatten",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7944.0,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7981.0,
+     "pts": 37.0,
+     "net_inr": 308,
+     "why": "flatten",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7944.0,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "2 lots, hold both to 23:15",
+   "net": 41608,
+   "halves": [
+    4046,
+    37562
+   ],
+   "months": {
+    "2026-08": 602,
+    "2026-09": 7072,
+    "2026-10": 5804,
+    "2026-11": 28130
+   },
+   "max_dd": -9776,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7981.0,
+     "pts": 37.0,
+     "net_inr": 308,
+     "why": "flatten",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7981.0,
+     "pts": 37.0,
+     "net_inr": 308,
+     "why": "flatten",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "both lots extend, targets every 1.5x range",
+   "net": 40218,
+   "halves": [
+    2076,
+    38142
+   ],
+   "months": {
+    "2026-08": 602,
+    "2026-09": 5102,
+    "2026-10": 5804,
+    "2026-11": 28710
+   },
+   "max_dd": -9776,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7981.0,
+     "pts": 37.0,
+     "net_inr": 308,
+     "why": "flatten",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7944.0,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7981.0,
+     "pts": 37.0,
+     "net_inr": 308,
+     "why": "flatten",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7944.0,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A books T1, B extends, targets every 1.5x range",
+   "net": 36993,
+   "halves": [
+    1976,
+    35017
+   ],
+   "months": {
+    "2026-08": -208,
+    "2026-09": 6662,
+    "2026-10": 3569,
+    "2026-11": 26970
+   },
+   "max_dd": -9756,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:45",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8045.0,
+     "pts": 101.0,
+     "net_inr": 948,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8046.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7981.0,
+     "pts": 37.0,
+     "net_inr": 308,
+     "why": "flatten",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7944.0,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A books T1, B extends, targets every 1x range",
+   "net": 33336,
+   "halves": [
+    5616,
+    27720
+   ],
+   "months": {
+    "2026-08": 242,
+    "2026-09": 8872,
+    "2026-10": 773,
+    "2026-11": 23449
+   },
+   "max_dd": -6596,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7981.0,
+     "pts": 37.0,
+     "net_inr": 308,
+     "why": "flatten",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7944.0,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "both lots extend, targets every 0.75x range",
+   "net": 22536,
+   "halves": [
+    -3990,
+    26526
+   ],
+   "months": {
+    "2026-08": -128,
+    "2026-09": -1174,
+    "2026-10": -2336,
+    "2026-11": 26174
+   },
+   "max_dd": -10080,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7986.5,
+     "pts": 42.5,
+     "net_inr": 363,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7987.5,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7986.5,
+     "pts": 42.5,
+     "net_inr": 363,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7987.5,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A books T1, B extends, targets every 0.75x range",
+   "net": 17579,
+   "halves": [
+    -1330,
+    18909
+   ],
+   "months": {
+    "2026-08": 27,
+    "2026-09": 1451,
+    "2026-10": -3044,
+    "2026-11": 19145
+   },
+   "max_dd": -7543,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 18:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7986.5,
+     "pts": 42.5,
+     "net_inr": 363,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 7987.5
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7986.5,
+     "pts": 42.5,
+     "net_inr": 363,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7987.5,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "both lots extend, targets every 0.5x range",
+   "net": 14012,
+   "halves": [
+    -3476,
+    17488
+   ],
+   "months": {
+    "2026-08": 142,
+    "2026-09": -930,
+    "2026-10": 182,
+    "2026-11": 14618
+   },
+   "max_dd": -8950,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8007.0,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8007.0,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A books T1, B extends, targets every 0.5x range",
+   "net": 8040,
+   "halves": [
+    -5311,
+    13351
+   ],
+   "months": {
+    "2026-08": -1183,
+    "2026-09": -2010,
+    "2026-10": 1062,
+    "2026-11": 10171
+   },
+   "max_dd": -8896,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7967.0,
+     "pts": 23.0,
+     "net_inr": 168,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 7968.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8007.0,
+     "target": null
+    }
+   ]
+  }
+ ],
+ "Rejection": [
+  {
+   "name": "2 lots, hold both to 23:15",
+   "net": 21110,
+   "halves": [
+    7028,
+    14082
+   ],
+   "months": {
+    "2026-08": -5198,
+    "2026-09": 10214,
+    "2026-10": 4784,
+    "2026-11": 11310
+   },
+   "max_dd": -7794,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7981.0,
+     "pts": 70.0,
+     "net_inr": 638,
+     "why": "flatten"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7981.0,
+     "pts": 70.0,
+     "net_inr": 638,
+     "why": "flatten"
+    }
+   ]
+  },
+  {
+   "name": "both lots extend, targets every 1.5x R",
+   "net": 1370,
+   "halves": [
+    -5452,
+    6822
+   ],
+   "months": {
+    "2026-08": -7180,
+    "2026-09": -284,
+    "2026-10": 1638,
+    "2026-11": 7196
+   },
+   "max_dd": -12766,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7981.0,
+     "pts": 70.0,
+     "net_inr": 638,
+     "why": "flatten"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7981.0,
+     "pts": 70.0,
+     "net_inr": 638,
+     "why": "flatten"
+    }
+   ]
+  },
+  {
+   "name": "A books T1, B extends, targets every 1.5x R",
+   "net": -5736,
+   "halves": [
+    -6616,
+    880
+   ],
+   "months": {
+    "2026-08": -4402,
+    "2026-09": -4226,
+    "2026-10": 1729,
+    "2026-11": 1163
+   },
+   "max_dd": -10895,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 8001.5,
+     "pts": 90.5,
+     "net_inr": 843,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7981.0,
+     "pts": 70.0,
+     "net_inr": 638,
+     "why": "flatten"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:00",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7996.5,
+     "pts": 45.5,
+     "net_inr": 393,
+     "why": "target"
+    }
+   ]
+  },
+  {
+   "name": "both lots extend, targets every 0.5x R",
+   "net": -6634,
+   "halves": [
+    -5156,
+    -1478
+   ],
+   "months": {
+    "2026-08": -5198,
+    "2026-09": 284,
+    "2026-10": 430,
+    "2026-11": -2150
+   },
+   "max_dd": -9952,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7910.0,
+     "pts": -1.0,
+     "net_inr": -72,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7910.0,
+     "pts": -1.0,
+     "net_inr": -72,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:15",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7996.5,
+     "pts": 45.5,
+     "net_inr": 393,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:15",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7996.5,
+     "pts": 45.5,
+     "net_inr": 393,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A books T1, B extends, targets every 1x R",
+   "net": -9192,
+   "halves": [
+    -8391,
+    -801
+   ],
+   "months": {
+    "2026-08": -5378,
+    "2026-09": -2201,
+    "2026-10": 1325,
+    "2026-11": -2938
+   },
+   "max_dd": -11158,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    }
+   ]
+  },
+  {
+   "name": "A books T1, B extends, targets every 0.75x R",
+   "net": -9626,
+   "halves": [
+    -7762,
+    -1864
+   ],
+   "months": {
+    "2026-08": -3280,
+    "2026-09": -3727,
+    "2026-10": 381,
+    "2026-11": -3000
+   },
+   "max_dd": -12092,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 15:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7955.8,
+     "pts": 44.8,
+     "net_inr": 386,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7910.0,
+     "pts": -1.0,
+     "net_inr": -72,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 17:15",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7965.0,
+     "pts": -53.0,
+     "net_inr": -592,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7996.5,
+     "pts": 45.5,
+     "net_inr": 393,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "both lots extend, targets every 0.75x R",
+   "net": -9734,
+   "halves": [
+    -6962,
+    -2772
+   ],
+   "months": {
+    "2026-08": -4692,
+    "2026-09": -1528,
+    "2026-10": 680,
+    "2026-11": -4194
+   },
+   "max_dd": -11092,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7910.0,
+     "pts": -1.0,
+     "net_inr": -72,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7910.0,
+     "pts": -1.0,
+     "net_inr": -72,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7996.5,
+     "pts": 45.5,
+     "net_inr": 393,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7996.5,
+     "pts": 45.5,
+     "net_inr": 393,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A books T1, B extends, targets every 0.5x R",
+   "net": -10625,
+   "halves": [
+    -7158,
+    -3467
+   ],
+   "months": {
+    "2026-08": -4605,
+    "2026-09": -2356,
+    "2026-10": -1109,
+    "2026-11": -2555
+   },
+   "max_dd": -12913,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 15:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7940.5,
+     "pts": 29.5,
+     "net_inr": 233,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7910.0,
+     "pts": -1.0,
+     "net_inr": -72,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 17:15",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7965.0,
+     "pts": -53.0,
+     "net_inr": -592,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:15",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7996.5,
+     "pts": 45.5,
+     "net_inr": 393,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "both lots extend, targets every 1x R",
+   "net": -12132,
+   "halves": [
+    -6488,
+    -5644
+   ],
+   "months": {
+    "2026-08": -6068,
+    "2026-09": -178,
+    "2026-10": -650,
+    "2026-11": -5236
+   },
+   "max_dd": -13208,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "stop"
+    }
+   ]
+  }
+ ]
+}

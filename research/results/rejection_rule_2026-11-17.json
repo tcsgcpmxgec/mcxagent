@@ -1,0 +1,2822 @@
+{
+ "X2 W0.3 R1.0": {
+  "full": {
+   "trades": 80,
+   "win_pct": 52,
+   "avg_win_pts": 48.3,
+   "avg_loss_pts": -48.4,
+   "profit_factor": 1.1,
+   "gross_pts": 191.0,
+   "net_inr": -3126,
+   "max_drawdown_inr": -5815.0,
+   "green_days": "27/63"
+  },
+  "halves": [
+   {
+    "trades": 37,
+    "win_pct": 43,
+    "avg_win_pts": 44.1,
+    "avg_loss_pts": -47.1,
+    "profit_factor": 0.71,
+    "gross_pts": -284.0,
+    "net_inr": -5147,
+    "max_drawdown_inr": -5815.0,
+    "green_days": "10/30"
+   },
+   {
+    "trades": 43,
+    "win_pct": 60,
+    "avg_win_pts": 50.9,
+    "avg_loss_pts": -49.9,
+    "profit_factor": 1.56,
+    "gross_pts": 475.0,
+    "net_inr": 2021,
+    "max_drawdown_inr": -3892.0,
+    "green_days": "17/33"
+   }
+  ],
+  "months": {
+   "2026-08": -2344,
+   "2026-09": -2112,
+   "2026-10": 1650,
+   "2026-11": -320
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 17:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7971.0,
+    "pts": 60.0,
+    "net_inr": 538,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X2 W0.3 R1.5": {
+  "full": {
+   "trades": 78,
+   "win_pct": 38,
+   "avg_win_pts": 68.8,
+   "avg_loss_pts": -46.1,
+   "profit_factor": 0.93,
+   "gross_pts": -151.0,
+   "net_inr": -6421,
+   "max_drawdown_inr": -8092.0,
+   "green_days": "23/63"
+  },
+  "halves": [
+   {
+    "trades": 36,
+    "win_pct": 36,
+    "avg_win_pts": 67.2,
+    "avg_loss_pts": -45.1,
+    "profit_factor": 0.84,
+    "gross_pts": -164.5,
+    "net_inr": -3890,
+    "max_drawdown_inr": -5287.0,
+    "green_days": "10/30"
+   },
+   {
+    "trades": 42,
+    "win_pct": 40,
+    "avg_win_pts": 70.0,
+    "avg_loss_pts": -47.0,
+    "profit_factor": 1.01,
+    "gross_pts": 13.5,
+    "net_inr": -2531,
+    "max_drawdown_inr": -4931.0,
+    "green_days": "13/33"
+   }
+  ],
+  "months": {
+   "2026-08": -812,
+   "2026-09": -4084,
+   "2026-10": 910,
+   "2026-11": -2435
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:00",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8001.5,
+    "pts": 90.5,
+    "net_inr": 843,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X2 W0.3 R2.0": {
+  "full": {
+   "trades": 77,
+   "win_pct": 35,
+   "avg_win_pts": 86.0,
+   "avg_loss_pts": -46.3,
+   "profit_factor": 1.0,
+   "gross_pts": 8.0,
+   "net_inr": -4768,
+   "max_drawdown_inr": -6875.0,
+   "green_days": "23/63"
+  },
+  "halves": [
+   {
+    "trades": 35,
+    "win_pct": 37,
+    "avg_win_pts": 78.2,
+    "avg_loss_pts": -45.9,
+    "profit_factor": 1.01,
+    "gross_pts": 8.0,
+    "net_inr": -2102,
+    "max_drawdown_inr": -3818.0,
+    "green_days": "11/30"
+   },
+   {
+    "trades": 42,
+    "win_pct": 33,
+    "avg_win_pts": 93.3,
+    "avg_loss_pts": -46.6,
+    "profit_factor": 1.0,
+    "gross_pts": 0.0,
+    "net_inr": -2666,
+    "max_drawdown_inr": -5202.0,
+    "green_days": "12/33"
+   }
+  ],
+  "months": {
+   "2026-08": -1122,
+   "2026-09": -1986,
+   "2026-10": -530,
+   "2026-11": -1130
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8032.0,
+    "pts": 121.0,
+    "net_inr": 1148,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X2 W0.3 R-": {
+  "full": {
+   "trades": 69,
+   "win_pct": 30,
+   "avg_win_pts": 173.0,
+   "avg_loss_pts": -44.6,
+   "profit_factor": 1.7,
+   "gross_pts": 1490.0,
+   "net_inr": 10555,
+   "max_drawdown_inr": -3897.0,
+   "green_days": "18/63"
+  },
+  "halves": [
+   {
+    "trades": 32,
+    "win_pct": 31,
+    "avg_win_pts": 150.7,
+    "avg_loss_pts": -43.5,
+    "profit_factor": 1.58,
+    "gross_pts": 551.0,
+    "net_inr": 3514,
+    "max_drawdown_inr": -3897.0,
+    "green_days": "9/30"
+   },
+   {
+    "trades": 37,
+    "win_pct": 30,
+    "avg_win_pts": 193.2,
+    "avg_loss_pts": -45.6,
+    "profit_factor": 1.79,
+    "gross_pts": 939.0,
+    "net_inr": 7041,
+    "max_drawdown_inr": -3644.0,
+    "green_days": "9/33"
+   }
+  ],
+  "months": {
+   "2026-08": -2599,
+   "2026-09": 5107,
+   "2026-10": 2392,
+   "2026-11": 5655
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 23:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7981.0,
+    "pts": 70.0,
+    "net_inr": 638,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X2 W0.4 R1.0": {
+  "full": {
+   "trades": 72,
+   "win_pct": 53,
+   "avg_win_pts": 48.9,
+   "avg_loss_pts": -50.1,
+   "profit_factor": 1.09,
+   "gross_pts": 155.0,
+   "net_inr": -2983,
+   "max_drawdown_inr": -5626.0,
+   "green_days": "26/60"
+  },
+  "halves": [
+   {
+    "trades": 32,
+    "win_pct": 44,
+    "avg_win_pts": 44.6,
+    "avg_loss_pts": -48.7,
+    "profit_factor": 0.71,
+    "gross_pts": -251.0,
+    "net_inr": -4504,
+    "max_drawdown_inr": -5626.0,
+    "green_days": "10/28"
+   },
+   {
+    "trades": 40,
+    "win_pct": 60,
+    "avg_win_pts": 51.4,
+    "avg_loss_pts": -51.8,
+    "profit_factor": 1.49,
+    "gross_pts": 406.0,
+    "net_inr": 1521,
+    "max_drawdown_inr": -2684.0,
+    "green_days": "16/32"
+   }
+  ],
+  "months": {
+   "2026-08": -1783,
+   "2026-09": -2030,
+   "2026-10": 1035,
+   "2026-11": -205
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 17:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7971.0,
+    "pts": 60.0,
+    "net_inr": 538,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X2 W0.4 R1.5": {
+  "full": {
+   "trades": 70,
+   "win_pct": 40,
+   "avg_win_pts": 67.4,
+   "avg_loss_pts": -48.0,
+   "profit_factor": 0.94,
+   "gross_pts": -128.5,
+   "net_inr": -5693,
+   "max_drawdown_inr": -7944.0,
+   "green_days": "23/60"
+  },
+  "halves": [
+   {
+    "trades": 31,
+    "win_pct": 39,
+    "avg_win_pts": 65.0,
+    "avg_loss_pts": -47.3,
+    "profit_factor": 0.87,
+    "gross_pts": -117.5,
+    "net_inr": -3107,
+    "max_drawdown_inr": -5084.0,
+    "green_days": "10/28"
+   },
+   {
+    "trades": 39,
+    "win_pct": 41,
+    "avg_win_pts": 69.2,
+    "avg_loss_pts": -48.7,
+    "profit_factor": 0.99,
+    "gross_pts": -11.0,
+    "net_inr": -2586,
+    "max_drawdown_inr": -4752.0,
+    "green_days": "13/32"
+   }
+  ],
+  "months": {
+   "2026-08": -921,
+   "2026-09": -3192,
+   "2026-10": 1015,
+   "2026-11": -2595
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:00",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8001.5,
+    "pts": 90.5,
+    "net_inr": 843,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X2 W0.4 R2.0": {
+  "full": {
+   "trades": 70,
+   "win_pct": 36,
+   "avg_win_pts": 83.4,
+   "avg_loss_pts": -48.2,
+   "profit_factor": 0.96,
+   "gross_pts": -84.0,
+   "net_inr": -5248,
+   "max_drawdown_inr": -7845.0,
+   "green_days": "20/60"
+  },
+  "halves": [
+   {
+    "trades": 31,
+    "win_pct": 39,
+    "avg_win_pts": 74.0,
+    "avg_loss_pts": -48.4,
+    "profit_factor": 0.97,
+    "gross_pts": -32.0,
+    "net_inr": -2252,
+    "max_drawdown_inr": -4334.0,
+    "green_days": "10/28"
+   },
+   {
+    "trades": 39,
+    "win_pct": 33,
+    "avg_win_pts": 92.1,
+    "avg_loss_pts": -48.0,
+    "profit_factor": 0.96,
+    "gross_pts": -52.0,
+    "net_inr": -2996,
+    "max_drawdown_inr": -5022.0,
+    "green_days": "10/32"
+   }
+  ],
+  "months": {
+   "2026-08": -1401,
+   "2026-09": -1857,
+   "2026-10": -425,
+   "2026-11": -1565
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8032.0,
+    "pts": 121.0,
+    "net_inr": 1148,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X2 W0.4 R-": {
+  "full": {
+   "trades": 65,
+   "win_pct": 29,
+   "avg_win_pts": 173.0,
+   "avg_loss_pts": -46.2,
+   "profit_factor": 1.55,
+   "gross_pts": 1160.0,
+   "net_inr": 7507,
+   "max_drawdown_inr": -5207.0,
+   "green_days": "16/60"
+  },
+  "halves": [
+   {
+    "trades": 29,
+    "win_pct": 31,
+    "avg_win_pts": 150.1,
+    "avg_loss_pts": -45.8,
+    "profit_factor": 1.48,
+    "gross_pts": 436.0,
+    "net_inr": 2553,
+    "max_drawdown_inr": -5207.0,
+    "green_days": "8/28"
+   },
+   {
+    "trades": 36,
+    "win_pct": 28,
+    "avg_win_pts": 193.6,
+    "avg_loss_pts": -46.6,
+    "profit_factor": 1.6,
+    "gross_pts": 724.0,
+    "net_inr": 4954,
+    "max_drawdown_inr": -4488.0,
+    "green_days": "8/32"
+   }
+  ],
+  "months": {
+   "2026-08": -3909,
+   "2026-09": 5456,
+   "2026-10": 2392,
+   "2026-11": 3568
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 23:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7981.0,
+    "pts": 70.0,
+    "net_inr": 638,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X2 W0.5 R1.0": {
+  "full": {
+   "trades": 60,
+   "win_pct": 53,
+   "avg_win_pts": 52.2,
+   "avg_loss_pts": -53.0,
+   "profit_factor": 1.13,
+   "gross_pts": 186.0,
+   "net_inr": -1911,
+   "max_drawdown_inr": -4988.0,
+   "green_days": "23/51"
+  },
+  "halves": [
+   {
+    "trades": 26,
+    "win_pct": 42,
+    "avg_win_pts": 50.3,
+    "avg_loss_pts": -50.9,
+    "profit_factor": 0.72,
+    "gross_pts": -211.0,
+    "net_inr": -3726,
+    "max_drawdown_inr": -4988.0,
+    "green_days": "8/23"
+   },
+   {
+    "trades": 34,
+    "win_pct": 62,
+    "avg_win_pts": 53.2,
+    "avg_loss_pts": -55.4,
+    "profit_factor": 1.55,
+    "gross_pts": 397.0,
+    "net_inr": 1815,
+    "max_drawdown_inr": -2866.0,
+    "green_days": "15/28"
+   }
+  ],
+  "months": {
+   "2026-08": -1531,
+   "2026-09": -1504,
+   "2026-10": 1511,
+   "2026-11": -387
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 17:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7971.0,
+    "pts": 60.0,
+    "net_inr": 538,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X2 W0.5 R1.5": {
+  "full": {
+   "trades": 58,
+   "win_pct": 38,
+   "avg_win_pts": 71.9,
+   "avg_loss_pts": -49.8,
+   "profit_factor": 0.88,
+   "gross_pts": -210.0,
+   "net_inr": -5746,
+   "max_drawdown_inr": -8137.0,
+   "green_days": "18/51"
+  },
+  "halves": [
+   {
+    "trades": 25,
+    "win_pct": 40,
+    "avg_win_pts": 74.7,
+    "avg_loss_pts": -48.9,
+    "profit_factor": 1.02,
+    "gross_pts": 12.5,
+    "net_inr": -1429,
+    "max_drawdown_inr": -3639.0,
+    "green_days": "8/23"
+   },
+   {
+    "trades": 33,
+    "win_pct": 36,
+    "avg_win_pts": 69.6,
+    "avg_loss_pts": -50.4,
+    "profit_factor": 0.79,
+    "gross_pts": -222.5,
+    "net_inr": -4317,
+    "max_drawdown_inr": -6216.0,
+    "green_days": "10/28"
+   }
+  ],
+  "months": {
+   "2026-08": -669,
+   "2026-09": -1766,
+   "2026-10": -184,
+   "2026-11": -3127
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:00",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8001.5,
+    "pts": 90.5,
+    "net_inr": 843,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X2 W0.5 R2.0": {
+  "full": {
+   "trades": 58,
+   "win_pct": 33,
+   "avg_win_pts": 89.9,
+   "avg_loss_pts": -49.3,
+   "profit_factor": 0.89,
+   "gross_pts": -213.0,
+   "net_inr": -5776,
+   "max_drawdown_inr": -8513.0,
+   "green_days": "15/51"
+  },
+  "halves": [
+   {
+    "trades": 25,
+    "win_pct": 40,
+    "avg_win_pts": 84.2,
+    "avg_loss_pts": -48.9,
+    "profit_factor": 1.15,
+    "gross_pts": 108.0,
+    "net_inr": -474,
+    "max_drawdown_inr": -3589.0,
+    "green_days": "8/23"
+   },
+   {
+    "trades": 33,
+    "win_pct": 27,
+    "avg_win_pts": 96.3,
+    "avg_loss_pts": -49.5,
+    "profit_factor": 0.73,
+    "gross_pts": -321.0,
+    "net_inr": -5302,
+    "max_drawdown_inr": -7225.0,
+    "green_days": "7/28"
+   }
+  ],
+  "months": {
+   "2026-08": -1149,
+   "2026-09": -331,
+   "2026-10": -1849,
+   "2026-11": -2447
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8032.0,
+    "pts": 121.0,
+    "net_inr": 1148,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X2 W0.5 R-": {
+  "full": {
+   "trades": 55,
+   "win_pct": 24,
+   "avg_win_pts": 119.0,
+   "avg_loss_pts": -47.1,
+   "profit_factor": 0.78,
+   "gross_pts": -431.0,
+   "net_inr": -7769,
+   "max_drawdown_inr": -8407.0,
+   "green_days": "11/51"
+  },
+  "halves": [
+   {
+    "trades": 24,
+    "win_pct": 29,
+    "avg_win_pts": 122.9,
+    "avg_loss_pts": -46.0,
+    "profit_factor": 1.1,
+    "gross_pts": 78.0,
+    "net_inr": -712,
+    "max_drawdown_inr": -5282.0,
+    "green_days": "6/23"
+   },
+   {
+    "trades": 31,
+    "win_pct": 19,
+    "avg_win_pts": 114.5,
+    "avg_loss_pts": -47.8,
+    "profit_factor": 0.57,
+    "gross_pts": -509.0,
+    "net_inr": -7057,
+    "max_drawdown_inr": -7695.0,
+    "green_days": "5/28"
+   }
+  ],
+  "months": {
+   "2026-08": -3657,
+   "2026-09": 1939,
+   "2026-10": -1796,
+   "2026-11": -4255
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 23:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7981.0,
+    "pts": 70.0,
+    "net_inr": 638,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X3 W0.3 R1.0": {
+  "full": {
+   "trades": 75,
+   "win_pct": 53,
+   "avg_win_pts": 50.2,
+   "avg_loss_pts": -47.5,
+   "profit_factor": 1.21,
+   "gross_pts": 346.0,
+   "net_inr": -1265,
+   "max_drawdown_inr": -5279.0,
+   "green_days": "30/62"
+  },
+  "halves": [
+   {
+    "trades": 35,
+    "win_pct": 46,
+    "avg_win_pts": 42.2,
+    "avg_loss_pts": -48.6,
+    "profit_factor": 0.73,
+    "gross_pts": -248.0,
+    "net_inr": -4662,
+    "max_drawdown_inr": -5279.0,
+    "green_days": "11/29"
+   },
+   {
+    "trades": 40,
+    "win_pct": 60,
+    "avg_win_pts": 55.5,
+    "avg_loss_pts": -46.1,
+    "profit_factor": 1.8,
+    "gross_pts": 594.0,
+    "net_inr": 3397,
+    "max_drawdown_inr": -2282.0,
+    "green_days": "19/33"
+   }
+  ],
+  "months": {
+   "2026-08": -1824,
+   "2026-09": -3157,
+   "2026-10": 3812,
+   "2026-11": -96
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 17:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7971.0,
+    "pts": 60.0,
+    "net_inr": 538,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X3 W0.3 R1.5": {
+  "full": {
+   "trades": 74,
+   "win_pct": 42,
+   "avg_win_pts": 72.8,
+   "avg_loss_pts": -45.4,
+   "profit_factor": 1.16,
+   "gross_pts": 305.0,
+   "net_inr": -1613,
+   "max_drawdown_inr": -5315.0,
+   "green_days": "26/62"
+  },
+  "halves": [
+   {
+    "trades": 34,
+    "win_pct": 38,
+    "avg_win_pts": 63.7,
+    "avg_loss_pts": -46.3,
+    "profit_factor": 0.85,
+    "gross_pts": -143.5,
+    "net_inr": -3555,
+    "max_drawdown_inr": -5315.0,
+    "green_days": "10/29"
+   },
+   {
+    "trades": 40,
+    "win_pct": 45,
+    "avg_win_pts": 79.4,
+    "avg_loss_pts": -44.5,
+    "profit_factor": 1.46,
+    "gross_pts": 448.5,
+    "net_inr": 1942,
+    "max_drawdown_inr": -3789.0,
+    "green_days": "16/33"
+   }
+  ],
+  "months": {
+   "2026-08": -147,
+   "2026-09": -3382,
+   "2026-10": 2947,
+   "2026-11": -1031
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:00",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8001.5,
+    "pts": 90.5,
+    "net_inr": 843,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X3 W0.3 R2.0": {
+  "full": {
+   "trades": 74,
+   "win_pct": 35,
+   "avg_win_pts": 89.8,
+   "avg_loss_pts": -46.3,
+   "profit_factor": 1.05,
+   "gross_pts": 112.0,
+   "net_inr": -3542,
+   "max_drawdown_inr": -5649.0,
+   "green_days": "22/62"
+  },
+  "halves": [
+   {
+    "trades": 34,
+    "win_pct": 35,
+    "avg_win_pts": 75.0,
+    "avg_loss_pts": -46.5,
+    "profit_factor": 0.88,
+    "gross_pts": -124.0,
+    "net_inr": -3360,
+    "max_drawdown_inr": -4862.0,
+    "green_days": "10/29"
+   },
+   {
+    "trades": 40,
+    "win_pct": 35,
+    "avg_win_pts": 102.6,
+    "avg_loss_pts": -46.2,
+    "profit_factor": 1.2,
+    "gross_pts": 236.0,
+    "net_inr": -182,
+    "max_drawdown_inr": -3785.0,
+    "green_days": "12/33"
+   }
+  ],
+  "months": {
+   "2026-08": -1182,
+   "2026-09": -1747,
+   "2026-10": -1007,
+   "2026-11": 394
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8032.0,
+    "pts": 121.0,
+    "net_inr": 1148,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X3 W0.3 R-": {
+  "full": {
+   "trades": 67,
+   "win_pct": 30,
+   "avg_win_pts": 170.2,
+   "avg_loss_pts": -45.2,
+   "profit_factor": 1.6,
+   "gross_pts": 1279.0,
+   "net_inr": 8569,
+   "max_drawdown_inr": -4319.0,
+   "green_days": "17/62"
+  },
+  "halves": [
+   {
+    "trades": 31,
+    "win_pct": 29,
+    "avg_win_pts": 141.0,
+    "avg_loss_pts": -44.1,
+    "profit_factor": 1.31,
+    "gross_pts": 298.0,
+    "net_inr": 1046,
+    "max_drawdown_inr": -3495.0,
+    "green_days": "8/29"
+   },
+   {
+    "trades": 36,
+    "win_pct": 31,
+    "avg_win_pts": 194.1,
+    "avg_loss_pts": -46.2,
+    "profit_factor": 1.85,
+    "gross_pts": 981.0,
+    "net_inr": 7523,
+    "max_drawdown_inr": -4319.0,
+    "green_days": "9/33"
+   }
+  ],
+  "months": {
+   "2026-08": -2659,
+   "2026-09": 4559,
+   "2026-10": 612,
+   "2026-11": 6057
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 23:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7981.0,
+    "pts": 70.0,
+    "net_inr": 638,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X3 W0.4 R1.0": {
+  "full": {
+   "trades": 67,
+   "win_pct": 54,
+   "avg_win_pts": 49.4,
+   "avg_loss_pts": -51.7,
+   "profit_factor": 1.11,
+   "gross_pts": 176.0,
+   "net_inr": -2459,
+   "max_drawdown_inr": -5141.0,
+   "green_days": "27/57"
+  },
+  "halves": [
+   {
+    "trades": 30,
+    "win_pct": 47,
+    "avg_win_pts": 42.5,
+    "avg_loss_pts": -50.6,
+    "profit_factor": 0.73,
+    "gross_pts": -215.0,
+    "net_inr": -4019,
+    "max_drawdown_inr": -5141.0,
+    "green_days": "10/26"
+   },
+   {
+    "trades": 37,
+    "win_pct": 59,
+    "avg_win_pts": 53.8,
+    "avg_loss_pts": -52.9,
+    "profit_factor": 1.49,
+    "gross_pts": 391.0,
+    "net_inr": 1560,
+    "max_drawdown_inr": -2050.0,
+    "green_days": "17/31"
+   }
+  ],
+  "months": {
+   "2026-08": -1263,
+   "2026-09": -3075,
+   "2026-10": 2098,
+   "2026-11": -219
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 17:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7971.0,
+    "pts": 60.0,
+    "net_inr": 538,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X3 W0.4 R1.5": {
+  "full": {
+   "trades": 66,
+   "win_pct": 44,
+   "avg_win_pts": 68.8,
+   "avg_loss_pts": -49.5,
+   "profit_factor": 1.09,
+   "gross_pts": 164.0,
+   "net_inr": -2517,
+   "max_drawdown_inr": -5131.0,
+   "green_days": "25/57"
+  },
+  "halves": [
+   {
+    "trades": 29,
+    "win_pct": 41,
+    "avg_win_pts": 61.3,
+    "avg_loss_pts": -48.9,
+    "profit_factor": 0.88,
+    "gross_pts": -96.5,
+    "net_inr": -2772,
+    "max_drawdown_inr": -5112.0,
+    "green_days": "10/26"
+   },
+   {
+    "trades": 37,
+    "win_pct": 46,
+    "avg_win_pts": 74.0,
+    "avg_loss_pts": -49.9,
+    "profit_factor": 1.26,
+    "gross_pts": 260.5,
+    "net_inr": 255,
+    "max_drawdown_inr": -3515.0,
+    "green_days": "15/31"
+   }
+  ],
+  "months": {
+   "2026-08": -256,
+   "2026-09": -2490,
+   "2026-10": 1778,
+   "2026-11": -1549
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:00",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8001.5,
+    "pts": 90.5,
+    "net_inr": 843,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X3 W0.4 R2.0": {
+  "full": {
+   "trades": 66,
+   "win_pct": 38,
+   "avg_win_pts": 85.4,
+   "avg_loss_pts": -49.3,
+   "profit_factor": 1.06,
+   "gross_pts": 112.0,
+   "net_inr": -3037,
+   "max_drawdown_inr": -5634.0,
+   "green_days": "21/57"
+  },
+  "halves": [
+   {
+    "trades": 29,
+    "win_pct": 38,
+    "avg_win_pts": 70.1,
+    "avg_loss_pts": -49.1,
+    "profit_factor": 0.87,
+    "gross_pts": -113.0,
+    "net_inr": -2937,
+    "max_drawdown_inr": -5019.0,
+    "green_days": "9/26"
+   },
+   {
+    "trades": 37,
+    "win_pct": 38,
+    "avg_win_pts": 97.4,
+    "avg_loss_pts": -49.5,
+    "profit_factor": 1.2,
+    "gross_pts": 225.0,
+    "net_inr": -100,
+    "max_drawdown_inr": -3821.0,
+    "green_days": "12/31"
+   }
+  ],
+  "months": {
+   "2026-08": -1461,
+   "2026-09": -1045,
+   "2026-10": -12,
+   "2026-11": -519
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8032.0,
+    "pts": 121.0,
+    "net_inr": 1148,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X3 W0.4 R-": {
+  "full": {
+   "trades": 61,
+   "win_pct": 31,
+   "avg_win_pts": 168.7,
+   "avg_loss_pts": -48.0,
+   "profit_factor": 1.59,
+   "gross_pts": 1187.0,
+   "net_inr": 8028,
+   "max_drawdown_inr": -4805.0,
+   "green_days": "16/57"
+  },
+  "halves": [
+   {
+    "trades": 27,
+    "win_pct": 30,
+    "avg_win_pts": 139.1,
+    "avg_loss_pts": -46.3,
+    "profit_factor": 1.27,
+    "gross_pts": 234.0,
+    "net_inr": 658,
+    "max_drawdown_inr": -4805.0,
+    "green_days": "7/26"
+   },
+   {
+    "trades": 34,
+    "win_pct": 32,
+    "avg_win_pts": 190.2,
+    "avg_loss_pts": -49.5,
+    "profit_factor": 1.84,
+    "gross_pts": 953.0,
+    "net_inr": 7370,
+    "max_drawdown_inr": -3886.0,
+    "green_days": "9/31"
+   }
+  ],
+  "months": {
+   "2026-08": -3969,
+   "2026-09": 5481,
+   "2026-10": 1902,
+   "2026-11": 4614
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 23:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7981.0,
+    "pts": 70.0,
+    "net_inr": 638,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X3 W0.5 R1.0": {
+  "full": {
+   "trades": 55,
+   "win_pct": 55,
+   "avg_win_pts": 53.0,
+   "avg_loss_pts": -54.1,
+   "profit_factor": 1.18,
+   "gross_pts": 237.0,
+   "net_inr": -1086,
+   "max_drawdown_inr": -4483.0,
+   "green_days": "24/48"
+  },
+  "halves": [
+   {
+    "trades": 24,
+    "win_pct": 46,
+    "avg_win_pts": 47.5,
+    "avg_loss_pts": -53.5,
+    "profit_factor": 0.75,
+    "gross_pts": -173.0,
+    "net_inr": -3221,
+    "max_drawdown_inr": -4483.0,
+    "green_days": "8/21"
+   },
+   {
+    "trades": 31,
+    "win_pct": 61,
+    "avg_win_pts": 56.2,
+    "avg_loss_pts": -54.8,
+    "profit_factor": 1.62,
+    "gross_pts": 410.0,
+    "net_inr": 2135,
+    "max_drawdown_inr": -1951.0,
+    "green_days": "16/27"
+   }
+  ],
+  "months": {
+   "2026-08": -991,
+   "2026-09": -2549,
+   "2026-10": 3299,
+   "2026-11": -845
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 17:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7971.0,
+    "pts": 60.0,
+    "net_inr": 538,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X3 W0.5 R1.5": {
+  "full": {
+   "trades": 54,
+   "win_pct": 43,
+   "avg_win_pts": 73.4,
+   "avg_loss_pts": -50.8,
+   "profit_factor": 1.07,
+   "gross_pts": 112.5,
+   "net_inr": -2269,
+   "max_drawdown_inr": -5023.0,
+   "green_days": "20/48"
+  },
+  "halves": [
+   {
+    "trades": 23,
+    "win_pct": 43,
+    "avg_win_pts": 70.2,
+    "avg_loss_pts": -51.2,
+    "profit_factor": 1.05,
+    "gross_pts": 35.5,
+    "net_inr": -1074,
+    "max_drawdown_inr": -3554.0,
+    "green_days": "8/21"
+   },
+   {
+    "trades": 31,
+    "win_pct": 42,
+    "avg_win_pts": 75.8,
+    "avg_loss_pts": -50.5,
+    "profit_factor": 1.08,
+    "gross_pts": 77.0,
+    "net_inr": -1195,
+    "max_drawdown_inr": -4698.0,
+    "green_days": "12/27"
+   }
+  ],
+  "months": {
+   "2026-08": 16,
+   "2026-09": -1064,
+   "2026-10": 1304,
+   "2026-11": -2525
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:00",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8001.5,
+    "pts": 90.5,
+    "net_inr": 843,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X3 W0.5 R2.0": {
+  "full": {
+   "trades": 54,
+   "win_pct": 35,
+   "avg_win_pts": 92.6,
+   "avg_loss_pts": -49.9,
+   "profit_factor": 1.01,
+   "gross_pts": 13.0,
+   "net_inr": -3264,
+   "max_drawdown_inr": -6001.0,
+   "green_days": "16/48"
+  },
+  "halves": [
+   {
+    "trades": 23,
+    "win_pct": 39,
+    "avg_win_pts": 80.6,
+    "avg_loss_pts": -49.7,
+    "profit_factor": 1.04,
+    "gross_pts": 29.0,
+    "net_inr": -1139,
+    "max_drawdown_inr": -3361.0,
+    "green_days": "7/21"
+   },
+   {
+    "trades": 31,
+    "win_pct": 32,
+    "avg_win_pts": 103.4,
+    "avg_loss_pts": -50.0,
+    "profit_factor": 0.98,
+    "gross_pts": -16.0,
+    "net_inr": -2125,
+    "max_drawdown_inr": -5579.0,
+    "green_days": "9/27"
+   }
+  ],
+  "months": {
+   "2026-08": -1189,
+   "2026-09": 481,
+   "2026-10": -711,
+   "2026-11": -1845
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 19:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 8032.0,
+    "pts": 121.0,
+    "net_inr": 1148,
+    "why": "target"
+   },
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X3 W0.5 R-": {
+  "full": {
+   "trades": 51,
+   "win_pct": 25,
+   "avg_win_pts": 112.7,
+   "avg_loss_pts": -48.4,
+   "profit_factor": 0.8,
+   "gross_pts": -374.0,
+   "net_inr": -6947,
+   "max_drawdown_inr": -7585.0,
+   "green_days": "11/48"
+  },
+  "halves": [
+   {
+    "trades": 22,
+    "win_pct": 27,
+    "avg_win_pts": 103.7,
+    "avg_loss_pts": -46.5,
+    "profit_factor": 0.84,
+    "gross_pts": -122.0,
+    "net_inr": -2587,
+    "max_drawdown_inr": -5044.0,
+    "green_days": "5/21"
+   },
+   {
+    "trades": 29,
+    "win_pct": 24,
+    "avg_win_pts": 120.4,
+    "avg_loss_pts": -49.8,
+    "profit_factor": 0.77,
+    "gross_pts": -252.0,
+    "net_inr": -4360,
+    "max_drawdown_inr": -6103.0,
+    "green_days": "6/27"
+   }
+  ],
+  "months": {
+   "2026-08": -3697,
+   "2026-09": 1964,
+   "2026-10": -1561,
+   "2026-11": -3653
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 23:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7981.0,
+    "pts": 70.0,
+    "net_inr": 638,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X4 W0.3 R1.0": {
+  "full": {
+   "trades": 63,
+   "win_pct": 49,
+   "avg_win_pts": 46.5,
+   "avg_loss_pts": -49.0,
+   "profit_factor": 0.92,
+   "gross_pts": -125.0,
+   "net_inr": -5220,
+   "max_drawdown_inr": -5502.0,
+   "green_days": "26/57"
+  },
+  "halves": [
+   {
+    "trades": 29,
+    "win_pct": 52,
+    "avg_win_pts": 42.1,
+    "avg_loss_pts": -46.7,
+    "profit_factor": 0.96,
+    "gross_pts": -23.0,
+    "net_inr": -2038,
+    "max_drawdown_inr": -3204.0,
+    "green_days": "11/25"
+   },
+   {
+    "trades": 34,
+    "win_pct": 47,
+    "avg_win_pts": 50.7,
+    "avg_loss_pts": -50.7,
+    "profit_factor": 0.89,
+    "gross_pts": -102.0,
+    "net_inr": -3182,
+    "max_drawdown_inr": -3476.0,
+    "green_days": "15/32"
+   }
+  ],
+  "months": {
+   "2026-08": -1787,
+   "2026-09": -1187,
+   "2026-10": -1312,
+   "2026-11": -934
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X4 W0.3 R1.5": {
+  "full": {
+   "trades": 63,
+   "win_pct": 38,
+   "avg_win_pts": 69.5,
+   "avg_loss_pts": -47.3,
+   "profit_factor": 0.9,
+   "gross_pts": -176.5,
+   "net_inr": -5735,
+   "max_drawdown_inr": -6128.0,
+   "green_days": "20/57"
+  },
+  "halves": [
+   {
+    "trades": 29,
+    "win_pct": 41,
+    "avg_win_pts": 62.8,
+    "avg_loss_pts": -45.9,
+    "profit_factor": 0.96,
+    "gross_pts": -27.5,
+    "net_inr": -2083,
+    "max_drawdown_inr": -3045.0,
+    "green_days": "8/25"
+   },
+   {
+    "trades": 34,
+    "win_pct": 35,
+    "avg_win_pts": 76.2,
+    "avg_loss_pts": -48.3,
+    "profit_factor": 0.86,
+    "gross_pts": -149.0,
+    "net_inr": -3652,
+    "max_drawdown_inr": -4188.0,
+    "green_days": "12/32"
+   }
+  ],
+  "months": {
+   "2026-08": -1657,
+   "2026-09": -1362,
+   "2026-10": -2412,
+   "2026-11": -304
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X4 W0.3 R2.0": {
+  "full": {
+   "trades": 61,
+   "win_pct": 33,
+   "avg_win_pts": 82.8,
+   "avg_loss_pts": -47.4,
+   "profit_factor": 0.85,
+   "gross_pts": -288.0,
+   "net_inr": -6724,
+   "max_drawdown_inr": -8475.0,
+   "green_days": "19/57"
+  },
+  "halves": [
+   {
+    "trades": 27,
+    "win_pct": 33,
+    "avg_win_pts": 62.0,
+    "avg_loss_pts": -46.3,
+    "profit_factor": 0.67,
+    "gross_pts": -275.0,
+    "net_inr": -4432,
+    "max_drawdown_inr": -5739.0,
+    "green_days": "8/25"
+   },
+   {
+    "trades": 34,
+    "win_pct": 32,
+    "avg_win_pts": 99.7,
+    "avg_loss_pts": -48.3,
+    "profit_factor": 0.99,
+    "gross_pts": -13.0,
+    "net_inr": -2292,
+    "max_drawdown_inr": -4481.0,
+    "green_days": "11/32"
+   }
+  ],
+  "months": {
+   "2026-08": -2375,
+   "2026-09": -2993,
+   "2026-10": -2542,
+   "2026-11": 1186
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X4 W0.3 R-": {
+  "full": {
+   "trades": 59,
+   "win_pct": 32,
+   "avg_win_pts": 129.0,
+   "avg_loss_pts": -47.7,
+   "profit_factor": 1.28,
+   "gross_pts": 542.0,
+   "net_inr": 1703,
+   "max_drawdown_inr": -5814.0,
+   "green_days": "17/57"
+  },
+  "halves": [
+   {
+    "trades": 26,
+    "win_pct": 35,
+    "avg_win_pts": 89.9,
+    "avg_loss_pts": -46.2,
+    "profit_factor": 1.03,
+    "gross_pts": 24.0,
+    "net_inr": -1381,
+    "max_drawdown_inr": -4542.0,
+    "green_days": "8/25"
+   },
+   {
+    "trades": 33,
+    "win_pct": 30,
+    "avg_win_pts": 164.2,
+    "avg_loss_pts": -48.9,
+    "profit_factor": 1.46,
+    "gross_pts": 518.0,
+    "net_inr": 3084,
+    "max_drawdown_inr": -4433.0,
+    "green_days": "9/32"
+   }
+  ],
+  "months": {
+   "2026-08": -1344,
+   "2026-09": -973,
+   "2026-10": -2857,
+   "2026-11": 6877
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7983.0,
+    "pts": 59.0,
+    "net_inr": 528,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X4 W0.4 R1.0": {
+  "full": {
+   "trades": 53,
+   "win_pct": 45,
+   "avg_win_pts": 47.4,
+   "avg_loss_pts": -51.8,
+   "profit_factor": 0.76,
+   "gross_pts": -365.0,
+   "net_inr": -6987,
+   "max_drawdown_inr": -7269.0,
+   "green_days": "21/50"
+  },
+  "halves": [
+   {
+    "trades": 23,
+    "win_pct": 43,
+    "avg_win_pts": 42.3,
+    "avg_loss_pts": -47.6,
+    "profit_factor": 0.68,
+    "gross_pts": -196.0,
+    "net_inr": -3392,
+    "max_drawdown_inr": -4009.0,
+    "green_days": "8/21"
+   },
+   {
+    "trades": 30,
+    "win_pct": 47,
+    "avg_win_pts": 51.0,
+    "avg_loss_pts": -55.2,
+    "profit_factor": 0.81,
+    "gross_pts": -169.0,
+    "net_inr": -3595,
+    "max_drawdown_inr": -4082.0,
+    "green_days": "13/29"
+   }
+  ],
+  "months": {
+   "2026-08": -1806,
+   "2026-09": -2522,
+   "2026-10": -1692,
+   "2026-11": -967
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X4 W0.4 R1.5": {
+  "full": {
+   "trades": 53,
+   "win_pct": 36,
+   "avg_win_pts": 68.2,
+   "avg_loss_pts": -50.5,
+   "profit_factor": 0.76,
+   "gross_pts": -420.0,
+   "net_inr": -7537,
+   "max_drawdown_inr": -7930.0,
+   "green_days": "17/50"
+  },
+  "halves": [
+   {
+    "trades": 23,
+    "win_pct": 35,
+    "avg_win_pts": 59.4,
+    "avg_loss_pts": -48.0,
+    "profit_factor": 0.66,
+    "gross_pts": -244.5,
+    "net_inr": -3877,
+    "max_drawdown_inr": -4839.0,
+    "green_days": "6/21"
+   },
+   {
+    "trades": 30,
+    "win_pct": 37,
+    "avg_win_pts": 74.6,
+    "avg_loss_pts": -52.4,
+    "profit_factor": 0.82,
+    "gross_pts": -175.5,
+    "net_inr": -3660,
+    "max_drawdown_inr": -4768.0,
+    "green_days": "11/29"
+   }
+  ],
+  "months": {
+   "2026-08": -2346,
+   "2026-09": -2467,
+   "2026-10": -1992,
+   "2026-11": -732
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X4 W0.4 R2.0": {
+  "full": {
+   "trades": 52,
+   "win_pct": 33,
+   "avg_win_pts": 85.9,
+   "avg_loss_pts": -50.4,
+   "profit_factor": 0.83,
+   "gross_pts": -303.0,
+   "net_inr": -6305,
+   "max_drawdown_inr": -7073.0,
+   "green_days": "16/50"
+  },
+  "halves": [
+   {
+    "trades": 22,
+    "win_pct": 32,
+    "avg_win_pts": 69.7,
+    "avg_loss_pts": -48.0,
+    "profit_factor": 0.68,
+    "gross_pts": -232.0,
+    "net_inr": -3690,
+    "max_drawdown_inr": -4997.0,
+    "green_days": "6/21"
+   },
+   {
+    "trades": 30,
+    "win_pct": 33,
+    "avg_win_pts": 97.2,
+    "avg_loss_pts": -52.1,
+    "profit_factor": 0.93,
+    "gross_pts": -71.0,
+    "net_inr": -2615,
+    "max_drawdown_inr": -4608.0,
+    "green_days": "10/29"
+   }
+  ],
+  "months": {
+   "2026-08": -3234,
+   "2026-09": -1392,
+   "2026-10": -2042,
+   "2026-11": 363
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X4 W0.4 R-": {
+  "full": {
+   "trades": 52,
+   "win_pct": 31,
+   "avg_win_pts": 138.8,
+   "avg_loss_pts": -50.6,
+   "profit_factor": 1.22,
+   "gross_pts": 398.0,
+   "net_inr": 706,
+   "max_drawdown_inr": -5223.0,
+   "green_days": "14/50"
+  },
+  "halves": [
+   {
+    "trades": 22,
+    "win_pct": 32,
+    "avg_win_pts": 93.6,
+    "avg_loss_pts": -48.0,
+    "profit_factor": 0.91,
+    "gross_pts": -65.0,
+    "net_inr": -2020,
+    "max_drawdown_inr": -4477.0,
+    "green_days": "6/21"
+   },
+   {
+    "trades": 30,
+    "win_pct": 30,
+    "avg_win_pts": 174.0,
+    "avg_loss_pts": -52.5,
+    "profit_factor": 1.42,
+    "gross_pts": 463.0,
+    "net_inr": 2726,
+    "max_drawdown_inr": -3599.0,
+    "green_days": "8/29"
+   }
+  ],
+  "months": {
+   "2026-08": -3234,
+   "2026-09": 278,
+   "2026-10": -1862,
+   "2026-11": 5524
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7983.0,
+    "pts": 59.0,
+    "net_inr": 528,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X4 W0.5 R1.0": {
+  "full": {
+   "trades": 43,
+   "win_pct": 44,
+   "avg_win_pts": 50.3,
+   "avg_loss_pts": -53.1,
+   "profit_factor": 0.75,
+   "gross_pts": -319.0,
+   "net_inr": -5891,
+   "max_drawdown_inr": -6173.0,
+   "green_days": "16/40"
+  },
+  "halves": [
+   {
+    "trades": 19,
+    "win_pct": 42,
+    "avg_win_pts": 48.4,
+    "avg_loss_pts": -47.9,
+    "profit_factor": 0.73,
+    "gross_pts": -140.0,
+    "net_inr": -2580,
+    "max_drawdown_inr": -3197.0,
+    "green_days": "6/17"
+   },
+   {
+    "trades": 24,
+    "win_pct": 46,
+    "avg_win_pts": 51.6,
+    "avg_loss_pts": -57.5,
+    "profit_factor": 0.76,
+    "gross_pts": -179.0,
+    "net_inr": -3311,
+    "max_drawdown_inr": -3667.0,
+    "green_days": "10/23"
+   }
+  ],
+  "months": {
+   "2026-08": -1554,
+   "2026-09": -1962,
+   "2026-10": -115,
+   "2026-11": -2260
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X4 W0.5 R1.5": {
+  "full": {
+   "trades": 43,
+   "win_pct": 33,
+   "avg_win_pts": 71.5,
+   "avg_loss_pts": -51.1,
+   "profit_factor": 0.67,
+   "gross_pts": -482.5,
+   "net_inr": -7526,
+   "max_drawdown_inr": -7919.0,
+   "green_days": "12/40"
+  },
+  "halves": [
+   {
+    "trades": 19,
+    "win_pct": 37,
+    "avg_win_pts": 70.9,
+    "avg_loss_pts": -48.0,
+    "profit_factor": 0.86,
+    "gross_pts": -80.0,
+    "net_inr": -1980,
+    "max_drawdown_inr": -3210.0,
+    "green_days": "5/17"
+   },
+   {
+    "trades": 24,
+    "win_pct": 29,
+    "avg_win_pts": 72.1,
+    "avg_loss_pts": -53.4,
+    "profit_factor": 0.56,
+    "gross_pts": -402.5,
+    "net_inr": -5546,
+    "max_drawdown_inr": -6387.0,
+    "green_days": "7/23"
+   }
+  ],
+  "months": {
+   "2026-08": -2094,
+   "2026-09": -822,
+   "2026-10": -1865,
+   "2026-11": -2745
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X4 W0.5 R2.0": {
+  "full": {
+   "trades": 42,
+   "win_pct": 29,
+   "avg_win_pts": 91.6,
+   "avg_loss_pts": -51.0,
+   "profit_factor": 0.72,
+   "gross_pts": -431.0,
+   "net_inr": -6949,
+   "max_drawdown_inr": -7623.0,
+   "green_days": "11/40"
+  },
+  "halves": [
+   {
+    "trades": 18,
+    "win_pct": 33,
+    "avg_win_pts": 85.8,
+    "avg_loss_pts": -48.0,
+    "profit_factor": 0.89,
+    "gross_pts": -61.0,
+    "net_inr": -1728,
+    "max_drawdown_inr": -3674.0,
+    "green_days": "5/17"
+   },
+   {
+    "trades": 24,
+    "win_pct": 25,
+    "avg_win_pts": 97.3,
+    "avg_loss_pts": -53.0,
+    "profit_factor": 0.61,
+    "gross_pts": -370.0,
+    "net_inr": -5221,
+    "max_drawdown_inr": -6853.0,
+    "green_days": "6/23"
+   }
+  ],
+  "months": {
+   "2026-08": -2982,
+   "2026-09": 318,
+   "2026-10": -1915,
+   "2026-11": -2370
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X4 W0.5 R-": {
+  "full": {
+   "trades": 42,
+   "win_pct": 26,
+   "avg_win_pts": 109.6,
+   "avg_loss_pts": -51.3,
+   "profit_factor": 0.76,
+   "gross_pts": -384.0,
+   "net_inr": -6479,
+   "max_drawdown_inr": -7007.0,
+   "green_days": "9/40"
+  },
+  "halves": [
+   {
+    "trades": 18,
+    "win_pct": 33,
+    "avg_win_pts": 103.5,
+    "avg_loss_pts": -48.0,
+    "profit_factor": 1.08,
+    "gross_pts": 45.0,
+    "net_inr": -668,
+    "max_drawdown_inr": -3674.0,
+    "green_days": "5/17"
+   },
+   {
+    "trades": 24,
+    "win_pct": 21,
+    "avg_win_pts": 117.0,
+    "avg_loss_pts": -53.4,
+    "profit_factor": 0.58,
+    "gross_pts": -429.0,
+    "net_inr": -5811,
+    "max_drawdown_inr": -6468.0,
+    "green_days": "4/23"
+   }
+  ],
+  "months": {
+   "2026-08": -2982,
+   "2026-09": 1378,
+   "2026-10": -1735,
+   "2026-11": -3140
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7983.0,
+    "pts": 59.0,
+    "net_inr": 528,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X5 W0.3 R1.0": {
+  "full": {
+   "trades": 50,
+   "win_pct": 42,
+   "avg_win_pts": 46.0,
+   "avg_loss_pts": -46.9,
+   "profit_factor": 0.71,
+   "gross_pts": -394.0,
+   "net_inr": -7087,
+   "max_drawdown_inr": -7325.0,
+   "green_days": "18/46"
+  },
+  "halves": [
+   {
+    "trades": 23,
+    "win_pct": 48,
+    "avg_win_pts": 34.5,
+    "avg_loss_pts": -43.7,
+    "profit_factor": 0.73,
+    "gross_pts": -144.0,
+    "net_inr": -2869,
+    "max_drawdown_inr": -3486.0,
+    "green_days": "8/20"
+   },
+   {
+    "trades": 27,
+    "win_pct": 37,
+    "avg_win_pts": 58.7,
+    "avg_loss_pts": -49.2,
+    "profit_factor": 0.7,
+    "gross_pts": -250.0,
+    "net_inr": -4218,
+    "max_drawdown_inr": -4456.0,
+    "green_days": "10/26"
+   }
+  ],
+  "months": {
+   "2026-08": -1647,
+   "2026-09": -2098,
+   "2026-10": -1254,
+   "2026-11": -2088
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X5 W0.3 R1.5": {
+  "full": {
+   "trades": 50,
+   "win_pct": 34,
+   "avg_win_pts": 65.5,
+   "avg_loss_pts": -45.7,
+   "profit_factor": 0.74,
+   "gross_pts": -394.5,
+   "net_inr": -7092,
+   "max_drawdown_inr": -7485.0,
+   "green_days": "14/46"
+  },
+  "halves": [
+   {
+    "trades": 23,
+    "win_pct": 35,
+    "avg_win_pts": 46.9,
+    "avg_loss_pts": -43.4,
+    "profit_factor": 0.58,
+    "gross_pts": -276.0,
+    "net_inr": -4189,
+    "max_drawdown_inr": -5151.0,
+    "green_days": "5/20"
+   },
+   {
+    "trades": 27,
+    "win_pct": 33,
+    "avg_win_pts": 82.1,
+    "avg_loss_pts": -47.6,
+    "profit_factor": 0.86,
+    "gross_pts": -118.5,
+    "net_inr": -2903,
+    "max_drawdown_inr": -3296.0,
+    "green_days": "9/26"
+   }
+  ],
+  "months": {
+   "2026-08": -1517,
+   "2026-09": -3548,
+   "2026-10": -1044,
+   "2026-11": -983
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X5 W0.3 R2.0": {
+  "full": {
+   "trades": 49,
+   "win_pct": 33,
+   "avg_win_pts": 80.7,
+   "avg_loss_pts": -45.7,
+   "profit_factor": 0.86,
+   "gross_pts": -217.0,
+   "net_inr": -5255,
+   "max_drawdown_inr": -7062.0,
+   "green_days": "15/46"
+  },
+  "halves": [
+   {
+    "trades": 22,
+    "win_pct": 32,
+    "avg_win_pts": 50.6,
+    "avg_loss_pts": -43.4,
+    "profit_factor": 0.54,
+    "gross_pts": -297.0,
+    "net_inr": -4337,
+    "max_drawdown_inr": -5644.0,
+    "green_days": "6/20"
+   },
+   {
+    "trades": 27,
+    "win_pct": 33,
+    "avg_win_pts": 104.1,
+    "avg_loss_pts": -47.6,
+    "profit_factor": 1.09,
+    "gross_pts": 80.0,
+    "net_inr": -918,
+    "max_drawdown_inr": -2956.0,
+    "green_days": "9/26"
+   }
+  ],
+  "months": {
+   "2026-08": -2235,
+   "2026-09": -2978,
+   "2026-10": -164,
+   "2026-11": 122
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X5 W0.3 R-": {
+  "full": {
+   "trades": 47,
+   "win_pct": 32,
+   "avg_win_pts": 89.0,
+   "avg_loss_pts": -46.1,
+   "profit_factor": 0.91,
+   "gross_pts": -139.0,
+   "net_inr": -4349,
+   "max_drawdown_inr": -6141.0,
+   "green_days": "14/46"
+  },
+  "halves": [
+   {
+    "trades": 21,
+    "win_pct": 33,
+    "avg_win_pts": 81.3,
+    "avg_loss_pts": -43.1,
+    "profit_factor": 0.94,
+    "gross_pts": -34.0,
+    "net_inr": -1646,
+    "max_drawdown_inr": -4103.0,
+    "green_days": "6/20"
+   },
+   {
+    "trades": 26,
+    "win_pct": 31,
+    "avg_win_pts": 95.8,
+    "avg_loss_pts": -48.4,
+    "profit_factor": 0.88,
+    "gross_pts": -105.0,
+    "net_inr": -2703,
+    "max_drawdown_inr": -4495.0,
+    "green_days": "8/26"
+   }
+  ],
+  "months": {
+   "2026-08": -1204,
+   "2026-09": -1318,
+   "2026-10": -1369,
+   "2026-11": -458
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7983.0,
+    "pts": 59.0,
+    "net_inr": 528,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X5 W0.4 R1.0": {
+  "full": {
+   "trades": 43,
+   "win_pct": 42,
+   "avg_win_pts": 50.3,
+   "avg_loss_pts": -47.4,
+   "profit_factor": 0.76,
+   "gross_pts": -279.0,
+   "net_inr": -5493,
+   "max_drawdown_inr": -5908.0,
+   "green_days": "16/41"
+  },
+  "halves": [
+   {
+    "trades": 20,
+    "win_pct": 40,
+    "avg_win_pts": 34.5,
+    "avg_loss_pts": -45.6,
+    "profit_factor": 0.5,
+    "gross_pts": -271.0,
+    "net_inr": -3953,
+    "max_drawdown_inr": -4570.0,
+    "green_days": "6/18"
+   },
+   {
+    "trades": 23,
+    "win_pct": 43,
+    "avg_win_pts": 62.9,
+    "avg_loss_pts": -49.0,
+    "profit_factor": 0.99,
+    "gross_pts": -8.0,
+    "net_inr": -1540,
+    "max_drawdown_inr": -1956.0,
+    "green_days": "10/23"
+   }
+  ],
+  "months": {
+   "2026-08": -2074,
+   "2026-09": -2755,
+   "2026-10": -234,
+   "2026-11": -430
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X5 W0.4 R1.5": {
+  "full": {
+   "trades": 43,
+   "win_pct": 37,
+   "avg_win_pts": 61.3,
+   "avg_loss_pts": -46.5,
+   "profit_factor": 0.78,
+   "gross_pts": -275.0,
+   "net_inr": -5453,
+   "max_drawdown_inr": -6098.0,
+   "green_days": "14/41"
+  },
+  "halves": [
+   {
+    "trades": 20,
+    "win_pct": 35,
+    "avg_win_pts": 46.4,
+    "avg_loss_pts": -46.1,
+    "profit_factor": 0.54,
+    "gross_pts": -274.0,
+    "net_inr": -3983,
+    "max_drawdown_inr": -4945.0,
+    "green_days": "5/18"
+   },
+   {
+    "trades": 23,
+    "win_pct": 39,
+    "avg_win_pts": 72.9,
+    "avg_loss_pts": -46.9,
+    "profit_factor": 1.0,
+    "gross_pts": -1.0,
+    "net_inr": -1470,
+    "max_drawdown_inr": -2623.0,
+    "green_days": "9/23"
+   }
+  ],
+  "months": {
+   "2026-08": -1654,
+   "2026-09": -3205,
+   "2026-10": 56,
+   "2026-11": -650
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X5 W0.4 R2.0": {
+  "full": {
+   "trades": 42,
+   "win_pct": 36,
+   "avg_win_pts": 74.0,
+   "avg_loss_pts": -46.5,
+   "profit_factor": 0.88,
+   "gross_pts": -146.0,
+   "net_inr": -4101,
+   "max_drawdown_inr": -5906.0,
+   "green_days": "14/41"
+  },
+  "halves": [
+   {
+    "trades": 19,
+    "win_pct": 32,
+    "avg_win_pts": 47.8,
+    "avg_loss_pts": -46.1,
+    "profit_factor": 0.48,
+    "gross_pts": -312.0,
+    "net_inr": -4301,
+    "max_drawdown_inr": -5608.0,
+    "green_days": "5/18"
+   },
+   {
+    "trades": 23,
+    "win_pct": 39,
+    "avg_win_pts": 91.4,
+    "avg_loss_pts": -46.9,
+    "profit_factor": 1.25,
+    "gross_pts": 166.0,
+    "net_inr": 200,
+    "max_drawdown_inr": -2623.0,
+    "green_days": "9/23"
+   }
+  ],
+  "months": {
+   "2026-08": -2542,
+   "2026-09": -2635,
+   "2026-10": 1016,
+   "2026-11": 60
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X5 W0.4 R-": {
+  "full": {
+   "trades": 42,
+   "win_pct": 33,
+   "avg_win_pts": 82.4,
+   "avg_loss_pts": -47.0,
+   "profit_factor": 0.88,
+   "gross_pts": -162.0,
+   "net_inr": -4261,
+   "max_drawdown_inr": -5196.0,
+   "green_days": "13/41"
+  },
+  "halves": [
+   {
+    "trades": 19,
+    "win_pct": 32,
+    "avg_win_pts": 75.5,
+    "avg_loss_pts": -46.1,
+    "profit_factor": 0.76,
+    "gross_pts": -146.0,
+    "net_inr": -2641,
+    "max_drawdown_inr": -5098.0,
+    "green_days": "5/18"
+   },
+   {
+    "trades": 23,
+    "win_pct": 35,
+    "avg_win_pts": 87.6,
+    "avg_loss_pts": -47.8,
+    "profit_factor": 0.98,
+    "gross_pts": -16.0,
+    "net_inr": -1620,
+    "max_drawdown_inr": -2623.0,
+    "green_days": "8/23"
+   }
+  ],
+  "months": {
+   "2026-08": -2542,
+   "2026-09": -975,
+   "2026-10": 306,
+   "2026-11": -1050
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7983.0,
+    "pts": 59.0,
+    "net_inr": 528,
+    "why": "flatten"
+   }
+  ]
+ },
+ "X5 W0.5 R1.0": {
+  "full": {
+   "trades": 32,
+   "win_pct": 44,
+   "avg_win_pts": 53.1,
+   "avg_loss_pts": -48.7,
+   "profit_factor": 0.85,
+   "gross_pts": -132.0,
+   "net_inr": -3323,
+   "max_drawdown_inr": -4254.0,
+   "green_days": "12/30"
+  },
+  "halves": [
+   {
+    "trades": 15,
+    "win_pct": 40,
+    "avg_win_pts": 40.0,
+    "avg_loss_pts": -48.4,
+    "profit_factor": 0.55,
+    "gross_pts": -196.0,
+    "net_inr": -2887,
+    "max_drawdown_inr": -3504.0,
+    "green_days": "4/13"
+   },
+   {
+    "trades": 17,
+    "win_pct": 47,
+    "avg_win_pts": 63.0,
+    "avg_loss_pts": -48.9,
+    "profit_factor": 1.15,
+    "gross_pts": 64.0,
+    "net_inr": -436,
+    "max_drawdown_inr": -1368.0,
+    "green_days": "8/17"
+   }
+  ],
+  "months": {
+   "2026-08": -1962,
+   "2026-09": -1801,
+   "2026-10": 865,
+   "2026-11": -425
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 20:45",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 8012.0,
+    "pts": 30.0,
+    "net_inr": 238,
+    "why": "target"
+   }
+  ]
+ },
+ "X5 W0.5 R1.5": {
+  "full": {
+   "trades": 32,
+   "win_pct": 38,
+   "avg_win_pts": 61.8,
+   "avg_loss_pts": -47.1,
+   "profit_factor": 0.79,
+   "gross_pts": -201.5,
+   "net_inr": -4018,
+   "max_drawdown_inr": -4411.0,
+   "green_days": "10/30"
+  },
+  "halves": [
+   {
+    "trades": 15,
+    "win_pct": 40,
+    "avg_win_pts": 57.6,
+    "avg_loss_pts": -48.4,
+    "profit_factor": 0.79,
+    "gross_pts": -90.5,
+    "net_inr": -1832,
+    "max_drawdown_inr": -2794.0,
+    "green_days": "4/13"
+   },
+   {
+    "trades": 17,
+    "win_pct": 35,
+    "avg_win_pts": 66.0,
+    "avg_loss_pts": -46.1,
+    "profit_factor": 0.78,
+    "gross_pts": -111.0,
+    "net_inr": -2186,
+    "max_drawdown_inr": -3087.0,
+    "green_days": "6/17"
+   }
+  ],
+  "months": {
+   "2026-08": -1542,
+   "2026-09": -1166,
+   "2026-10": -295,
+   "2026-11": -1015
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7996.5,
+    "pts": 45.5,
+    "net_inr": 393,
+    "why": "target"
+   }
+  ]
+ },
+ "X5 W0.5 R2.0": {
+  "full": {
+   "trades": 31,
+   "win_pct": 35,
+   "avg_win_pts": 76.4,
+   "avg_loss_pts": -47.1,
+   "profit_factor": 0.89,
+   "gross_pts": -103.0,
+   "net_inr": -2971,
+   "max_drawdown_inr": -4021.0,
+   "green_days": "10/30"
+  },
+  "halves": [
+   {
+    "trades": 14,
+    "win_pct": 36,
+    "avg_win_pts": 62.8,
+    "avg_loss_pts": -48.4,
+    "profit_factor": 0.72,
+    "gross_pts": -122.0,
+    "net_inr": -2085,
+    "max_drawdown_inr": -3392.0,
+    "green_days": "4/13"
+   },
+   {
+    "trades": 17,
+    "win_pct": 35,
+    "avg_win_pts": 87.7,
+    "avg_loss_pts": -46.1,
+    "profit_factor": 1.04,
+    "gross_pts": 19.0,
+    "net_inr": -886,
+    "max_drawdown_inr": -2954.0,
+    "green_days": "6/17"
+   }
+  ],
+  "months": {
+   "2026-08": -2430,
+   "2026-09": -531,
+   "2026-10": 665,
+   "2026-11": -675
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 21:00",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7981.0,
+    "pts": 61.0,
+    "net_inr": 548,
+    "why": "target"
+   }
+  ]
+ },
+ "X5 W0.5 R-": {
+  "full": {
+   "trades": 31,
+   "win_pct": 32,
+   "avg_win_pts": 92.4,
+   "avg_loss_pts": -47.8,
+   "profit_factor": 0.92,
+   "gross_pts": -79.0,
+   "net_inr": -2731,
+   "max_drawdown_inr": -3921.0,
+   "green_days": "9/30"
+  },
+  "halves": [
+   {
+    "trades": 14,
+    "win_pct": 36,
+    "avg_win_pts": 83.8,
+    "avg_loss_pts": -48.4,
+    "profit_factor": 0.96,
+    "gross_pts": -17.0,
+    "net_inr": -1035,
+    "max_drawdown_inr": -3492.0,
+    "green_days": "4/13"
+   },
+   {
+    "trades": 17,
+    "win_pct": 29,
+    "avg_win_pts": 101.0,
+    "avg_loss_pts": -47.2,
+    "profit_factor": 0.89,
+    "gross_pts": -62.0,
+    "net_inr": -1696,
+    "max_drawdown_inr": -2954.0,
+    "green_days": "5/17"
+   }
+  ],
+  "months": {
+   "2026-08": -2430,
+   "2026-09": 519,
+   "2026-10": -45,
+   "2026-11": -775
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 20:15",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 8042.0,
+    "exit": 7983.0,
+    "pts": 59.0,
+    "net_inr": 528,
+    "why": "flatten"
+   }
+  ]
+ }
+}

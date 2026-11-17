@@ -57,6 +57,7 @@ COPY --from=builder /opt/venv /opt/venv
 COPY --chown=appuser:appgroup cmv/ ./cmv/
 COPY --chown=appuser:appgroup ver/ ./ver/
 COPY --chown=appuser:appgroup ai/ ./ai/
+COPY --chown=appuser:appgroup rulebooks/ ./rulebooks/
 COPY --chown=appuser:appgroup core/ ./core/
 COPY --chown=appuser:appgroup daemon/ ./daemon/
 COPY --chown=appuser:appgroup engine/ ./engine/

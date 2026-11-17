@@ -449,6 +449,16 @@ async def get_ai_panel() -> dict[str, Any]:
     return {"scorecard": runner.ai.status(), "gem": gem, **_AI_PANEL_CACHE["data"]}
 
 
+@app.get("/api/rulebooks/status", status_code=status.HTTP_200_OK)
+async def rulebooks_status() -> dict[str, Any]:
+    """Rejection and session-breakout paper books (read only)."""
+    runner = _ensure_engine_runner()
+    try:
+        return await asyncio.to_thread(runner.rules.status)
+    except Exception as exc:  # noqa: BLE001 - the panel shows what it has
+        return {"enabled": runner.rules.enabled, "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
 @app.post("/api/admin/ai/suggestions/decision", dependencies=[Depends(require_admin_key)])
 async def decide_ai_suggestion(payload: dict[str, Any]) -> dict[str, Any]:
     """Owner's decision on one suggestion: {"id": "stop_atr=2.5", "status": "APPROVED|REJECTED|TESTED", "note": "..."}.

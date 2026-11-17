@@ -12,6 +12,8 @@ No LLM call is on this path. With AI_SHADOW_ENABLED=true, each CMV_DECISION is a
 Gemini for an opinion on a background thread and journals AI_OPINION; it never opens, sizes or closes a CMV trade.
 With GEM_ENGINE_ENABLED=true, ai.gem_engine trades Gemini's own stance in a SEPARATE paper book (mcx:paper:gem:*);
 CMV's book, limits and trades are unchanged.
+With RULEBOOKS_ENABLED=true, rulebooks.live runs the rejection rule and the session breakout, each in its own paper book
+(mcx:paper:rej:*, mcx:paper:ses:*); CMV's book is unchanged.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ from cmv.ticks import PriceStream
 from ver.live import VerRunner
 from ai.gem_engine import GemEngine
 from ai.shadow import AiShadow
+from rulebooks.live import RuleBooks
 from core import paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
@@ -151,6 +154,7 @@ class LiveEngineRunner:
         self.gem = GemEngine(self)  # Gemini paper book, separate account; GEM_ENGINE_ENABLED turns it on
         if self.gem.enabled:
             self.journal.add_listener(self.gem.on_journal)
+        self.rules = RuleBooks(self)  # rejection + session breakout paper books; RULEBOOKS_ENABLED turns them on
 
     # ------------------------------------------------------------------ helpers
     def _blocked(self, sym: str, status: str, reason: str) -> dict[str, Any]:
@@ -244,6 +248,13 @@ class LiveEngineRunner:
             except Exception as exc:  # noqa: BLE001 - the Gemini book must never stop CMV
                 logger.warning("Gemini book error for %s: %s", sym, exc)
                 gem_rep = {"error": f"{type(exc).__name__}: {exc}"[:200]}
+        rules_rep: dict[str, Any] = {}
+        if self.rules.enabled:
+            try:
+                rules_rep = await asyncio.to_thread(self.rules.on_cycle, sym, pair, ltp, now)
+            except Exception as exc:  # noqa: BLE001 - the rule books must never stop CMV
+                logger.warning("rule books error for %s: %s", sym, exc)
+                rules_rep = {"error": f"{type(exc).__name__}: {exc}"[:200]}
 
         rep = self.state.last_reports.get(sym, {})
         bar_end = last_bar_end(now, self.cfg.timeframe_min)
@@ -260,7 +271,7 @@ class LiveEngineRunner:
         rep = {**rep, "symbol": sym, "status": "OK", "status_reason": "", "ltp": ltp, "m2_ltp": m2_ltp,
                "live_spread": live_spread, "price_source": source, "m1": pair.m1.tradingsymbol,
                "m2": pair.m2.tradingsymbol if pair.m2 else None, "timestamp": now.isoformat(),
-               "auto_closed_trades": closed_ids, "ver": ver_rep, "gem": gem_rep}
+               "auto_closed_trades": closed_ids, "ver": ver_rep, "gem": gem_rep, "rules": rules_rep}
         self.state.last_reports[sym] = rep
         try:
             self.feed.observe(sym, ltp=ltp, view=rep, why=str(rep.get("reason") or ""))

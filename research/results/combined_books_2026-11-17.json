@@ -1,0 +1,392 @@
+{
+ "slip1/LIVE CMV (now)": {
+  "trades": 63,
+  "net": 4985,
+  "win_pct": 54,
+  "pf": 1.2,
+  "max_dd": -5071,
+  "worst_losing_streak": 4,
+  "green_days": "12/26",
+  "worst_day": -2680,
+  "months": {
+   "2026-08": -4914,
+   "2026-09": 5925,
+   "2026-10": 4850,
+   "2026-11": -876
+  },
+  "halves": [
+   1011,
+   3974
+  ]
+ },
+ "slip1/CMV candidate": {
+  "trades": 60,
+  "net": 15709,
+  "win_pct": 73,
+  "pf": 1.86,
+  "max_dd": -5205,
+  "worst_losing_streak": 3,
+  "green_days": "16/25",
+  "worst_day": -2742,
+  "months": {
+   "2026-08": -5127,
+   "2026-09": 8821,
+   "2026-10": 8673,
+   "2026-11": 3342
+  },
+  "halves": [
+   3694,
+   12015
+  ]
+ },
+ "slip1/Rejection": {
+  "trades": 69,
+  "net": 10555,
+  "win_pct": 30,
+  "pf": 1.43,
+  "max_dd": -3897,
+  "worst_losing_streak": 6,
+  "green_days": "18/63",
+  "worst_day": -1224,
+  "months": {
+   "2026-08": -2599,
+   "2026-09": 5107,
+   "2026-10": 2392,
+   "2026-11": 5655
+  },
+  "halves": [
+   3514,
+   7041
+  ]
+ },
+ "slip1/Prior-day levels": {
+  "trades": 75,
+  "net": 13041,
+  "win_pct": 40,
+  "pf": 1.47,
+  "max_dd": -5926,
+  "worst_losing_streak": 7,
+  "green_days": "27/60",
+  "worst_day": -2322,
+  "months": {
+   "2026-08": -899,
+   "2026-09": 8694,
+   "2026-10": 232,
+   "2026-11": 5014
+  },
+  "halves": [
+   7426,
+   5615
+  ]
+ },
+ "slip1/Range breakout": {
+  "trades": 60,
+  "net": 7384,
+  "win_pct": 40,
+  "pf": 1.33,
+  "max_dd": -9552,
+  "worst_losing_streak": 5,
+  "green_days": "22/53",
+  "worst_day": -1466,
+  "months": {
+   "2026-08": -621,
+   "2026-09": -3637,
+   "2026-10": -2446,
+   "2026-11": 14088
+  },
+  "halves": [
+   -4655,
+   12039
+  ]
+ },
+ "slip1/PLAN: cand + rej": {
+  "trades": 129,
+  "net": 26264,
+  "win_pct": 50,
+  "pf": 1.62,
+  "max_dd": -8188,
+  "worst_losing_streak": 6,
+  "green_days": "24/66",
+  "worst_day": -3122,
+  "months": {
+   "2026-08": -7726,
+   "2026-09": 13928,
+   "2026-10": 11065,
+   "2026-11": 8997
+  },
+  "halves": [
+   7208,
+   19056
+  ]
+ },
+ "slip1/cand + rej + levels": {
+  "trades": 204,
+  "net": 39305,
+  "win_pct": 47,
+  "pf": 1.56,
+  "max_dd": -11498,
+  "worst_losing_streak": 8,
+  "green_days": "37/72",
+  "worst_day": -3782,
+  "months": {
+   "2026-08": -8625,
+   "2026-09": 22622,
+   "2026-10": 11297,
+   "2026-11": 14011
+  },
+  "halves": [
+   14634,
+   24671
+  ]
+ },
+ "slip1/ALL FOUR: cand + rej + levels + rb": {
+  "trades": 264,
+  "net": 46689,
+  "win_pct": 45,
+  "pf": 1.5,
+  "max_dd": -14087,
+  "worst_losing_streak": 8,
+  "green_days": "34/72",
+  "worst_day": -4674,
+  "months": {
+   "2026-08": -9246,
+   "2026-09": 18985,
+   "2026-10": 8851,
+   "2026-11": 28099
+  },
+  "halves": [
+   9979,
+   36710
+  ]
+ },
+ "trades_17nov": {
+  "live": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 15:05",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7949.29,
+    "lots": 3,
+    "pts": -67.3,
+    "net_inr": -2109.0,
+    "exit_reason": "stop/trail",
+    "risk_pts": 66.3
+   }
+  ],
+  "cand": [],
+  "rej": [
+   {
+    "opened": "2026-11-17 13:15",
+    "closed": "2026-11-17 23:15",
+    "side": "LONG",
+    "entry": 7911.0,
+    "exit": 7981.0,
+    "pts": 70.0,
+    "net_inr": 638,
+    "why": "flatten"
+   }
+  ],
+  "lvl": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": null
+   }
+  ],
+  "rb": [
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 20:00",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 8066.0,
+    "pts": 137.0,
+    "net_inr": 1308,
+    "why": "target",
+    "range": "7851-7920"
+   }
+  ]
+ },
+ "slip2/LIVE CMV (now)": {
+  "trades": 66,
+  "net": -1511,
+  "win_pct": 53,
+  "pf": 0.95,
+  "max_dd": -7300,
+  "worst_losing_streak": 4,
+  "green_days": "13/26",
+  "worst_day": -2740,
+  "months": {
+   "2026-08": -5084,
+   "2026-09": 4761,
+   "2026-10": 1469,
+   "2026-11": -2657
+  },
+  "halves": [
+   -323,
+   -1188
+  ]
+ },
+ "slip2/CMV candidate": {
+  "trades": 68,
+  "net": 6294,
+  "win_pct": 66,
+  "pf": 1.25,
+  "max_dd": -5335,
+  "worst_losing_streak": 3,
+  "green_days": "15/25",
+  "worst_day": -2740,
+  "months": {
+   "2026-08": -5297,
+   "2026-09": 3969,
+   "2026-10": 6865,
+   "2026-11": 757
+  },
+  "halves": [
+   -1328,
+   7622
+  ]
+ },
+ "slip2/Rejection": {
+  "trades": 69,
+  "net": 9175,
+  "win_pct": 30,
+  "pf": 1.36,
+  "max_dd": -4237,
+  "worst_losing_streak": 6,
+  "green_days": "18/63",
+  "worst_day": -1244,
+  "months": {
+   "2026-08": -2859,
+   "2026-09": 4687,
+   "2026-10": 1952,
+   "2026-11": 5395
+  },
+  "halves": [
+   2874,
+   6301
+  ]
+ },
+ "slip2/Prior-day levels": {
+  "trades": 75,
+  "net": 11541,
+  "win_pct": 40,
+  "pf": 1.4,
+  "max_dd": -6146,
+  "worst_losing_streak": 7,
+  "green_days": "27/60",
+  "worst_day": -2362,
+  "months": {
+   "2026-08": -1199,
+   "2026-09": 8234,
+   "2026-10": -188,
+   "2026-11": 4694
+  },
+  "halves": [
+   6726,
+   4815
+  ]
+ },
+ "slip2/Range breakout": {
+  "trades": 60,
+  "net": 5324,
+  "win_pct": 38,
+  "pf": 1.23,
+  "max_dd": -10252,
+  "worst_losing_streak": 5,
+  "green_days": "21/53",
+  "worst_day": -1506,
+  "months": {
+   "2026-08": -841,
+   "2026-09": -3967,
+   "2026-10": -2866,
+   "2026-11": 12998
+  },
+  "halves": [
+   -5185,
+   10509
+  ]
+ },
+ "slip2/PLAN: cand + rej": {
+  "trades": 137,
+  "net": 15469,
+  "win_pct": 48,
+  "pf": 1.31,
+  "max_dd": -8638,
+  "worst_losing_streak": 6,
+  "green_days": "22/66",
+  "worst_day": -3202,
+  "months": {
+   "2026-08": -8156,
+   "2026-09": 8656,
+   "2026-10": 8817,
+   "2026-11": 6152
+  },
+  "halves": [
+   1546,
+   13923
+  ]
+ },
+ "slip2/cand + rej + levels": {
+  "trades": 212,
+  "net": 27010,
+  "win_pct": 45,
+  "pf": 1.34,
+  "max_dd": -12108,
+  "worst_losing_streak": 8,
+  "green_days": "35/72",
+  "worst_day": -3882,
+  "months": {
+   "2026-08": -9355,
+   "2026-09": 16890,
+   "2026-10": 8629,
+   "2026-11": 10846
+  },
+  "halves": [
+   8272,
+   18738
+  ]
+ },
+ "slip2/ALL FOUR: cand + rej + levels + rb": {
+  "trades": 272,
+  "net": 32334,
+  "win_pct": 44,
+  "pf": 1.32,
+  "max_dd": -14817,
+  "worst_losing_streak": 8,
+  "green_days": "33/72",
+  "worst_day": -4794,
+  "months": {
+   "2026-08": -10196,
+   "2026-09": 12923,
+   "2026-10": 5763,
+   "2026-11": 23844
+  },
+  "halves": [
+   3087,
+   29247
+  ]
+ }
+}

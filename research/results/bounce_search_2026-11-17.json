@@ -1,0 +1,1674 @@
+[
+ {
+  "name": "tf5 ma20/40 brk4",
+  "day": 1156.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:55",
+    "closed": "2026-11-17 13:10",
+    "side": "SHORT",
+    "entry": 7877.0,
+    "exit": 7913.08,
+    "lots": 3,
+    "pts": -17.6,
+    "net_inr": -666.0,
+    "exit_reason": "T1 + stop/trail",
+    "risk_pts": 40.7
+   },
+   {
+    "opened": "2026-11-17 14:30",
+    "closed": "2026-11-17 16:05",
+    "side": "LONG",
+    "entry": 7914.0,
+    "exit": 7907.13,
+    "lots": 3,
+    "pts": 12.3,
+    "net_inr": 183.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 36.6
+   },
+   {
+    "opened": "2026-11-17 16:20",
+    "closed": "2026-11-17 18:50",
+    "side": "LONG",
+    "entry": 7954.0,
+    "exit": 8002.5,
+    "lots": 3,
+    "pts": 29.2,
+    "net_inr": 692.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 33.0
+   },
+   {
+    "opened": "2026-11-17 18:50",
+    "closed": "2026-11-17 19:05",
+    "side": "LONG",
+    "entry": 8005.0,
+    "exit": 8041.08,
+    "lots": 3,
+    "pts": 21.7,
+    "net_inr": 464.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 24.7
+   },
+   {
+    "opened": "2026-11-17 19:35",
+    "closed": "2026-11-17 20:10",
+    "side": "LONG",
+    "entry": 8047.0,
+    "exit": 8025.13,
+    "lots": 3,
+    "pts": 4.8,
+    "net_inr": -42.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 30.6
+   },
+   {
+    "opened": "2026-11-17 22:00",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 7998.0,
+    "exit": 7983.0,
+    "lots": 3,
+    "pts": 23.7,
+    "net_inr": 525.0,
+    "exit_reason": "T1 + T2 + 23:15 flatten",
+    "risk_pts": 46.4
+   }
+  ],
+  "full": {
+   "trades": 187,
+   "win_pct": 51,
+   "avg_win_pts": 13.9,
+   "avg_loss_pts": -23.7,
+   "profit_factor": 0.62,
+   "gross_pts": -828.8,
+   "net_inr": -28362.0,
+   "max_drawdown_inr": -32243.0,
+   "decisions": {
+    "NONE": 9462,
+    "ENTER": 187,
+    "HOLD": 1064,
+    "BLOCK: limits": 126,
+    "EXIT": 8,
+    "SKIP": 886,
+    "BLOCK: curve": 63
+   },
+   "blocked_by_curve": {
+    "trades": 63,
+    "win_pct": 56,
+    "avg_win_pts": 24.8,
+    "avg_loss_pts": -41.7,
+    "profit_factor": 0.74,
+    "gross_pts": -297.9,
+    "net_inr": -6951.0,
+    "max_drawdown_inr": -6951.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -27589.0,
+   -28380.0
+  ]
+ },
+ {
+  "name": "tf15 ma5/20 brk8",
+  "day": 741.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:15",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7905.0,
+    "lots": 3,
+    "pts": -23.0,
+    "net_inr": -781.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 18:55",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 8015.21,
+    "lots": 3,
+    "pts": 52.3,
+    "net_inr": 1383.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 58.1
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 20:55",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7990.0,
+    "lots": 3,
+    "pts": 10.8,
+    "net_inr": 139.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 54.0
+   }
+  ],
+  "full": {
+   "trades": 230,
+   "win_pct": 61,
+   "avg_win_pts": 28.9,
+   "avg_loss_pts": -50.9,
+   "profit_factor": 0.88,
+   "gross_pts": -527.4,
+   "net_inr": -27944.0,
+   "max_drawdown_inr": -28005.0,
+   "decisions": {
+    "NONE": 2605,
+    "ENTER": 230,
+    "HOLD": 831,
+    "BLOCK: limits": 22,
+    "EXIT": 4,
+    "SKIP": 180,
+    "BLOCK: curve": 13
+   },
+   "blocked_by_curve": {
+    "trades": 13,
+    "win_pct": 85,
+    "avg_win_pts": 35.8,
+    "avg_loss_pts": -80.5,
+    "profit_factor": 2.45,
+    "gross_pts": 232.9,
+    "net_inr": 1504.0,
+    "max_drawdown_inr": -1739.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -23254.0,
+   -10944.0
+  ]
+ },
+ {
+  "name": "tf15 ma5/20 brk8 +rev",
+  "day": 741.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:15",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7905.0,
+    "lots": 3,
+    "pts": -23.0,
+    "net_inr": -781.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 18:55",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 8015.21,
+    "lots": 3,
+    "pts": 52.3,
+    "net_inr": 1383.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 58.1
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 20:55",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7990.0,
+    "lots": 3,
+    "pts": 10.8,
+    "net_inr": 139.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 54.0
+   }
+  ],
+  "full": {
+   "trades": 245,
+   "win_pct": 60,
+   "avg_win_pts": 28.6,
+   "avg_loss_pts": -46.8,
+   "profit_factor": 0.92,
+   "gross_pts": -385.5,
+   "net_inr": -27317.0,
+   "max_drawdown_inr": -28433.0,
+   "decisions": {
+    "NONE": 2489,
+    "ENTER": 245,
+    "HOLD": 860,
+    "BLOCK: limits": 32,
+    "EXIT": 15,
+    "SKIP": 229,
+    "BLOCK: curve": 15
+   },
+   "blocked_by_curve": {
+    "trades": 15,
+    "win_pct": 73,
+    "avg_win_pts": 35.8,
+    "avg_loss_pts": -77.7,
+    "profit_factor": 1.27,
+    "gross_pts": 83.3,
+    "net_inr": -121.0,
+    "max_drawdown_inr": -2719.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -24742.0,
+   -13314.0
+  ]
+ },
+ {
+  "name": "tf15 ma10/20 brk8",
+  "day": 741.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:15",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7905.0,
+    "lots": 3,
+    "pts": -23.0,
+    "net_inr": -781.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 18:55",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 8015.21,
+    "lots": 3,
+    "pts": 52.3,
+    "net_inr": 1383.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 58.1
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 20:55",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7990.0,
+    "lots": 3,
+    "pts": 10.8,
+    "net_inr": 139.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 54.0
+   }
+  ],
+  "full": {
+   "trades": 214,
+   "win_pct": 62,
+   "avg_win_pts": 29.2,
+   "avg_loss_pts": -52.5,
+   "profit_factor": 0.91,
+   "gross_pts": -366.8,
+   "net_inr": -26022.0,
+   "max_drawdown_inr": -26736.0,
+   "decisions": {
+    "NONE": 2752,
+    "ENTER": 214,
+    "BLOCK: limits": 16,
+    "HOLD": 766,
+    "EXIT": 3,
+    "SKIP": 122,
+    "BLOCK: curve": 12
+   },
+   "blocked_by_curve": {
+    "trades": 12,
+    "win_pct": 83,
+    "avg_win_pts": 34.9,
+    "avg_loss_pts": -80.5,
+    "profit_factor": 2.16,
+    "gross_pts": 187.4,
+    "net_inr": 1113.0,
+    "max_drawdown_inr": -1739.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -23825.0,
+   -11998.0
+  ]
+ },
+ {
+  "name": "tf15 ma10/20 brk8 +rev",
+  "day": 741.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:15",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7905.0,
+    "lots": 3,
+    "pts": -23.0,
+    "net_inr": -781.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 18:55",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 8015.21,
+    "lots": 3,
+    "pts": 52.3,
+    "net_inr": 1383.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 58.1
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 20:55",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7990.0,
+    "lots": 3,
+    "pts": 10.8,
+    "net_inr": 139.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 54.0
+   }
+  ],
+  "full": {
+   "trades": 222,
+   "win_pct": 60,
+   "avg_win_pts": 29.0,
+   "avg_loss_pts": -49.3,
+   "profit_factor": 0.88,
+   "gross_pts": -532.4,
+   "net_inr": -28168.0,
+   "max_drawdown_inr": -29185.0,
+   "decisions": {
+    "NONE": 2616,
+    "ENTER": 222,
+    "BLOCK: limits": 24,
+    "HOLD": 797,
+    "EXIT": 6,
+    "SKIP": 206,
+    "BLOCK: curve": 14
+   },
+   "blocked_by_curve": {
+    "trades": 14,
+    "win_pct": 79,
+    "avg_win_pts": 35.8,
+    "avg_loss_pts": -84.2,
+    "profit_factor": 1.56,
+    "gross_pts": 141.3,
+    "net_inr": 524.0,
+    "max_drawdown_inr": -2719.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -24122.0,
+   -12533.0
+  ]
+ },
+ {
+  "name": "tf5 ma10/20 brk4 +rev",
+  "day": 632.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:55",
+    "closed": "2026-11-17 11:50",
+    "side": "SHORT",
+    "entry": 7877.0,
+    "exit": 7895.0,
+    "lots": 3,
+    "pts": -18.0,
+    "net_inr": -631.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 40.7
+   },
+   {
+    "opened": "2026-11-17 14:30",
+    "closed": "2026-11-17 16:05",
+    "side": "LONG",
+    "entry": 7914.0,
+    "exit": 7907.13,
+    "lots": 3,
+    "pts": 12.3,
+    "net_inr": 183.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 36.6
+   },
+   {
+    "opened": "2026-11-17 17:05",
+    "closed": "2026-11-17 18:55",
+    "side": "LONG",
+    "entry": 7969.0,
+    "exit": 8016.63,
+    "lots": 3,
+    "pts": 28.7,
+    "net_inr": 676.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 32.4
+   },
+   {
+    "opened": "2026-11-17 18:55",
+    "closed": "2026-11-17 19:40",
+    "side": "LONG",
+    "entry": 8017.0,
+    "exit": 8055.63,
+    "lots": 3,
+    "pts": 23.2,
+    "net_inr": 511.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 26.4
+   },
+   {
+    "opened": "2026-11-17 20:50",
+    "closed": "2026-11-17 21:40",
+    "side": "SHORT",
+    "entry": 8007.0,
+    "exit": 8025.71,
+    "lots": 3,
+    "pts": 9.4,
+    "net_inr": 96.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 39.1
+   },
+   {
+    "opened": "2026-11-17 22:45",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 7970.0,
+    "exit": 7983.0,
+    "lots": 3,
+    "pts": -2.2,
+    "net_inr": -203.0,
+    "exit_reason": "T1 + 23:15 flatten",
+    "risk_pts": 41.0
+   }
+  ],
+  "full": {
+   "trades": 186,
+   "win_pct": 49,
+   "avg_win_pts": 13.7,
+   "avg_loss_pts": -21.9,
+   "profit_factor": 0.61,
+   "gross_pts": -801.6,
+   "net_inr": -28225.0,
+   "max_drawdown_inr": -31074.0,
+   "decisions": {
+    "NONE": 9228,
+    "ENTER": 186,
+    "HOLD": 773,
+    "EXIT": 16,
+    "BLOCK: limits": 187,
+    "SKIP": 1328,
+    "BLOCK: curve": 78
+   },
+   "blocked_by_curve": {
+    "trades": 78,
+    "win_pct": 55,
+    "avg_win_pts": 24.6,
+    "avg_loss_pts": -48.1,
+    "profit_factor": 0.63,
+    "gross_pts": -624.7,
+    "net_inr": -11162.0,
+    "max_drawdown_inr": -11315.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -28225.0,
+   -28338.0
+  ]
+ },
+ {
+  "name": "tf5 ma10/20 brk4",
+  "day": 602.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:55",
+    "closed": "2026-11-17 12:10",
+    "side": "SHORT",
+    "entry": 7877.0,
+    "exit": 7896.0,
+    "lots": 3,
+    "pts": -19.0,
+    "net_inr": -661.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 40.7
+   },
+   {
+    "opened": "2026-11-17 14:30",
+    "closed": "2026-11-17 16:05",
+    "side": "LONG",
+    "entry": 7914.0,
+    "exit": 7907.13,
+    "lots": 3,
+    "pts": 12.3,
+    "net_inr": 183.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 36.6
+   },
+   {
+    "opened": "2026-11-17 17:05",
+    "closed": "2026-11-17 18:55",
+    "side": "LONG",
+    "entry": 7969.0,
+    "exit": 8016.63,
+    "lots": 3,
+    "pts": 28.7,
+    "net_inr": 676.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 32.4
+   },
+   {
+    "opened": "2026-11-17 18:55",
+    "closed": "2026-11-17 19:40",
+    "side": "LONG",
+    "entry": 8017.0,
+    "exit": 8055.63,
+    "lots": 3,
+    "pts": 23.2,
+    "net_inr": 511.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 26.4
+   },
+   {
+    "opened": "2026-11-17 20:50",
+    "closed": "2026-11-17 21:40",
+    "side": "SHORT",
+    "entry": 8007.0,
+    "exit": 8025.71,
+    "lots": 3,
+    "pts": 9.4,
+    "net_inr": 96.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 39.1
+   },
+   {
+    "opened": "2026-11-17 22:45",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 7970.0,
+    "exit": 7983.0,
+    "lots": 3,
+    "pts": -2.2,
+    "net_inr": -203.0,
+    "exit_reason": "T1 + 23:15 flatten",
+    "risk_pts": 41.0
+   }
+  ],
+  "full": {
+   "trades": 171,
+   "win_pct": 47,
+   "avg_win_pts": 13.5,
+   "avg_loss_pts": -22.0,
+   "profit_factor": 0.54,
+   "gross_pts": -921.5,
+   "net_inr": -28480.0,
+   "max_drawdown_inr": -30433.0,
+   "decisions": {
+    "NONE": 9534,
+    "ENTER": 171,
+    "HOLD": 714,
+    "EXIT": 9,
+    "BLOCK: limits": 147,
+    "SKIP": 1148,
+    "BLOCK: curve": 73
+   },
+   "blocked_by_curve": {
+    "trades": 73,
+    "win_pct": 55,
+    "avg_win_pts": 24.8,
+    "avg_loss_pts": -49.0,
+    "profit_factor": 0.61,
+    "gross_pts": -622.5,
+    "net_inr": -10824.0,
+    "max_drawdown_inr": -11272.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -28203.0,
+   -28327.0
+  ]
+ },
+ {
+  "name": "tf5 ma10/20 brk8",
+  "day": 525.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:10",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7880.57,
+    "lots": 3,
+    "pts": -21.6,
+    "net_inr": -738.0,
+    "exit_reason": "stop/trail",
+    "risk_pts": 20.6
+   },
+   {
+    "opened": "2026-11-17 14:30",
+    "closed": "2026-11-17 16:05",
+    "side": "LONG",
+    "entry": 7914.0,
+    "exit": 7907.13,
+    "lots": 3,
+    "pts": 12.3,
+    "net_inr": 183.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 36.6
+   },
+   {
+    "opened": "2026-11-17 17:05",
+    "closed": "2026-11-17 18:55",
+    "side": "LONG",
+    "entry": 7969.0,
+    "exit": 8016.63,
+    "lots": 3,
+    "pts": 28.7,
+    "net_inr": 676.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 32.4
+   },
+   {
+    "opened": "2026-11-17 18:55",
+    "closed": "2026-11-17 19:40",
+    "side": "LONG",
+    "entry": 8017.0,
+    "exit": 8055.63,
+    "lots": 3,
+    "pts": 23.2,
+    "net_inr": 511.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 26.4
+   },
+   {
+    "opened": "2026-11-17 20:50",
+    "closed": "2026-11-17 21:40",
+    "side": "SHORT",
+    "entry": 8007.0,
+    "exit": 8025.71,
+    "lots": 3,
+    "pts": 9.4,
+    "net_inr": 96.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 39.1
+   },
+   {
+    "opened": "2026-11-17 22:45",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 7970.0,
+    "exit": 7983.0,
+    "lots": 3,
+    "pts": -2.2,
+    "net_inr": -203.0,
+    "exit_reason": "T1 + 23:15 flatten",
+    "risk_pts": 41.0
+   }
+  ],
+  "full": {
+   "trades": 168,
+   "win_pct": 48,
+   "avg_win_pts": 12.9,
+   "avg_loss_pts": -23.2,
+   "profit_factor": 0.52,
+   "gross_pts": -976.1,
+   "net_inr": -28640.0,
+   "max_drawdown_inr": -28837.0,
+   "decisions": {
+    "NONE": 9949,
+    "ENTER": 168,
+    "HOLD": 612,
+    "BLOCK: limits": 67,
+    "EXIT": 3,
+    "SKIP": 938,
+    "BLOCK: curve": 59
+   },
+   "blocked_by_curve": {
+    "trades": 59,
+    "win_pct": 56,
+    "avg_win_pts": 25.1,
+    "avg_loss_pts": -48.0,
+    "profit_factor": 0.66,
+    "gross_pts": -419.6,
+    "net_inr": -7913.0,
+    "max_drawdown_inr": -8207.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -28640.0,
+   -28416.0
+  ]
+ },
+ {
+  "name": "tf15 ma5/30 brk4 +rev",
+  "day": 471.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:30",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7914.0,
+    "lots": 3,
+    "pts": -32.0,
+    "net_inr": -1051.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 18:55",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 8015.21,
+    "lots": 3,
+    "pts": 52.3,
+    "net_inr": 1383.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 58.1
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 20:55",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7990.0,
+    "lots": 3,
+    "pts": 10.8,
+    "net_inr": 139.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 54.0
+   }
+  ],
+  "full": {
+   "trades": 283,
+   "win_pct": 60,
+   "avg_win_pts": 30.1,
+   "avg_loss_pts": -47.4,
+   "profit_factor": 0.94,
+   "gross_pts": -320.7,
+   "net_inr": -28566.0,
+   "max_drawdown_inr": -29641.0,
+   "decisions": {
+    "NONE": 2239,
+    "ENTER": 283,
+    "HOLD": 1041,
+    "BLOCK: limits": 48,
+    "EXIT": 31,
+    "SKIP": 224,
+    "BLOCK: curve": 19
+   },
+   "blocked_by_curve": {
+    "trades": 19,
+    "win_pct": 68,
+    "avg_win_pts": 37.3,
+    "avg_loss_pts": -66.1,
+    "profit_factor": 1.22,
+    "gross_pts": 88.0,
+    "net_inr": -327.0,
+    "max_drawdown_inr": -2340.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -23004.0,
+   -13889.0
+  ]
+ },
+ {
+  "name": "tf15 ma10/30 brk4 +rev",
+  "day": 471.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:30",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7914.0,
+    "lots": 3,
+    "pts": -32.0,
+    "net_inr": -1051.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 18:55",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 8015.21,
+    "lots": 3,
+    "pts": 52.3,
+    "net_inr": 1383.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 58.1
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 20:55",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7990.0,
+    "lots": 3,
+    "pts": 10.8,
+    "net_inr": 139.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 54.0
+   }
+  ],
+  "full": {
+   "trades": 292,
+   "win_pct": 62,
+   "avg_win_pts": 30.1,
+   "avg_loss_pts": -49.2,
+   "profit_factor": 1.0,
+   "gross_pts": -7.9,
+   "net_inr": -27690.0,
+   "max_drawdown_inr": -29001.0,
+   "decisions": {
+    "NONE": 2286,
+    "ENTER": 292,
+    "BLOCK: limits": 38,
+    "HOLD": 1060,
+    "EXIT": 20,
+    "SKIP": 169,
+    "BLOCK: curve": 20
+   },
+   "blocked_by_curve": {
+    "trades": 20,
+    "win_pct": 80,
+    "avg_win_pts": 37.7,
+    "avg_loss_pts": -71.7,
+    "profit_factor": 2.1,
+    "gross_pts": 315.8,
+    "net_inr": 1892.0,
+    "max_drawdown_inr": -2340.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -23190.0,
+   -12483.0
+  ]
+ },
+ {
+  "name": "tf5 ma10/60 brk4",
+  "day": 428.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:55",
+    "closed": "2026-11-17 13:10",
+    "side": "SHORT",
+    "entry": 7877.0,
+    "exit": 7913.08,
+    "lots": 3,
+    "pts": -17.6,
+    "net_inr": -666.0,
+    "exit_reason": "T1 + stop/trail",
+    "risk_pts": 40.7
+   },
+   {
+    "opened": "2026-11-17 14:30",
+    "closed": "2026-11-17 16:05",
+    "side": "LONG",
+    "entry": 7914.0,
+    "exit": 7907.13,
+    "lots": 3,
+    "pts": 12.3,
+    "net_inr": 183.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 36.6
+   },
+   {
+    "opened": "2026-11-17 16:20",
+    "closed": "2026-11-17 18:50",
+    "side": "LONG",
+    "entry": 7954.0,
+    "exit": 8002.5,
+    "lots": 3,
+    "pts": 29.2,
+    "net_inr": 692.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 33.0
+   },
+   {
+    "opened": "2026-11-17 18:50",
+    "closed": "2026-11-17 19:05",
+    "side": "LONG",
+    "entry": 8005.0,
+    "exit": 8041.08,
+    "lots": 3,
+    "pts": 21.7,
+    "net_inr": 464.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 24.7
+   },
+   {
+    "opened": "2026-11-17 19:35",
+    "closed": "2026-11-17 20:10",
+    "side": "LONG",
+    "entry": 8047.0,
+    "exit": 8025.13,
+    "lots": 3,
+    "pts": 4.8,
+    "net_inr": -42.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 30.6
+   },
+   {
+    "opened": "2026-11-17 22:45",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 7970.0,
+    "exit": 7983.0,
+    "lots": 3,
+    "pts": -2.2,
+    "net_inr": -203.0,
+    "exit_reason": "T1 + 23:15 flatten",
+    "risk_pts": 41.0
+   }
+  ],
+  "full": {
+   "trades": 171,
+   "win_pct": 47,
+   "avg_win_pts": 13.9,
+   "avg_loss_pts": -22.7,
+   "profit_factor": 0.55,
+   "gross_pts": -920.3,
+   "net_inr": -28467.0,
+   "max_drawdown_inr": -30711.0,
+   "decisions": {
+    "NONE": 9449,
+    "ENTER": 171,
+    "HOLD": 967,
+    "BLOCK: limits": 116,
+    "EXIT": 4,
+    "SKIP": 1028,
+    "BLOCK: curve": 61
+   },
+   "blocked_by_curve": {
+    "trades": 61,
+    "win_pct": 56,
+    "avg_win_pts": 24.4,
+    "avg_loss_pts": -44.3,
+    "profit_factor": 0.69,
+    "gross_pts": -366.6,
+    "net_inr": -7511.0,
+    "max_drawdown_inr": -7837.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -28190.0,
+   -28583.0
+  ]
+ },
+ {
+  "name": "tf15 ma5/20 brk4",
+  "day": 390.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:15",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7905.0,
+    "lots": 3,
+    "pts": -23.0,
+    "net_inr": -781.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:30",
+    "closed": "2026-11-17 18:50",
+    "side": "LONG",
+    "entry": 7914.0,
+    "exit": 7999.37,
+    "lots": 3,
+    "pts": 51.8,
+    "net_inr": 1368.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 57.6
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 20:55",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7990.0,
+    "lots": 3,
+    "pts": 10.8,
+    "net_inr": 139.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 54.0
+   },
+   {
+    "opened": "2026-11-17 22:45",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 7970.0,
+    "exit": 7983.0,
+    "lots": 2,
+    "pts": -13.0,
+    "net_inr": -336.0,
+    "exit_reason": "23:15 flatten",
+    "risk_pts": 68.0
+   }
+  ],
+  "full": {
+   "trades": 242,
+   "win_pct": 62,
+   "avg_win_pts": 29.0,
+   "avg_loss_pts": -50.6,
+   "profit_factor": 0.92,
+   "gross_pts": -380.2,
+   "net_inr": -27776.0,
+   "max_drawdown_inr": -28050.0,
+   "decisions": {
+    "NONE": 2444,
+    "ENTER": 242,
+    "HOLD": 945,
+    "BLOCK: limits": 31,
+    "EXIT": 5,
+    "SKIP": 203,
+    "BLOCK: curve": 15
+   },
+   "blocked_by_curve": {
+    "trades": 15,
+    "win_pct": 87,
+    "avg_win_pts": 37.3,
+    "avg_loss_pts": -80.5,
+    "profit_factor": 3.01,
+    "gross_pts": 324.4,
+    "net_inr": 2293.0,
+    "max_drawdown_inr": -1739.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -23797.0,
+   -11625.0
+  ]
+ },
+ {
+  "name": "tf15 ma5/20 brk4 +rev",
+  "day": 390.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:15",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7905.0,
+    "lots": 3,
+    "pts": -23.0,
+    "net_inr": -781.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:30",
+    "closed": "2026-11-17 18:50",
+    "side": "LONG",
+    "entry": 7914.0,
+    "exit": 7999.37,
+    "lots": 3,
+    "pts": 51.8,
+    "net_inr": 1368.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 57.6
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 20:55",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7990.0,
+    "lots": 3,
+    "pts": 10.8,
+    "net_inr": 139.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 54.0
+   },
+   {
+    "opened": "2026-11-17 22:45",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 7970.0,
+    "exit": 7983.0,
+    "lots": 2,
+    "pts": -13.0,
+    "net_inr": -336.0,
+    "exit_reason": "23:15 flatten",
+    "risk_pts": 68.0
+   }
+  ],
+  "full": {
+   "trades": 264,
+   "win_pct": 60,
+   "avg_win_pts": 29.4,
+   "avg_loss_pts": -47.2,
+   "profit_factor": 0.93,
+   "gross_pts": -356.5,
+   "net_inr": -28664.0,
+   "max_drawdown_inr": -29739.0,
+   "decisions": {
+    "NONE": 2281,
+    "ENTER": 264,
+    "HOLD": 1001,
+    "BLOCK: limits": 38,
+    "EXIT": 22,
+    "SKIP": 262,
+    "BLOCK: curve": 17
+   },
+   "blocked_by_curve": {
+    "trades": 17,
+    "win_pct": 76,
+    "avg_win_pts": 37.3,
+    "avg_loss_pts": -77.7,
+    "profit_factor": 1.56,
+    "gross_pts": 174.8,
+    "net_inr": 668.0,
+    "max_drawdown_inr": -2719.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -25157.0,
+   -14652.0
+  ]
+ },
+ {
+  "name": "tf15 ma10/20 brk4",
+  "day": 390.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:15",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7905.0,
+    "lots": 3,
+    "pts": -23.0,
+    "net_inr": -781.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:30",
+    "closed": "2026-11-17 18:50",
+    "side": "LONG",
+    "entry": 7914.0,
+    "exit": 7999.37,
+    "lots": 3,
+    "pts": 51.8,
+    "net_inr": 1368.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 57.6
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 20:55",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7990.0,
+    "lots": 3,
+    "pts": 10.8,
+    "net_inr": 139.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 54.0
+   },
+   {
+    "opened": "2026-11-17 22:45",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 7970.0,
+    "exit": 7983.0,
+    "lots": 2,
+    "pts": -13.0,
+    "net_inr": -336.0,
+    "exit_reason": "23:15 flatten",
+    "risk_pts": 68.0
+   }
+  ],
+  "full": {
+   "trades": 220,
+   "win_pct": 62,
+   "avg_win_pts": 28.5,
+   "avg_loss_pts": -52.3,
+   "profit_factor": 0.9,
+   "gross_pts": -437.4,
+   "net_inr": -27761.0,
+   "max_drawdown_inr": -28035.0,
+   "decisions": {
+    "NONE": 2623,
+    "ENTER": 220,
+    "BLOCK: limits": 26,
+    "HOLD": 828,
+    "EXIT": 5,
+    "SKIP": 168,
+    "BLOCK: curve": 15
+   },
+   "blocked_by_curve": {
+    "trades": 15,
+    "win_pct": 80,
+    "avg_win_pts": 36.7,
+    "avg_loss_pts": -71.9,
+    "profit_factor": 2.04,
+    "gross_pts": 224.2,
+    "net_inr": 1293.0,
+    "max_drawdown_inr": -1739.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -24890.0,
+   -9651.0
+  ]
+ },
+ {
+  "name": "tf15 ma10/20 brk4 +rev",
+  "day": 390.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:15",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7905.0,
+    "lots": 3,
+    "pts": -23.0,
+    "net_inr": -781.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:30",
+    "closed": "2026-11-17 18:50",
+    "side": "LONG",
+    "entry": 7914.0,
+    "exit": 7999.37,
+    "lots": 3,
+    "pts": 51.8,
+    "net_inr": 1368.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 57.6
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 20:55",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7990.0,
+    "lots": 3,
+    "pts": 10.8,
+    "net_inr": 139.0,
+    "exit_reason": "T1 + T2 + stop/trail",
+    "risk_pts": 54.0
+   },
+   {
+    "opened": "2026-11-17 22:45",
+    "closed": "2026-11-17 23:15",
+    "side": "SHORT",
+    "entry": 7970.0,
+    "exit": 7983.0,
+    "lots": 2,
+    "pts": -13.0,
+    "net_inr": -336.0,
+    "exit_reason": "23:15 flatten",
+    "risk_pts": 68.0
+   }
+  ],
+  "full": {
+   "trades": 251,
+   "win_pct": 61,
+   "avg_win_pts": 29.0,
+   "avg_loss_pts": -49.4,
+   "profit_factor": 0.93,
+   "gross_pts": -322.5,
+   "net_inr": -28435.0,
+   "max_drawdown_inr": -29472.0,
+   "decisions": {
+    "NONE": 2421,
+    "ENTER": 251,
+    "BLOCK: limits": 29,
+    "HOLD": 923,
+    "EXIT": 9,
+    "SKIP": 233,
+    "BLOCK: curve": 19
+   },
+   "blocked_by_curve": {
+    "trades": 19,
+    "win_pct": 79,
+    "avg_win_pts": 37.2,
+    "avg_loss_pts": -71.7,
+    "profit_factor": 1.95,
+    "gross_pts": 271.4,
+    "net_inr": 1513.0,
+    "max_drawdown_inr": -2719.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -25345.0,
+   -14203.0
+  ]
+ },
+ {
+  "name": "tf15 ma5/40 brk4 +rev",
+  "day": 10.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:30",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7914.0,
+    "lots": 3,
+    "pts": -32.0,
+    "net_inr": -1051.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 7912.0,
+    "lots": 3,
+    "pts": -2.0,
+    "net_inr": -197.0,
+    "exit_reason": "T1 + trend flip",
+    "risk_pts": 58.1
+   },
+   {
+    "opened": "2026-11-17 18:15",
+    "closed": "2026-11-17 19:50",
+    "side": "LONG",
+    "entry": 7985.0,
+    "exit": 8064.37,
+    "lots": 3,
+    "pts": 48.1,
+    "net_inr": 1258.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 53.6
+   }
+  ],
+  "full": {
+   "trades": 312,
+   "win_pct": 60,
+   "avg_win_pts": 30.4,
+   "avg_loss_pts": -46.2,
+   "profit_factor": 0.99,
+   "gross_pts": -83.2,
+   "net_inr": -28174.0,
+   "max_drawdown_inr": -29249.0,
+   "decisions": {
+    "NONE": 2198,
+    "ENTER": 312,
+    "HOLD": 1073,
+    "BLOCK: limits": 51,
+    "EXIT": 48,
+    "SKIP": 184,
+    "BLOCK: curve": 19
+   },
+   "blocked_by_curve": {
+    "trades": 19,
+    "win_pct": 68,
+    "avg_win_pts": 37.3,
+    "avg_loss_pts": -66.1,
+    "profit_factor": 1.22,
+    "gross_pts": 88.0,
+    "net_inr": -327.0,
+    "max_drawdown_inr": -2340.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -23276.0,
+   -8493.0
+  ]
+ },
+ {
+  "name": "tf15 ma5/60 brk4 +rev",
+  "day": 10.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:30",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7914.0,
+    "lots": 3,
+    "pts": -32.0,
+    "net_inr": -1051.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 7912.0,
+    "lots": 3,
+    "pts": -2.0,
+    "net_inr": -197.0,
+    "exit_reason": "T1 + trend flip",
+    "risk_pts": 58.1
+   },
+   {
+    "opened": "2026-11-17 18:15",
+    "closed": "2026-11-17 19:50",
+    "side": "LONG",
+    "entry": 7985.0,
+    "exit": 8064.37,
+    "lots": 3,
+    "pts": 48.1,
+    "net_inr": 1258.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 53.6
+   }
+  ],
+  "full": {
+   "trades": 285,
+   "win_pct": 58,
+   "avg_win_pts": 29.7,
+   "avg_loss_pts": -43.6,
+   "profit_factor": 0.95,
+   "gross_pts": -264.9,
+   "net_inr": -28139.0,
+   "max_drawdown_inr": -29214.0,
+   "decisions": {
+    "NONE": 2299,
+    "ENTER": 285,
+    "HOLD": 962,
+    "BLOCK: limits": 37,
+    "EXIT": 44,
+    "SKIP": 240,
+    "BLOCK: curve": 18
+   },
+   "blocked_by_curve": {
+    "trades": 18,
+    "win_pct": 61,
+    "avg_win_pts": 33.6,
+    "avg_loss_pts": -48.0,
+    "profit_factor": 1.1,
+    "gross_pts": 32.9,
+    "net_inr": -814.0,
+    "max_drawdown_inr": -2058.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -23831.0,
+   -13198.0
+  ]
+ },
+ {
+  "name": "tf15 ma10/40 brk4 +rev",
+  "day": 10.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:30",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7914.0,
+    "lots": 3,
+    "pts": -32.0,
+    "net_inr": -1051.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 7912.0,
+    "lots": 3,
+    "pts": -2.0,
+    "net_inr": -197.0,
+    "exit_reason": "T1 + trend flip",
+    "risk_pts": 58.1
+   },
+   {
+    "opened": "2026-11-17 18:15",
+    "closed": "2026-11-17 19:50",
+    "side": "LONG",
+    "entry": 7985.0,
+    "exit": 8064.37,
+    "lots": 3,
+    "pts": 48.1,
+    "net_inr": 1258.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 53.6
+   }
+  ],
+  "full": {
+   "trades": 263,
+   "win_pct": 61,
+   "avg_win_pts": 30.0,
+   "avg_loss_pts": -49.7,
+   "profit_factor": 0.94,
+   "gross_pts": -324.0,
+   "net_inr": -28631.0,
+   "max_drawdown_inr": -29668.0,
+   "decisions": {
+    "NONE": 2336,
+    "ENTER": 263,
+    "BLOCK: limits": 46,
+    "HOLD": 985,
+    "EXIT": 21,
+    "SKIP": 214,
+    "BLOCK: curve": 20
+   },
+   "blocked_by_curve": {
+    "trades": 20,
+    "win_pct": 80,
+    "avg_win_pts": 37.7,
+    "avg_loss_pts": -71.7,
+    "profit_factor": 2.1,
+    "gross_pts": 315.8,
+    "net_inr": 1892.0,
+    "max_drawdown_inr": -2340.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -23727.0,
+   -12747.0
+  ]
+ },
+ {
+  "name": "tf15 ma10/60 brk4 +rev",
+  "day": 10.0,
+  "day_trades": [
+   {
+    "opened": "2026-11-17 09:30",
+    "closed": "2026-11-17 14:30",
+    "side": "SHORT",
+    "entry": 7882.0,
+    "exit": 7914.0,
+    "lots": 3,
+    "pts": -32.0,
+    "net_inr": -1051.0,
+    "exit_reason": "trend flip",
+    "risk_pts": 66.3
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7929.0,
+    "exit": 7912.0,
+    "lots": 3,
+    "pts": -2.0,
+    "net_inr": -197.0,
+    "exit_reason": "T1 + trend flip",
+    "risk_pts": 58.1
+   },
+   {
+    "opened": "2026-11-17 18:15",
+    "closed": "2026-11-17 19:50",
+    "side": "LONG",
+    "entry": 7985.0,
+    "exit": 8064.37,
+    "lots": 3,
+    "pts": 48.1,
+    "net_inr": 1258.0,
+    "exit_reason": "T1 + T2 + T3",
+    "risk_pts": 53.6
+   }
+  ],
+  "full": {
+   "trades": 286,
+   "win_pct": 61,
+   "avg_win_pts": 30.5,
+   "avg_loss_pts": -49.3,
+   "profit_factor": 0.96,
+   "gross_pts": -223.3,
+   "net_inr": -28566.0,
+   "max_drawdown_inr": -29603.0,
+   "decisions": {
+    "NONE": 2272,
+    "ENTER": 286,
+    "BLOCK: limits": 55,
+    "HOLD": 1050,
+    "EXIT": 24,
+    "SKIP": 178,
+    "BLOCK: curve": 20
+   },
+   "blocked_by_curve": {
+    "trades": 20,
+    "win_pct": 80,
+    "avg_win_pts": 37.7,
+    "avg_loss_pts": -57.9,
+    "profit_factor": 2.6,
+    "gross_pts": 370.9,
+    "net_inr": 2443.0,
+    "max_drawdown_inr": -1789.0,
+    "note": "what the trades the curve filter blocked would have made (1 lot, same exits)"
+   }
+  },
+  "halves": [
+   -22566.0,
+   -11895.0
+  ]
+ }
+]

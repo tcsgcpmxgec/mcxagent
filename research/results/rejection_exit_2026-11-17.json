@@ -1,0 +1,257 @@
+{
+ "REJECTION, now: hold to 23:15": {
+  "total": {
+   "n": 69,
+   "L": 946.0,
+   "S": 544.0,
+   "nL": 37,
+   "nS": 32,
+   "mfe": 8735.0,
+   "net": 10555
+  },
+  "halves": [
+   3514,
+   7041
+  ],
+  "day17": [
+   "13:15 L 7911->7981 23:15 flatten +70"
+  ]
+ },
+ "SESSION, now: extended targets 1x range": {
+  "total": {
+   "n": 58,
+   "L": 1214.0,
+   "S": 1248.0,
+   "nL": 33,
+   "nS": 25,
+   "mfe": 8266.0,
+   "net": 20984
+  },
+  "halves": [
+   4613,
+   16371
+  ],
+  "day17": [
+   "15:00 L 7944->7981 23:15 flatten +37"
+  ]
+ },
+ "REJECTION, exit on opposite rejection (wick 30%), no reverse": {
+  "total": {
+   "n": 69,
+   "L": 117.0,
+   "S": 740.0,
+   "nL": 37,
+   "nS": 32,
+   "mfe": 8735.0,
+   "net": 4225
+  },
+  "halves": [
+   -1806,
+   6031
+  ],
+  "day17": [
+   "13:15 L 7911->7912 16:00 opposite rejection +1"
+  ]
+ },
+ "REJECTION, exit on opposite rejection (wick 30%) + reverse": {
+  "total": {
+   "n": 82,
+   "L": 163.0,
+   "S": 317.0,
+   "nL": 42,
+   "nS": 40,
+   "mfe": 9470.0,
+   "net": -360
+  },
+  "halves": [
+   -3919,
+   3559
+  ],
+  "day17": [
+   "13:15 L 7911->7912 16:00 opposite rejection +1",
+   "16:00 S 7912->7965 17:15 stop -53"
+  ]
+ },
+ "SESSION, exit on opposite rejection (wick 30%)": {
+  "total": {
+   "n": 58,
+   "L": 220.0,
+   "S": 634.0,
+   "nL": 33,
+   "nS": 25,
+   "mfe": 8266.0,
+   "net": 4902
+  },
+  "halves": [
+   -3388,
+   8290
+  ],
+  "day17": [
+   "15:00 L 7944->7912 16:00 opposite rejection -32"
+  ]
+ },
+ "SESSION, ext. targets 1x + exit on opposite rejection (wick 30%)": {
+  "total": {
+   "n": 58,
+   "L": 102.0,
+   "S": 687.0,
+   "nL": 33,
+   "nS": 25,
+   "mfe": 8266.0,
+   "net": 4252
+  },
+  "halves": [
+   -3448,
+   7700
+  ],
+  "day17": [
+   "15:00 L 7944->7912 16:00 opposite rejection -32"
+  ]
+ },
+ "REJECTION, exit on opposite rejection (wick 40%), no reverse": {
+  "total": {
+   "n": 69,
+   "L": 220.0,
+   "S": 746.0,
+   "nL": 37,
+   "nS": 32,
+   "mfe": 8735.0,
+   "net": 5315
+  },
+  "halves": [
+   -776,
+   6091
+  ],
+  "day17": [
+   "13:15 L 7911->7912 16:00 opposite rejection +1"
+  ]
+ },
+ "REJECTION, exit on opposite rejection (wick 40%) + reverse": {
+  "total": {
+   "n": 80,
+   "L": 312.0,
+   "S": 374.0,
+   "nL": 41,
+   "nS": 39,
+   "mfe": 9415.0,
+   "net": 1828
+  },
+  "halves": [
+   -2316,
+   4144
+  ],
+  "day17": [
+   "13:15 L 7911->7912 16:00 opposite rejection +1",
+   "16:00 S 7912->7965 17:15 stop -53"
+  ]
+ },
+ "SESSION, exit on opposite rejection (wick 40%)": {
+  "total": {
+   "n": 58,
+   "L": 284.0,
+   "S": 674.0,
+   "nL": 33,
+   "nS": 25,
+   "mfe": 8266.0,
+   "net": 5942
+  },
+  "halves": [
+   -2268,
+   8210
+  ],
+  "day17": [
+   "15:00 L 7944->7912 16:00 opposite rejection -32"
+  ]
+ },
+ "SESSION, ext. targets 1x + exit on opposite rejection (wick 40%)": {
+  "total": {
+   "n": 58,
+   "L": 73.0,
+   "S": 727.0,
+   "nL": 33,
+   "nS": 25,
+   "mfe": 8266.0,
+   "net": 4362
+  },
+  "halves": [
+   -2328,
+   6690
+  ],
+  "day17": [
+   "15:00 L 7944->7912 16:00 opposite rejection -32"
+  ]
+ },
+ "REJECTION, exit on opposite rejection (wick 50%), no reverse": {
+  "total": {
+   "n": 69,
+   "L": 303.0,
+   "S": 746.0,
+   "nL": 37,
+   "nS": 32,
+   "mfe": 8735.0,
+   "net": 6145
+  },
+  "halves": [
+   -96,
+   6241
+  ],
+  "day17": [
+   "13:15 L 7911->7912 16:00 opposite rejection +1"
+  ]
+ },
+ "REJECTION, exit on opposite rejection (wick 50%) + reverse": {
+  "total": {
+   "n": 79,
+   "L": 395.0,
+   "S": 377.0,
+   "nL": 41,
+   "nS": 38,
+   "mfe": 9370.0,
+   "net": 2752
+  },
+  "halves": [
+   -1636,
+   4388
+  ],
+  "day17": [
+   "13:15 L 7911->7912 16:00 opposite rejection +1",
+   "16:00 S 7912->7965 17:15 stop -53"
+  ]
+ },
+ "SESSION, exit on opposite rejection (wick 50%)": {
+  "total": {
+   "n": 58,
+   "L": 328.0,
+   "S": 689.0,
+   "nL": 33,
+   "nS": 25,
+   "mfe": 8266.0,
+   "net": 6533
+  },
+  "halves": [
+   -2007,
+   8540
+  ],
+  "day17": [
+   "15:00 L 7944->7912 16:00 opposite rejection -32"
+  ]
+ },
+ "SESSION, ext. targets 1x + exit on opposite rejection (wick 50%)": {
+  "total": {
+   "n": 58,
+   "L": 89.0,
+   "S": 736.0,
+   "nL": 33,
+   "nS": 25,
+   "mfe": 8266.0,
+   "net": 4613
+  },
+  "halves": [
+   -2067,
+   6680
+  ],
+  "day17": [
+   "15:00 L 7944->7912 16:00 opposite rejection -32"
+  ]
+ }
+}

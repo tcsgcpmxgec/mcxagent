@@ -1,0 +1,115 @@
+{
+ "grid": [
+  "ma5/20 brk4",
+  "ma5/20 brk8",
+  "ma5/30 brk4",
+  "ma5/30 brk8",
+  "ma5/40 brk4",
+  "ma5/40 brk8",
+  "ma5/60 brk4",
+  "ma5/60 brk8",
+  "ma10/20 brk4",
+  "ma10/20 brk8",
+  "ma10/30 brk4",
+  "ma10/30 brk8",
+  "ma10/40 brk4",
+  "ma10/40 brk8",
+  "ma10/60 brk4",
+  "ma10/60 brk8",
+  "ma15/20 brk4",
+  "ma15/20 brk8",
+  "ma15/30 brk4",
+  "ma15/30 brk8",
+  "ma15/40 brk4",
+  "ma15/40 brk8",
+  "ma15/60 brk4",
+  "ma15/60 brk8",
+  "ma20/30 brk4",
+  "ma20/30 brk8",
+  "ma20/40 brk4",
+  "ma20/40 brk8",
+  "ma20/60 brk4",
+  "ma20/60 brk8"
+ ],
+ "fit_today": "ma20/30 brk4",
+ "walkforward": [
+  {
+   "week": "2026-09-07",
+   "pick": "ma20/40 brk4",
+   "past_net": -279.0,
+   "week_net": 5863.0,
+   "candidate": 4478.0
+  },
+  {
+   "week": "2026-09-14",
+   "pick": "ma10/60 brk4",
+   "past_net": 6203.0,
+   "week_net": 520.0,
+   "candidate": 2075.0
+  },
+  {
+   "week": "2026-09-21",
+   "pick": "ma20/40 brk4",
+   "past_net": 13183.0,
+   "week_net": 0,
+   "candidate": 0
+  },
+  {
+   "week": "2026-09-28",
+   "pick": "ma20/40 brk4",
+   "past_net": 13183.0,
+   "week_net": 0,
+   "candidate": 0
+  },
+  {
+   "week": "2026-10-05",
+   "pick": "ma20/40 brk4",
+   "past_net": 9365.0,
+   "week_net": 2199.0,
+   "candidate": 2199.0
+  },
+  {
+   "week": "2026-10-12",
+   "pick": "ma20/40 brk4",
+   "past_net": 5701.0,
+   "week_net": 1410.0,
+   "candidate": 6073.0
+  },
+  {
+   "week": "2026-10-19",
+   "pick": "ma20/30 brk8",
+   "past_net": 9808.0,
+   "week_net": -2189.0,
+   "candidate": 1181.0
+  },
+  {
+   "week": "2026-10-26",
+   "pick": "ma20/40 brk8",
+   "past_net": 9453.0,
+   "week_net": -780.0,
+   "candidate": -780.0
+  },
+  {
+   "week": "2026-11-02",
+   "pick": "ma20/40 brk8",
+   "past_net": 8673.0,
+   "week_net": 0,
+   "candidate": 0
+  },
+  {
+   "week": "2026-11-09",
+   "pick": "ma20/40 brk8",
+   "past_net": 6474.0,
+   "week_net": 3342.0,
+   "candidate": 3342.0
+  },
+  {
+   "week": "2026-11-16",
+   "pick": "ma20/60 brk8",
+   "past_net": 2187.0,
+   "week_net": 0,
+   "candidate": 0
+  }
+ ],
+ "total": 10365.0
+}

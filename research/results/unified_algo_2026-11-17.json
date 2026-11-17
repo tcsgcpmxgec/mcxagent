@@ -1,0 +1,4276 @@
+{
+ "results": {
+  "parallel": {
+   "net": 38458,
+   "dd": -6635,
+   "halves": [
+    11085,
+    27373
+   ],
+   "win": 50,
+   "trades": 187,
+   "months": {
+    "2026-08": -3683,
+    "2026-09": 15106,
+    "2026-10": 6039,
+    "2026-11": 20996
+   },
+   "types": {
+    "Mixed": [
+     45,
+     20,
+     -3084
+    ],
+    "Range": [
+     29,
+     7,
+     -6763
+    ],
+    "Reversal up": [
+     21,
+     13,
+     3743
+    ],
+    "Reversal down": [
+     14,
+     7,
+     -3057
+    ],
+    "Trend up": [
+     57,
+     36,
+     27299
+    ],
+    "Trend down": [
+     21,
+     11,
+     20320
+    ]
+   },
+   "d17": 946,
+   "log": null
+  },
+  "SES>REJ>CMV opp=ignore same=ignore": {
+   "net": 20530,
+   "dd": -6237,
+   "halves": [
+    2534,
+    17996
+   ],
+   "win": 44,
+   "trades": 122,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 5237,
+    "2026-10": 3929,
+    "2026-11": 13336
+   },
+   "types": {
+    "Trend up": [
+     28,
+     17,
+     19564
+    ],
+    "Range": [
+     21,
+     4,
+     -7881
+    ],
+    "Mixed": [
+     35,
+     12,
+     -6736
+    ],
+    "Reversal up": [
+     10,
+     5,
+     2399
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -2086
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 46,
+    "ignored_opp": 19,
+    "closed_opp": 0,
+    "reversed": 0,
+    "handover": 0
+   }
+  },
+  "SES>REJ>CMV opp=ignore same=handover": {
+   "net": 18704,
+   "dd": -7264,
+   "halves": [
+    1373,
+    17331
+   ],
+   "win": 41,
+   "trades": 115,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 4076,
+    "2026-10": 4257,
+    "2026-11": 12343
+   },
+   "types": {
+    "Trend up": [
+     26,
+     16,
+     20289
+    ],
+    "Range": [
+     21,
+     3,
+     -9001
+    ],
+    "Mixed": [
+     32,
+     9,
+     -6206
+    ],
+    "Reversal up": [
+     8,
+     5,
+     3411
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -5059
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 45,
+    "ignored_opp": 19,
+    "closed_opp": 0,
+    "reversed": 0,
+    "handover": 8
+   }
+  },
+  "SES>REJ>CMV opp=close same=ignore": {
+   "net": 18398,
+   "dd": -5886,
+   "halves": [
+    1455,
+    16943
+   ],
+   "win": 44,
+   "trades": 123,
+   "months": {
+    "2026-08": -4956,
+    "2026-09": 5842,
+    "2026-10": 5446,
+    "2026-11": 12066
+   },
+   "types": {
+    "Trend up": [
+     28,
+     16,
+     15628
+    ],
+    "Range": [
+     21,
+     5,
+     -6672
+    ],
+    "Mixed": [
+     36,
+     13,
+     -5107
+    ],
+    "Reversal up": [
+     10,
+     5,
+     2795
+    ],
+    "Trend down": [
+     17,
+     9,
+     12670
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -916
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 46,
+    "ignored_opp": 0,
+    "closed_opp": 18,
+    "reversed": 0,
+    "handover": 0
+   }
+  },
+  "SES>REJ>CMV opp=close same=handover": {
+   "net": 15940,
+   "dd": -6828,
+   "halves": [
+    292,
+    15648
+   ],
+   "win": 40,
+   "trades": 117,
+   "months": {
+    "2026-08": -4956,
+    "2026-09": 4679,
+    "2026-10": 5144,
+    "2026-11": 11073
+   },
+   "types": {
+    "Trend up": [
+     26,
+     15,
+     16353
+    ],
+    "Range": [
+     21,
+     4,
+     -7792
+    ],
+    "Mixed": [
+     33,
+     10,
+     -4579
+    ],
+    "Reversal up": [
+     9,
+     5,
+     3177
+    ],
+    "Trend down": [
+     17,
+     9,
+     12670
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -3889
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 44,
+    "ignored_opp": 0,
+    "closed_opp": 18,
+    "reversed": 0,
+    "handover": 8
+   }
+  },
+  "SES>REJ>CMV opp=reverse same=ignore": {
+   "net": 20179,
+   "dd": -7284,
+   "halves": [
+    3113,
+    17066
+   ],
+   "win": 43,
+   "trades": 138,
+   "months": {
+    "2026-08": -6492,
+    "2026-09": 8643,
+    "2026-10": 5859,
+    "2026-11": 12169
+   },
+   "types": {
+    "Trend up": [
+     32,
+     17,
+     14551
+    ],
+    "Range": [
+     24,
+     7,
+     -4222
+    ],
+    "Mixed": [
+     38,
+     15,
+     -4771
+    ],
+    "Reversal up": [
+     12,
+     5,
+     2479
+    ],
+    "Trend down": [
+     20,
+     9,
+     11093
+    ],
+    "Reversal down": [
+     12,
+     7,
+     1049
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 49,
+    "ignored_opp": 0,
+    "closed_opp": 0,
+    "reversed": 19,
+    "handover": 0
+   }
+  },
+  "SES>REJ>CMV opp=reverse same=handover": {
+   "net": 17721,
+   "dd": -7843,
+   "halves": [
+    1950,
+    15771
+   ],
+   "win": 40,
+   "trades": 132,
+   "months": {
+    "2026-08": -6492,
+    "2026-09": 7480,
+    "2026-10": 5557,
+    "2026-11": 11176
+   },
+   "types": {
+    "Trend up": [
+     30,
+     16,
+     15276
+    ],
+    "Range": [
+     24,
+     6,
+     -5342
+    ],
+    "Mixed": [
+     35,
+     12,
+     -4243
+    ],
+    "Reversal up": [
+     11,
+     5,
+     2861
+    ],
+    "Trend down": [
+     20,
+     9,
+     11093
+    ],
+    "Reversal down": [
+     12,
+     5,
+     -1924
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 47,
+    "ignored_opp": 0,
+    "closed_opp": 0,
+    "reversed": 19,
+    "handover": 8
+   }
+  },
+  "SES>REJ>CMV opp=prio same=ignore": {
+   "net": 18881,
+   "dd": -6583,
+   "halves": [
+    1826,
+    17055
+   ],
+   "win": 43,
+   "trades": 127,
+   "months": {
+    "2026-08": -2318,
+    "2026-09": 4875,
+    "2026-10": 2988,
+    "2026-11": 13336
+   },
+   "types": {
+    "Trend up": [
+     30,
+     17,
+     18689
+    ],
+    "Range": [
+     22,
+     3,
+     -9094
+    ],
+    "Mixed": [
+     37,
+     13,
+     -6483
+    ],
+    "Reversal up": [
+     10,
+     5,
+     2585
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -2086
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 46,
+    "ignored_opp": 14,
+    "closed_opp": 0,
+    "reversed": 6,
+    "handover": 0
+   }
+  },
+  "SES>REJ>CMV opp=prio same=handover": {
+   "net": 16270,
+   "dd": -7610,
+   "halves": [
+    66,
+    16204
+   ],
+   "win": 39,
+   "trades": 119,
+   "months": {
+    "2026-08": -2318,
+    "2026-09": 3115,
+    "2026-10": 3130,
+    "2026-11": 12343
+   },
+   "types": {
+    "Trend up": [
+     28,
+     16,
+     19414
+    ],
+    "Range": [
+     22,
+     2,
+     -10214
+    ],
+    "Mixed": [
+     33,
+     9,
+     -6552
+    ],
+    "Reversal up": [
+     8,
+     5,
+     3411
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -5059
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 45,
+    "ignored_opp": 15,
+    "closed_opp": 0,
+    "reversed": 4,
+    "handover": 8
+   }
+  },
+  "SES>CMV>REJ opp=ignore same=ignore": {
+   "net": 20530,
+   "dd": -6237,
+   "halves": [
+    2534,
+    17996
+   ],
+   "win": 44,
+   "trades": 122,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 5237,
+    "2026-10": 3929,
+    "2026-11": 13336
+   },
+   "types": {
+    "Trend up": [
+     28,
+     17,
+     19564
+    ],
+    "Range": [
+     21,
+     4,
+     -7881
+    ],
+    "Mixed": [
+     35,
+     12,
+     -6736
+    ],
+    "Reversal up": [
+     10,
+     5,
+     2399
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -2086
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 46,
+    "ignored_opp": 19,
+    "closed_opp": 0,
+    "reversed": 0,
+    "handover": 0
+   }
+  },
+  "SES>CMV>REJ opp=ignore same=handover": {
+   "net": 18704,
+   "dd": -7264,
+   "halves": [
+    1373,
+    17331
+   ],
+   "win": 41,
+   "trades": 115,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 4076,
+    "2026-10": 4257,
+    "2026-11": 12343
+   },
+   "types": {
+    "Trend up": [
+     26,
+     16,
+     20289
+    ],
+    "Range": [
+     21,
+     3,
+     -9001
+    ],
+    "Mixed": [
+     32,
+     9,
+     -6206
+    ],
+    "Reversal up": [
+     8,
+     5,
+     3411
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -5059
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 45,
+    "ignored_opp": 19,
+    "closed_opp": 0,
+    "reversed": 0,
+    "handover": 8
+   }
+  },
+  "SES>CMV>REJ opp=close same=ignore": {
+   "net": 18398,
+   "dd": -5886,
+   "halves": [
+    1455,
+    16943
+   ],
+   "win": 44,
+   "trades": 123,
+   "months": {
+    "2026-08": -4956,
+    "2026-09": 5842,
+    "2026-10": 5446,
+    "2026-11": 12066
+   },
+   "types": {
+    "Trend up": [
+     28,
+     16,
+     15628
+    ],
+    "Range": [
+     21,
+     5,
+     -6672
+    ],
+    "Mixed": [
+     36,
+     13,
+     -5107
+    ],
+    "Reversal up": [
+     10,
+     5,
+     2795
+    ],
+    "Trend down": [
+     17,
+     9,
+     12670
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -916
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 46,
+    "ignored_opp": 0,
+    "closed_opp": 18,
+    "reversed": 0,
+    "handover": 0
+   }
+  },
+  "SES>CMV>REJ opp=close same=handover": {
+   "net": 15940,
+   "dd": -6828,
+   "halves": [
+    292,
+    15648
+   ],
+   "win": 40,
+   "trades": 117,
+   "months": {
+    "2026-08": -4956,
+    "2026-09": 4679,
+    "2026-10": 5144,
+    "2026-11": 11073
+   },
+   "types": {
+    "Trend up": [
+     26,
+     15,
+     16353
+    ],
+    "Range": [
+     21,
+     4,
+     -7792
+    ],
+    "Mixed": [
+     33,
+     10,
+     -4579
+    ],
+    "Reversal up": [
+     9,
+     5,
+     3177
+    ],
+    "Trend down": [
+     17,
+     9,
+     12670
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -3889
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 44,
+    "ignored_opp": 0,
+    "closed_opp": 18,
+    "reversed": 0,
+    "handover": 8
+   }
+  },
+  "SES>CMV>REJ opp=reverse same=ignore": {
+   "net": 20179,
+   "dd": -7284,
+   "halves": [
+    3113,
+    17066
+   ],
+   "win": 43,
+   "trades": 138,
+   "months": {
+    "2026-08": -6492,
+    "2026-09": 8643,
+    "2026-10": 5859,
+    "2026-11": 12169
+   },
+   "types": {
+    "Trend up": [
+     32,
+     17,
+     14551
+    ],
+    "Range": [
+     24,
+     7,
+     -4222
+    ],
+    "Mixed": [
+     38,
+     15,
+     -4771
+    ],
+    "Reversal up": [
+     12,
+     5,
+     2479
+    ],
+    "Trend down": [
+     20,
+     9,
+     11093
+    ],
+    "Reversal down": [
+     12,
+     7,
+     1049
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 49,
+    "ignored_opp": 0,
+    "closed_opp": 0,
+    "reversed": 19,
+    "handover": 0
+   }
+  },
+  "SES>CMV>REJ opp=reverse same=handover": {
+   "net": 17721,
+   "dd": -7843,
+   "halves": [
+    1950,
+    15771
+   ],
+   "win": 40,
+   "trades": 132,
+   "months": {
+    "2026-08": -6492,
+    "2026-09": 7480,
+    "2026-10": 5557,
+    "2026-11": 11176
+   },
+   "types": {
+    "Trend up": [
+     30,
+     16,
+     15276
+    ],
+    "Range": [
+     24,
+     6,
+     -5342
+    ],
+    "Mixed": [
+     35,
+     12,
+     -4243
+    ],
+    "Reversal up": [
+     11,
+     5,
+     2861
+    ],
+    "Trend down": [
+     20,
+     9,
+     11093
+    ],
+    "Reversal down": [
+     12,
+     5,
+     -1924
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 47,
+    "ignored_opp": 0,
+    "closed_opp": 0,
+    "reversed": 19,
+    "handover": 8
+   }
+  },
+  "SES>CMV>REJ opp=prio same=ignore": {
+   "net": 19363,
+   "dd": -6237,
+   "halves": [
+    2534,
+    16829
+   ],
+   "win": 45,
+   "trades": 123,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 5237,
+    "2026-10": 3929,
+    "2026-11": 12169
+   },
+   "types": {
+    "Trend up": [
+     29,
+     18,
+     18397
+    ],
+    "Range": [
+     21,
+     4,
+     -7881
+    ],
+    "Mixed": [
+     35,
+     12,
+     -6736
+    ],
+    "Reversal up": [
+     10,
+     5,
+     2399
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -2086
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 46,
+    "ignored_opp": 18,
+    "closed_opp": 0,
+    "reversed": 1,
+    "handover": 0
+   }
+  },
+  "SES>CMV>REJ opp=prio same=handover": {
+   "net": 17537,
+   "dd": -7264,
+   "halves": [
+    1373,
+    16164
+   ],
+   "win": 41,
+   "trades": 116,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 4076,
+    "2026-10": 4257,
+    "2026-11": 11176
+   },
+   "types": {
+    "Trend up": [
+     27,
+     17,
+     19122
+    ],
+    "Range": [
+     21,
+     3,
+     -9001
+    ],
+    "Mixed": [
+     32,
+     9,
+     -6206
+    ],
+    "Reversal up": [
+     8,
+     5,
+     3411
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -5059
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 45,
+    "ignored_opp": 18,
+    "closed_opp": 0,
+    "reversed": 1,
+    "handover": 8
+   }
+  },
+  "CMV>SES>REJ opp=ignore same=ignore": {
+   "net": 21995,
+   "dd": -6835,
+   "halves": [
+    2630,
+    19365
+   ],
+   "win": 46,
+   "trades": 125,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 5333,
+    "2026-10": 5298,
+    "2026-11": 13336
+   },
+   "types": {
+    "Trend up": [
+     28,
+     17,
+     20258
+    ],
+    "Range": [
+     21,
+     5,
+     -6512
+    ],
+    "Mixed": [
+     35,
+     12,
+     -6736
+    ],
+    "Reversal up": [
+     13,
+     8,
+     1801
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -2086
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 43,
+    "ignored_opp": 19,
+    "closed_opp": 0,
+    "reversed": 0,
+    "handover": 0
+   }
+  },
+  "CMV>SES>REJ opp=ignore same=handover": {
+   "net": 18704,
+   "dd": -7264,
+   "halves": [
+    1373,
+    17331
+   ],
+   "win": 41,
+   "trades": 115,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 4076,
+    "2026-10": 4257,
+    "2026-11": 12343
+   },
+   "types": {
+    "Trend up": [
+     26,
+     16,
+     20289
+    ],
+    "Range": [
+     21,
+     3,
+     -9001
+    ],
+    "Mixed": [
+     32,
+     9,
+     -6206
+    ],
+    "Reversal up": [
+     8,
+     5,
+     3411
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -5059
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 42,
+    "ignored_opp": 19,
+    "closed_opp": 0,
+    "reversed": 0,
+    "handover": 11
+   }
+  },
+  "CMV>SES>REJ opp=close same=ignore": {
+   "net": 19863,
+   "dd": -6484,
+   "halves": [
+    1551,
+    18312
+   ],
+   "win": 46,
+   "trades": 126,
+   "months": {
+    "2026-08": -4956,
+    "2026-09": 5938,
+    "2026-10": 6815,
+    "2026-11": 12066
+   },
+   "types": {
+    "Trend up": [
+     28,
+     16,
+     16322
+    ],
+    "Range": [
+     21,
+     6,
+     -5303
+    ],
+    "Mixed": [
+     36,
+     13,
+     -5107
+    ],
+    "Reversal up": [
+     13,
+     8,
+     2197
+    ],
+    "Trend down": [
+     17,
+     9,
+     12670
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -916
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 43,
+    "ignored_opp": 0,
+    "closed_opp": 18,
+    "reversed": 0,
+    "handover": 0
+   }
+  },
+  "CMV>SES>REJ opp=close same=handover": {
+   "net": 15940,
+   "dd": -6828,
+   "halves": [
+    292,
+    15648
+   ],
+   "win": 40,
+   "trades": 117,
+   "months": {
+    "2026-08": -4956,
+    "2026-09": 4679,
+    "2026-10": 5144,
+    "2026-11": 11073
+   },
+   "types": {
+    "Trend up": [
+     26,
+     15,
+     16353
+    ],
+    "Range": [
+     21,
+     4,
+     -7792
+    ],
+    "Mixed": [
+     33,
+     10,
+     -4579
+    ],
+    "Reversal up": [
+     9,
+     5,
+     3177
+    ],
+    "Trend down": [
+     17,
+     9,
+     12670
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -3889
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 41,
+    "ignored_opp": 0,
+    "closed_opp": 18,
+    "reversed": 0,
+    "handover": 11
+   }
+  },
+  "CMV>SES>REJ opp=reverse same=ignore": {
+   "net": 21644,
+   "dd": -7882,
+   "halves": [
+    3209,
+    18435
+   ],
+   "win": 45,
+   "trades": 141,
+   "months": {
+    "2026-08": -6492,
+    "2026-09": 8739,
+    "2026-10": 7228,
+    "2026-11": 12169
+   },
+   "types": {
+    "Trend up": [
+     32,
+     17,
+     15245
+    ],
+    "Range": [
+     24,
+     8,
+     -2853
+    ],
+    "Mixed": [
+     38,
+     15,
+     -4771
+    ],
+    "Reversal up": [
+     15,
+     8,
+     1881
+    ],
+    "Trend down": [
+     20,
+     9,
+     11093
+    ],
+    "Reversal down": [
+     12,
+     7,
+     1049
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 46,
+    "ignored_opp": 0,
+    "closed_opp": 0,
+    "reversed": 19,
+    "handover": 0
+   }
+  },
+  "CMV>SES>REJ opp=reverse same=handover": {
+   "net": 17721,
+   "dd": -7843,
+   "halves": [
+    1950,
+    15771
+   ],
+   "win": 40,
+   "trades": 132,
+   "months": {
+    "2026-08": -6492,
+    "2026-09": 7480,
+    "2026-10": 5557,
+    "2026-11": 11176
+   },
+   "types": {
+    "Trend up": [
+     30,
+     16,
+     15276
+    ],
+    "Range": [
+     24,
+     6,
+     -5342
+    ],
+    "Mixed": [
+     35,
+     12,
+     -4243
+    ],
+    "Reversal up": [
+     11,
+     5,
+     2861
+    ],
+    "Trend down": [
+     20,
+     9,
+     11093
+    ],
+    "Reversal down": [
+     12,
+     5,
+     -1924
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 44,
+    "ignored_opp": 0,
+    "closed_opp": 0,
+    "reversed": 19,
+    "handover": 11
+   }
+  },
+  "CMV>SES>REJ opp=prio same=ignore": {
+   "net": 21299,
+   "dd": -6449,
+   "halves": [
+    3101,
+    18198
+   ],
+   "win": 47,
+   "trades": 127,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 5804,
+    "2026-10": 5298,
+    "2026-11": 12169
+   },
+   "types": {
+    "Trend up": [
+     29,
+     18,
+     19091
+    ],
+    "Range": [
+     21,
+     5,
+     -6512
+    ],
+    "Mixed": [
+     36,
+     13,
+     -6265
+    ],
+    "Reversal up": [
+     13,
+     8,
+     1801
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -2086
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 43,
+    "ignored_opp": 17,
+    "closed_opp": 0,
+    "reversed": 2,
+    "handover": 0
+   }
+  },
+  "CMV>SES>REJ opp=prio same=handover": {
+   "net": 18008,
+   "dd": -6793,
+   "halves": [
+    1844,
+    16164
+   ],
+   "win": 42,
+   "trades": 117,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 4547,
+    "2026-10": 4257,
+    "2026-11": 11176
+   },
+   "types": {
+    "Trend up": [
+     27,
+     17,
+     19122
+    ],
+    "Range": [
+     21,
+     3,
+     -9001
+    ],
+    "Mixed": [
+     33,
+     10,
+     -5735
+    ],
+    "Reversal up": [
+     8,
+     5,
+     3411
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -5059
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 42,
+    "ignored_opp": 17,
+    "closed_opp": 0,
+    "reversed": 2,
+    "handover": 11
+   }
+  },
+  "REJ>SES>CMV opp=ignore same=ignore": {
+   "net": 19410,
+   "dd": -6237,
+   "halves": [
+    2534,
+    16876
+   ],
+   "win": 43,
+   "trades": 122,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 5237,
+    "2026-10": 3929,
+    "2026-11": 12216
+   },
+   "types": {
+    "Trend up": [
+     28,
+     17,
+     19564
+    ],
+    "Range": [
+     21,
+     3,
+     -9001
+    ],
+    "Mixed": [
+     35,
+     12,
+     -6736
+    ],
+    "Reversal up": [
+     10,
+     5,
+     2399
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -2086
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 46,
+    "ignored_opp": 19,
+    "closed_opp": 0,
+    "reversed": 0,
+    "handover": 0
+   }
+  },
+  "REJ>SES>CMV opp=ignore same=handover": {
+   "net": 18704,
+   "dd": -7264,
+   "halves": [
+    1373,
+    17331
+   ],
+   "win": 41,
+   "trades": 115,
+   "months": {
+    "2026-08": -1972,
+    "2026-09": 4076,
+    "2026-10": 4257,
+    "2026-11": 12343
+   },
+   "types": {
+    "Trend up": [
+     26,
+     16,
+     20289
+    ],
+    "Range": [
+     21,
+     3,
+     -9001
+    ],
+    "Mixed": [
+     32,
+     9,
+     -6206
+    ],
+    "Reversal up": [
+     8,
+     5,
+     3411
+    ],
+    "Trend down": [
+     17,
+     10,
+     15270
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -5059
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 46,
+    "ignored_opp": 19,
+    "closed_opp": 0,
+    "reversed": 0,
+    "handover": 7
+   }
+  },
+  "REJ>SES>CMV opp=close same=ignore": {
+   "net": 17278,
+   "dd": -5886,
+   "halves": [
+    1455,
+    15823
+   ],
+   "win": 43,
+   "trades": 123,
+   "months": {
+    "2026-08": -4956,
+    "2026-09": 5842,
+    "2026-10": 5446,
+    "2026-11": 10946
+   },
+   "types": {
+    "Trend up": [
+     28,
+     16,
+     15628
+    ],
+    "Range": [
+     21,
+     4,
+     -7792
+    ],
+    "Mixed": [
+     36,
+     13,
+     -5107
+    ],
+    "Reversal up": [
+     10,
+     5,
+     2795
+    ],
+    "Trend down": [
+     17,
+     9,
+     12670
+    ],
+    "Reversal down": [
+     11,
+     6,
+     -916
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 46,
+    "ignored_opp": 0,
+    "closed_opp": 18,
+    "reversed": 0,
+    "handover": 0
+   }
+  },
+  "REJ>SES>CMV opp=close same=handover": {
+   "net": 15940,
+   "dd": -6828,
+   "halves": [
+    292,
+    15648
+   ],
+   "win": 40,
+   "trades": 117,
+   "months": {
+    "2026-08": -4956,
+    "2026-09": 4679,
+    "2026-10": 5144,
+    "2026-11": 11073
+   },
+   "types": {
+    "Trend up": [
+     26,
+     15,
+     16353
+    ],
+    "Range": [
+     21,
+     4,
+     -7792
+    ],
+    "Mixed": [
+     33,
+     10,
+     -4579
+    ],
+    "Reversal up": [
+     9,
+     5,
+     3177
+    ],
+    "Trend down": [
+     17,
+     9,
+     12670
+    ],
+    "Reversal down": [
+     11,
+     4,
+     -3889
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 45,
+    "ignored_opp": 0,
+    "closed_opp": 18,
+    "reversed": 0,
+    "handover": 7
+   }
+  },
+  "REJ>SES>CMV opp=reverse same=ignore": {
+   "net": 19059,
+   "dd": -7284,
+   "halves": [
+    3113,
+    15946
+   ],
+   "win": 43,
+   "trades": 138,
+   "months": {
+    "2026-08": -6492,
+    "2026-09": 8643,
+    "2026-10": 5859,
+    "2026-11": 11049
+   },
+   "types": {
+    "Trend up": [
+     32,
+     17,
+     14551
+    ],
+    "Range": [
+     24,
+     6,
+     -5342
+    ],
+    "Mixed": [
+     38,
+     15,
+     -4771
+    ],
+    "Reversal up": [
+     12,
+     5,
+     2479
+    ],
+    "Trend down": [
+     20,
+     9,
+     11093
+    ],
+    "Reversal down": [
+     12,
+     7,
+     1049
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 49,
+    "ignored_opp": 0,
+    "closed_opp": 0,
+    "reversed": 19,
+    "handover": 0
+   }
+  },
+  "REJ>SES>CMV opp=reverse same=handover": {
+   "net": 17721,
+   "dd": -7843,
+   "halves": [
+    1950,
+    15771
+   ],
+   "win": 40,
+   "trades": 132,
+   "months": {
+    "2026-08": -6492,
+    "2026-09": 7480,
+    "2026-10": 5557,
+    "2026-11": 11176
+   },
+   "types": {
+    "Trend up": [
+     30,
+     16,
+     15276
+    ],
+    "Range": [
+     24,
+     6,
+     -5342
+    ],
+    "Mixed": [
+     35,
+     12,
+     -4243
+    ],
+    "Reversal up": [
+     11,
+     5,
+     2861
+    ],
+    "Trend down": [
+     20,
+     9,
+     11093
+    ],
+    "Reversal down": [
+     12,
+     5,
+     -1924
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 48,
+    "ignored_opp": 0,
+    "closed_opp": 0,
+    "reversed": 19,
+    "handover": 7
+   }
+  },
+  "REJ>SES>CMV opp=prio same=ignore": {
+   "net": 20190,
+   "dd": -7284,
+   "halves": [
+    3113,
+    17077
+   ],
+   "win": 43,
+   "trades": 136,
+   "months": {
+    "2026-08": -6492,
+    "2026-09": 8643,
+    "2026-10": 5823,
+    "2026-11": 12216
+   },
+   "types": {
+    "Trend up": [
+     31,
+     16,
+     15718
+    ],
+    "Range": [
+     24,
+     6,
+     -5342
+    ],
+    "Mixed": [
+     38,
+     15,
+     -4771
+    ],
+    "Reversal up": [
+     11,
+     5,
+     2443
+    ],
+    "Trend down": [
+     20,
+     9,
+     11093
+    ],
+    "Reversal down": [
+     12,
+     7,
+     1049
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 49,
+    "ignored_opp": 2,
+    "closed_opp": 0,
+    "reversed": 17,
+    "handover": 0
+   }
+  },
+  "REJ>SES>CMV opp=prio same=handover": {
+   "net": 18852,
+   "dd": -7843,
+   "halves": [
+    1950,
+    16902
+   ],
+   "win": 40,
+   "trades": 130,
+   "months": {
+    "2026-08": -6492,
+    "2026-09": 7480,
+    "2026-10": 5521,
+    "2026-11": 12343
+   },
+   "types": {
+    "Trend up": [
+     29,
+     15,
+     16443
+    ],
+    "Range": [
+     24,
+     6,
+     -5342
+    ],
+    "Mixed": [
+     35,
+     12,
+     -4243
+    ],
+    "Reversal up": [
+     10,
+     5,
+     2825
+    ],
+    "Trend down": [
+     20,
+     9,
+     11093
+    ],
+    "Reversal down": [
+     12,
+     5,
+     -1924
+    ]
+   },
+   "d17": 638,
+   "log": {
+    "ignored_same": 48,
+    "ignored_opp": 2,
+    "closed_opp": 0,
+    "reversed": 17,
+    "handover": 7
+   }
+  },
+  "STACK SES>REJ>CMV opp=ignore": {
+   "net": 36514,
+   "dd": -6377,
+   "halves": [
+    9111,
+    27403
+   ],
+   "win": 51,
+   "trades": 168,
+   "months": {
+    "2026-08": -2147,
+    "2026-09": 11989,
+    "2026-10": 5779,
+    "2026-11": 20893
+   },
+   "types": {
+    "Trend up": [
+     53,
+     35,
+     28376
+    ],
+    "Range": [
+     25,
+     5,
+     -9120
+    ],
+    "Mixed": [
+     40,
+     16,
+     -3736
+    ],
+    "Reversal up": [
+     19,
+     13,
+     4119
+    ],
+    "Trend down": [
+     18,
+     11,
+     21897
+    ],
+    "Reversal down": [
+     13,
+     6,
+     -5022
+    ]
+   },
+   "d17": 946,
+   "log": {
+    "stacked": 53,
+    "ignored_opp": 19,
+    "reversed": 0,
+    "closed_opp": 0,
+    "full": 0
+   }
+  },
+  "STACK SES>REJ>CMV opp=close": {
+   "net": 33272,
+   "dd": -5941,
+   "halves": [
+    8372,
+    24900
+   ],
+   "win": 50,
+   "trades": 169,
+   "months": {
+    "2026-08": -5131,
+    "2026-09": 12934,
+    "2026-10": 7116,
+    "2026-11": 18353
+   },
+   "types": {
+    "Trend up": [
+     53,
+     33,
+     23170
+    ],
+    "Range": [
+     25,
+     6,
+     -7911
+    ],
+    "Mixed": [
+     41,
+     17,
+     -1767
+    ],
+    "Reversal up": [
+     19,
+     13,
+     4335
+    ],
+    "Trend down": [
+     18,
+     10,
+     19297
+    ],
+    "Reversal down": [
+     13,
+     6,
+     -3852
+    ]
+   },
+   "d17": 946,
+   "log": {
+    "stacked": 52,
+    "ignored_opp": 0,
+    "reversed": 0,
+    "closed_opp": 18,
+    "full": 0
+   }
+  },
+  "STACK SES>REJ>CMV opp=reverse": {
+   "net": 35045,
+   "dd": -7129,
+   "halves": [
+    10115,
+    24930
+   ],
+   "win": 49,
+   "trades": 187,
+   "months": {
+    "2026-08": -6667,
+    "2026-09": 15820,
+    "2026-10": 7436,
+    "2026-11": 18456
+   },
+   "types": {
+    "Trend up": [
+     57,
+     34,
+     22093
+    ],
+    "Range": [
+     29,
+     8,
+     -5554
+    ],
+    "Mixed": [
+     45,
+     20,
+     -1346
+    ],
+    "Reversal up": [
+     21,
+     13,
+     4019
+    ],
+    "Trend down": [
+     21,
+     10,
+     17720
+    ],
+    "Reversal down": [
+     14,
+     7,
+     -1887
+    ]
+   },
+   "d17": 946,
+   "log": {
+    "stacked": 55,
+    "ignored_opp": 0,
+    "reversed": 19,
+    "closed_opp": 0,
+    "full": 0
+   }
+  },
+  "STACK SES>REJ>CMV opp=prio": {
+   "net": 34080,
+   "dd": -6723,
+   "halves": [
+    7804,
+    26276
+   ],
+   "win": 49,
+   "trades": 172,
+   "months": {
+    "2026-08": -2493,
+    "2026-09": 11028,
+    "2026-10": 4652,
+    "2026-11": 20893
+   },
+   "types": {
+    "Trend up": [
+     55,
+     35,
+     27501
+    ],
+    "Range": [
+     26,
+     4,
+     -10333
+    ],
+    "Mixed": [
+     41,
+     16,
+     -4082
+    ],
+    "Reversal up": [
+     19,
+     13,
+     4119
+    ],
+    "Trend down": [
+     18,
+     11,
+     21897
+    ],
+    "Reversal down": [
+     13,
+     6,
+     -5022
+    ]
+   },
+   "d17": 946,
+   "log": {
+    "stacked": 53,
+    "ignored_opp": 15,
+    "reversed": 4,
+    "closed_opp": 0,
+    "full": 0
+   }
+  },
+  "STACK SES>CMV>REJ opp=prio": {
+   "net": 36514,
+   "dd": -6377,
+   "halves": [
+    9111,
+    27403
+   ],
+   "win": 51,
+   "trades": 168,
+   "months": {
+    "2026-08": -2147,
+    "2026-09": 11989,
+    "2026-10": 5779,
+    "2026-11": 20893
+   },
+   "types": {
+    "Trend up": [
+     53,
+     35,
+     28376
+    ],
+    "Range": [
+     25,
+     5,
+     -9120
+    ],
+    "Mixed": [
+     40,
+     16,
+     -3736
+    ],
+    "Reversal up": [
+     19,
+     13,
+     4119
+    ],
+    "Trend down": [
+     18,
+     11,
+     21897
+    ],
+    "Reversal down": [
+     13,
+     6,
+     -5022
+    ]
+   },
+   "d17": 946,
+   "log": {
+    "stacked": 53,
+    "ignored_opp": 19,
+    "reversed": 0,
+    "closed_opp": 0,
+    "full": 0
+   }
+  },
+  "STACK CMV>SES>REJ opp=prio": {
+   "net": 34548,
+   "dd": -5906,
+   "halves": [
+    9582,
+    24966
+   ],
+   "win": 51,
+   "trades": 170,
+   "months": {
+    "2026-08": -2147,
+    "2026-09": 12460,
+    "2026-10": 5779,
+    "2026-11": 18456
+   },
+   "types": {
+    "Trend up": [
+     54,
+     35,
+     25939
+    ],
+    "Range": [
+     25,
+     5,
+     -9120
+    ],
+    "Mixed": [
+     41,
+     17,
+     -3265
+    ],
+    "Reversal up": [
+     19,
+     13,
+     4119
+    ],
+    "Trend down": [
+     18,
+     11,
+     21897
+    ],
+    "Reversal down": [
+     13,
+     6,
+     -5022
+    ]
+   },
+   "d17": 946,
+   "log": {
+    "stacked": 53,
+    "ignored_opp": 17,
+    "reversed": 2,
+    "closed_opp": 0,
+    "full": 0
+   }
+  },
+  "STACK REJ>SES>CMV opp=prio": {
+   "net": 37446,
+   "dd": -7129,
+   "halves": [
+    10115,
+    27331
+   ],
+   "win": 50,
+   "trades": 185,
+   "months": {
+    "2026-08": -6667,
+    "2026-09": 15820,
+    "2026-10": 7400,
+    "2026-11": 20893
+   },
+   "types": {
+    "Trend up": [
+     56,
+     34,
+     24530
+    ],
+    "Range": [
+     29,
+     8,
+     -5554
+    ],
+    "Mixed": [
+     45,
+     20,
+     -1346
+    ],
+    "Reversal up": [
+     20,
+     13,
+     3983
+    ],
+    "Trend down": [
+     21,
+     10,
+     17720
+    ],
+    "Reversal down": [
+     14,
+     7,
+     -1887
+    ]
+   },
+   "d17": 946,
+   "log": {
+    "stacked": 55,
+    "ignored_opp": 2,
+    "reversed": 17,
+    "closed_opp": 0,
+    "full": 0
+   }
+  }
+ },
+ "best": "STACK REJ>SES>CMV opp=prio",
+ "best_trades": [
+  {
+   "opened": "2026-08-10 14:30",
+   "closed": "2026-08-10 14:45",
+   "side": "LONG",
+   "entry": 7297.0,
+   "exit": 7273.0,
+   "pts": -24.0,
+   "net_inr": -301,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-08-10 14:45",
+   "closed": "2026-08-10 16:15",
+   "side": "SHORT",
+   "entry": 7273.0,
+   "exit": 7311.0,
+   "pts": -38.0,
+   "net_inr": -441,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-11 16:45",
+   "closed": "2026-08-11 23:15",
+   "side": "SHORT",
+   "entry": 7500.0,
+   "exit": 7585.0,
+   "pts": -85.0,
+   "net_inr": -911,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-08-12 12:45",
+   "closed": "2026-08-12 14:30",
+   "side": "LONG",
+   "entry": 7635.0,
+   "exit": 7590.0,
+   "pts": -45.0,
+   "net_inr": -511,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-12 15:00",
+   "closed": "2026-08-12 23:15",
+   "side": "SHORT",
+   "entry": 7540.0,
+   "exit": 7592.0,
+   "pts": -52.0,
+   "net_inr": -581,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-08-13 12:30",
+   "closed": "2026-08-13 23:15",
+   "side": "SHORT",
+   "entry": 7568.0,
+   "exit": 7573.0,
+   "pts": -5.0,
+   "net_inr": -111,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-13 14:15",
+   "closed": "2026-08-13 20:45",
+   "side": "SHORT",
+   "entry": 7519.0,
+   "exit": 7520.0,
+   "pts": -1.0,
+   "net_inr": -71,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-08-14 11:30",
+   "closed": "2026-08-14 14:00",
+   "side": "LONG",
+   "entry": 7586.0,
+   "exit": 7594.7,
+   "pts": 8.7,
+   "net_inr": 26,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-08-14 16:30",
+   "closed": "2026-08-14 23:15",
+   "side": "SHORT",
+   "entry": 7508.0,
+   "exit": 7579.0,
+   "pts": -71.0,
+   "net_inr": -771,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-08-17 14:30",
+   "closed": "2026-08-17 23:15",
+   "side": "LONG",
+   "entry": 7636.0,
+   "exit": 7757.0,
+   "pts": 121.0,
+   "net_inr": 1149,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-08-18 11:45",
+   "closed": "2026-08-18 13:00",
+   "side": "LONG",
+   "entry": 7876.0,
+   "exit": 7812.1,
+   "pts": -63.9,
+   "net_inr": -701,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-08-18 13:30",
+   "closed": "2026-08-18 23:15",
+   "side": "LONG",
+   "entry": 7857.0,
+   "exit": 7887.0,
+   "pts": 30.0,
+   "net_inr": 238,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-19 11:45",
+   "closed": "2026-08-19 12:00",
+   "side": "LONG",
+   "entry": 7932.0,
+   "exit": 7904.0,
+   "pts": -28.0,
+   "net_inr": -342,
+   "rules": "CMV",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-08-19 12:00",
+   "closed": "2026-08-19 14:45",
+   "side": "SHORT",
+   "entry": 7904.0,
+   "exit": 7942.0,
+   "pts": -38.0,
+   "net_inr": -442,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-19 14:45",
+   "closed": "2026-08-19 15:05",
+   "side": "LONG",
+   "entry": 7931.0,
+   "exit": 7885.3,
+   "pts": -45.7,
+   "net_inr": -519,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-08-19 18:15",
+   "closed": "2026-08-19 23:15",
+   "side": "SHORT",
+   "entry": 7829.0,
+   "exit": 7883.0,
+   "pts": -54.0,
+   "net_inr": -602,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-08-20 15:30",
+   "closed": "2026-08-20 17:30",
+   "side": "LONG",
+   "entry": 7999.0,
+   "exit": 8031.5,
+   "pts": 32.5,
+   "net_inr": 263,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-08-20 18:00",
+   "closed": "2026-08-20 18:15",
+   "side": "LONG",
+   "entry": 8043.0,
+   "exit": 7994.6,
+   "pts": -48.4,
+   "net_inr": -546,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-08-20 14:00",
+   "closed": "2026-08-20 18:15",
+   "side": "LONG",
+   "entry": 7951.0,
+   "exit": 7986.0,
+   "pts": 35.0,
+   "net_inr": 288,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-08-20 18:15",
+   "closed": "2026-08-20 23:15",
+   "side": "SHORT",
+   "entry": 7986.0,
+   "exit": 7991.0,
+   "pts": -5.0,
+   "net_inr": -112,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-21 14:00",
+   "closed": "2026-08-21 15:45",
+   "side": "SHORT",
+   "entry": 7939.0,
+   "exit": 7994.0,
+   "pts": -55.0,
+   "net_inr": -612,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-21 15:45",
+   "closed": "2026-08-21 23:15",
+   "side": "LONG",
+   "entry": 8025.0,
+   "exit": 8007.0,
+   "pts": -18.0,
+   "net_inr": -242,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-08-24 13:00",
+   "closed": "2026-08-24 14:30",
+   "side": "LONG",
+   "entry": 7888.0,
+   "exit": 7864.0,
+   "pts": -24.0,
+   "net_inr": -302,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-24 15:30",
+   "closed": "2026-08-24 23:15",
+   "side": "SHORT",
+   "entry": 7859.0,
+   "exit": 7851.0,
+   "pts": 8.0,
+   "net_inr": 18,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-08-25 14:00",
+   "closed": "2026-08-25 17:45",
+   "side": "SHORT",
+   "entry": 7789.0,
+   "exit": 7676.0,
+   "pts": 113.0,
+   "net_inr": 1069,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-08-25 17:45",
+   "closed": "2026-08-25 18:45",
+   "side": "LONG",
+   "entry": 7676.0,
+   "exit": 7628.0,
+   "pts": -48.0,
+   "net_inr": -541,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-26 22:30",
+   "closed": "2026-08-26 23:15",
+   "side": "SHORT",
+   "entry": 7677.0,
+   "exit": 7677.0,
+   "pts": -0.0,
+   "net_inr": -61,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-27 13:00",
+   "closed": "2026-08-27 23:15",
+   "side": "LONG",
+   "entry": 7563.0,
+   "exit": 7679.0,
+   "pts": 116.0,
+   "net_inr": 1099,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-27 14:45",
+   "closed": "2026-08-27 23:15",
+   "side": "LONG",
+   "entry": 7655.0,
+   "exit": 7679.0,
+   "pts": 24.0,
+   "net_inr": 179,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-08-28 12:45",
+   "closed": "2026-08-28 13:15",
+   "side": "LONG",
+   "entry": 7677.0,
+   "exit": 7652.0,
+   "pts": -25.0,
+   "net_inr": -311,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-28 16:15",
+   "closed": "2026-08-28 18:45",
+   "side": "LONG",
+   "entry": 7721.0,
+   "exit": 7639.0,
+   "pts": -82.0,
+   "net_inr": -881,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-08-31 11:30",
+   "closed": "2026-08-31 14:15",
+   "side": "SHORT",
+   "entry": 7882.0,
+   "exit": 7925.0,
+   "pts": -43.0,
+   "net_inr": -492,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-08-31 14:15",
+   "closed": "2026-08-31 23:15",
+   "side": "LONG",
+   "entry": 7926.0,
+   "exit": 7873.0,
+   "pts": -53.0,
+   "net_inr": -592,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-01 11:45",
+   "closed": "2026-09-01 12:00",
+   "side": "LONG",
+   "entry": 7909.0,
+   "exit": 7869.0,
+   "pts": -40.0,
+   "net_inr": -462,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-01 13:45",
+   "closed": "2026-09-01 21:45",
+   "side": "LONG",
+   "entry": 7953.0,
+   "exit": 7996.2,
+   "pts": 43.2,
+   "net_inr": 370,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-01 21:45",
+   "closed": "2026-09-01 21:55",
+   "side": "LONG",
+   "entry": 8019.0,
+   "exit": 8050.1,
+   "pts": 31.1,
+   "net_inr": 249,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-01 22:00",
+   "closed": "2026-09-01 22:40",
+   "side": "LONG",
+   "entry": 8078.0,
+   "exit": 8115.5,
+   "pts": 37.5,
+   "net_inr": 313,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-01 13:45",
+   "closed": "2026-09-01 23:15",
+   "side": "LONG",
+   "entry": 7953.0,
+   "exit": 8130.0,
+   "pts": 177.0,
+   "net_inr": 1708,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-01 22:45",
+   "closed": "2026-09-01 23:15",
+   "side": "LONG",
+   "entry": 8106.0,
+   "exit": 8130.0,
+   "pts": 24.0,
+   "net_inr": 178,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-03 12:45",
+   "closed": "2026-09-03 13:45",
+   "side": "LONG",
+   "entry": 8042.0,
+   "exit": 7979.0,
+   "pts": -63.0,
+   "net_inr": -692,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-03 16:15",
+   "closed": "2026-09-03 16:45",
+   "side": "LONG",
+   "entry": 8155.0,
+   "exit": 8108.0,
+   "pts": -47.0,
+   "net_inr": -532,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-09-03 16:45",
+   "closed": "2026-09-03 23:15",
+   "side": "SHORT",
+   "entry": 8108.0,
+   "exit": 8088.0,
+   "pts": 20.0,
+   "net_inr": 138,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-04 18:15",
+   "closed": "2026-09-04 18:30",
+   "side": "LONG",
+   "entry": 8039.0,
+   "exit": 8017.0,
+   "pts": -22.0,
+   "net_inr": -282,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-04 18:30",
+   "closed": "2026-09-04 20:00",
+   "side": "SHORT",
+   "entry": 7999.0,
+   "exit": 8000.0,
+   "pts": -1.0,
+   "net_inr": -72,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-07 10:15",
+   "closed": "2026-09-07 13:40",
+   "side": "LONG",
+   "entry": 8196.0,
+   "exit": 8179.6,
+   "pts": -16.4,
+   "net_inr": -226,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-07 14:00",
+   "closed": "2026-09-07 14:15",
+   "side": "SHORT",
+   "entry": 8127.0,
+   "exit": 8158.0,
+   "pts": -31.0,
+   "net_inr": -372,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-09-07 16:30",
+   "closed": "2026-09-07 18:40",
+   "side": "LONG",
+   "entry": 8208.0,
+   "exit": 8237.3,
+   "pts": 29.3,
+   "net_inr": 231,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-07 14:15",
+   "closed": "2026-09-07 23:15",
+   "side": "LONG",
+   "entry": 8158.0,
+   "exit": 8211.0,
+   "pts": 53.0,
+   "net_inr": 468,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-07 18:45",
+   "closed": "2026-09-07 23:15",
+   "side": "LONG",
+   "entry": 8238.0,
+   "exit": 8229.6,
+   "pts": -8.4,
+   "net_inr": -146,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-08 11:00",
+   "closed": "2026-09-08 11:25",
+   "side": "LONG",
+   "entry": 8265.0,
+   "exit": 8286.3,
+   "pts": 21.3,
+   "net_inr": 151,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-08 11:30",
+   "closed": "2026-09-08 11:50",
+   "side": "LONG",
+   "entry": 8293.0,
+   "exit": 8317.6,
+   "pts": 24.6,
+   "net_inr": 184,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-08 12:45",
+   "closed": "2026-09-08 14:30",
+   "side": "LONG",
+   "entry": 8346.0,
+   "exit": 8372.5,
+   "pts": 26.5,
+   "net_inr": 202,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-08 14:00",
+   "closed": "2026-09-08 22:45",
+   "side": "LONG",
+   "entry": 8371.0,
+   "exit": 8216.0,
+   "pts": -155.0,
+   "net_inr": -1612,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-09 11:45",
+   "closed": "2026-09-09 15:15",
+   "side": "LONG",
+   "entry": 8406.0,
+   "exit": 8454.2,
+   "pts": 48.2,
+   "net_inr": 419,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-09 14:15",
+   "closed": "2026-09-09 22:00",
+   "side": "LONG",
+   "entry": 8466.0,
+   "exit": 8541.0,
+   "pts": 75.0,
+   "net_inr": 687,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-09-09 15:15",
+   "closed": "2026-09-09 22:00",
+   "side": "LONG",
+   "entry": 8488.0,
+   "exit": 8541.0,
+   "pts": 53.0,
+   "net_inr": 467,
+   "rules": "CMV",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-09-09 22:00",
+   "closed": "2026-09-09 23:15",
+   "side": "SHORT",
+   "entry": 8541.0,
+   "exit": 8509.0,
+   "pts": 32.0,
+   "net_inr": 257,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-10 14:15",
+   "closed": "2026-09-10 16:15",
+   "side": "LONG",
+   "entry": 8602.0,
+   "exit": 8616.6,
+   "pts": 14.6,
+   "net_inr": 83,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-10 17:30",
+   "closed": "2026-09-10 17:40",
+   "side": "LONG",
+   "entry": 8701.0,
+   "exit": 8746.1,
+   "pts": 45.1,
+   "net_inr": 388,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-10 17:45",
+   "closed": "2026-09-10 18:00",
+   "side": "LONG",
+   "entry": 8761.0,
+   "exit": 8808.9,
+   "pts": 47.9,
+   "net_inr": 416,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-10 21:15",
+   "closed": "2026-09-10 21:25",
+   "side": "LONG",
+   "entry": 8864.0,
+   "exit": 8916.5,
+   "pts": 52.5,
+   "net_inr": 461,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-10 12:30",
+   "closed": "2026-09-10 23:15",
+   "side": "LONG",
+   "entry": 8503.0,
+   "exit": 8960.0,
+   "pts": 457.0,
+   "net_inr": 4507,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-10 13:45",
+   "closed": "2026-09-10 23:15",
+   "side": "LONG",
+   "entry": 8579.0,
+   "exit": 8960.0,
+   "pts": 381.0,
+   "net_inr": 3747,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-10 21:30",
+   "closed": "2026-09-10 23:15",
+   "side": "LONG",
+   "entry": 8970.0,
+   "exit": 8960.0,
+   "pts": -10.0,
+   "net_inr": -164,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-11 12:15",
+   "closed": "2026-09-11 14:00",
+   "side": "LONG",
+   "entry": 8915.0,
+   "exit": 8857.0,
+   "pts": -58.0,
+   "net_inr": -643,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-11 14:00",
+   "closed": "2026-09-11 23:15",
+   "side": "SHORT",
+   "entry": 8849.0,
+   "exit": 8779.0,
+   "pts": 70.0,
+   "net_inr": 637,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-14 17:15",
+   "closed": "2026-09-14 18:10",
+   "side": "LONG",
+   "entry": 9004.0,
+   "exit": 9060.1,
+   "pts": 56.1,
+   "net_inr": 497,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-14 18:15",
+   "closed": "2026-09-14 20:45",
+   "side": "LONG",
+   "entry": 9086.0,
+   "exit": 8970.0,
+   "pts": -116.0,
+   "net_inr": -1224,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-15 10:00",
+   "closed": "2026-09-15 13:00",
+   "side": "LONG",
+   "entry": 9036.0,
+   "exit": 9033.0,
+   "pts": -3.0,
+   "net_inr": -94,
+   "rules": "CMV",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-09-15 13:00",
+   "closed": "2026-09-15 13:30",
+   "side": "SHORT",
+   "entry": 9033.0,
+   "exit": 9067.0,
+   "pts": -34.0,
+   "net_inr": -404,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-15 13:45",
+   "closed": "2026-09-15 18:30",
+   "side": "LONG",
+   "entry": 9079.0,
+   "exit": 8982.0,
+   "pts": -97.0,
+   "net_inr": -1034,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-15 13:45",
+   "closed": "2026-09-15 16:30",
+   "side": "LONG",
+   "entry": 9079.0,
+   "exit": 9051.4,
+   "pts": -27.6,
+   "net_inr": -340,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-15 19:15",
+   "closed": "2026-09-15 20:25",
+   "side": "LONG",
+   "entry": 9085.0,
+   "exit": 9133.5,
+   "pts": 48.5,
+   "net_inr": 421,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-15 20:45",
+   "closed": "2026-09-15 22:30",
+   "side": "LONG",
+   "entry": 9164.0,
+   "exit": 9214.2,
+   "pts": 50.2,
+   "net_inr": 438,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-15 22:30",
+   "closed": "2026-09-15 22:45",
+   "side": "LONG",
+   "entry": 9241.0,
+   "exit": 9286.8,
+   "pts": 45.8,
+   "net_inr": 394,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-15 19:00",
+   "closed": "2026-09-15 23:15",
+   "side": "LONG",
+   "entry": 9060.0,
+   "exit": 9262.0,
+   "pts": 202.0,
+   "net_inr": 1956,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-15 22:45",
+   "closed": "2026-09-15 23:15",
+   "side": "LONG",
+   "entry": 9279.0,
+   "exit": 9262.0,
+   "pts": -17.0,
+   "net_inr": -234,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-09-16 13:30",
+   "closed": "2026-09-16 16:45",
+   "side": "LONG",
+   "entry": 9120.0,
+   "exit": 9068.0,
+   "pts": -52.0,
+   "net_inr": -584,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-16 17:30",
+   "closed": "2026-09-16 23:15",
+   "side": "SHORT",
+   "entry": 9060.0,
+   "exit": 8937.0,
+   "pts": 123.0,
+   "net_inr": 1166,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-17 13:15",
+   "closed": "2026-09-17 17:30",
+   "side": "LONG",
+   "entry": 8893.0,
+   "exit": 8809.0,
+   "pts": -84.0,
+   "net_inr": -903,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-17 17:45",
+   "closed": "2026-09-17 23:15",
+   "side": "SHORT",
+   "entry": 8809.0,
+   "exit": 8937.0,
+   "pts": -128.0,
+   "net_inr": -1343,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-18 18:30",
+   "closed": "2026-09-18 20:15",
+   "side": "LONG",
+   "entry": 8909.0,
+   "exit": 8969.0,
+   "pts": 60.0,
+   "net_inr": 536,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-09-18 20:15",
+   "closed": "2026-09-18 23:15",
+   "side": "SHORT",
+   "entry": 8969.0,
+   "exit": 8862.0,
+   "pts": 107.0,
+   "net_inr": 1006,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-21 16:00",
+   "closed": "2026-09-21 16:30",
+   "side": "SHORT",
+   "entry": 8643.0,
+   "exit": 8656.0,
+   "pts": -13.0,
+   "net_inr": -193,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-09-21 16:30",
+   "closed": "2026-09-21 19:45",
+   "side": "LONG",
+   "entry": 8656.0,
+   "exit": 8598.0,
+   "pts": -58.0,
+   "net_inr": -643,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-22 12:15",
+   "closed": "2026-09-22 12:45",
+   "side": "SHORT",
+   "entry": 8694.0,
+   "exit": 8714.0,
+   "pts": -20.0,
+   "net_inr": -263,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-22 14:15",
+   "closed": "2026-09-22 20:00",
+   "side": "SHORT",
+   "entry": 8559.0,
+   "exit": 8461.0,
+   "pts": 98.0,
+   "net_inr": 917,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-23 11:00",
+   "closed": "2026-09-23 23:15",
+   "side": "LONG",
+   "entry": 8369.0,
+   "exit": 8607.0,
+   "pts": 238.0,
+   "net_inr": 2317,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-23 14:00",
+   "closed": "2026-09-23 23:15",
+   "side": "LONG",
+   "entry": 8471.0,
+   "exit": 8607.0,
+   "pts": 136.0,
+   "net_inr": 1297,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-24 13:45",
+   "closed": "2026-09-24 14:15",
+   "side": "LONG",
+   "entry": 8793.0,
+   "exit": 8792.0,
+   "pts": -1.0,
+   "net_inr": -73,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-09-25 15:00",
+   "closed": "2026-09-25 18:30",
+   "side": "LONG",
+   "entry": 8626.0,
+   "exit": 8543.0,
+   "pts": -83.0,
+   "net_inr": -893,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-28 14:00",
+   "closed": "2026-09-28 17:00",
+   "side": "LONG",
+   "entry": 8782.0,
+   "exit": 8843.0,
+   "pts": 61.0,
+   "net_inr": 547,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-09-28 17:00",
+   "closed": "2026-09-28 23:15",
+   "side": "SHORT",
+   "entry": 8843.0,
+   "exit": 8591.0,
+   "pts": 252.0,
+   "net_inr": 2457,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-29 14:00",
+   "closed": "2026-09-29 15:00",
+   "side": "SHORT",
+   "entry": 8639.0,
+   "exit": 8621.0,
+   "pts": 18.0,
+   "net_inr": 117,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-09-29 15:00",
+   "closed": "2026-09-29 15:15",
+   "side": "LONG",
+   "entry": 8621.0,
+   "exit": 8588.0,
+   "pts": -33.0,
+   "net_inr": -393,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-30 12:45",
+   "closed": "2026-09-30 14:15",
+   "side": "SHORT",
+   "entry": 8424.0,
+   "exit": 8479.0,
+   "pts": -55.0,
+   "net_inr": -613,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-09-30 14:30",
+   "closed": "2026-09-30 18:45",
+   "side": "LONG",
+   "entry": 8516.0,
+   "exit": 8515.0,
+   "pts": -1.0,
+   "net_inr": -73,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-01 15:00",
+   "closed": "2026-10-01 20:45",
+   "side": "SHORT",
+   "entry": 8702.0,
+   "exit": 8762.0,
+   "pts": -60.0,
+   "net_inr": -663,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-05 13:45",
+   "closed": "2026-10-05 14:00",
+   "side": "SHORT",
+   "entry": 8528.0,
+   "exit": 8571.0,
+   "pts": -43.0,
+   "net_inr": -493,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-10-05 14:00",
+   "closed": "2026-10-05 19:45",
+   "side": "LONG",
+   "entry": 8571.0,
+   "exit": 8508.0,
+   "pts": -63.0,
+   "net_inr": -693,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-05 14:15",
+   "closed": "2026-10-05 14:45",
+   "side": "LONG",
+   "entry": 8622.0,
+   "exit": 8619.0,
+   "pts": -3.0,
+   "net_inr": -93,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-05 21:30",
+   "closed": "2026-10-05 23:15",
+   "side": "SHORT",
+   "entry": 8599.0,
+   "exit": 8566.0,
+   "pts": 33.0,
+   "net_inr": 267,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-06 09:45",
+   "closed": "2026-10-06 11:00",
+   "side": "SHORT",
+   "entry": 8549.0,
+   "exit": 8570.0,
+   "pts": -21.0,
+   "net_inr": -273,
+   "rules": "CMV",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-10-06 11:00",
+   "closed": "2026-10-06 11:45",
+   "side": "LONG",
+   "entry": 8570.0,
+   "exit": 8535.0,
+   "pts": -35.0,
+   "net_inr": -413,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-06 14:15",
+   "closed": "2026-10-06 23:15",
+   "side": "SHORT",
+   "entry": 8441.0,
+   "exit": 8551.0,
+   "pts": -110.0,
+   "net_inr": -1163,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-06 14:15",
+   "closed": "2026-10-06 18:50",
+   "side": "SHORT",
+   "entry": 8441.0,
+   "exit": 8414.1,
+   "pts": 26.9,
+   "net_inr": 206,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-07 13:45",
+   "closed": "2026-10-07 17:00",
+   "side": "SHORT",
+   "entry": 8627.0,
+   "exit": 8694.0,
+   "pts": -67.0,
+   "net_inr": -733,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-08 13:45",
+   "closed": "2026-10-08 14:15",
+   "side": "SHORT",
+   "entry": 8786.0,
+   "exit": 8820.0,
+   "pts": -34.0,
+   "net_inr": -403,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-08 14:15",
+   "closed": "2026-10-08 23:15",
+   "side": "LONG",
+   "entry": 8821.0,
+   "exit": 8834.0,
+   "pts": 13.0,
+   "net_inr": 67,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-09 11:30",
+   "closed": "2026-10-09 23:15",
+   "side": "LONG",
+   "entry": 8697.0,
+   "exit": 8839.0,
+   "pts": 142.0,
+   "net_inr": 1357,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-12 14:15",
+   "closed": "2026-10-12 23:15",
+   "side": "LONG",
+   "entry": 8761.0,
+   "exit": 8929.0,
+   "pts": 168.0,
+   "net_inr": 1617,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-13 16:00",
+   "closed": "2026-10-13 23:15",
+   "side": "LONG",
+   "entry": 8729.0,
+   "exit": 8873.0,
+   "pts": 144.0,
+   "net_inr": 1377,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-13 20:30",
+   "closed": "2026-10-13 23:15",
+   "side": "LONG",
+   "entry": 8865.0,
+   "exit": 8894.2,
+   "pts": 29.2,
+   "net_inr": 229,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-14 15:15",
+   "closed": "2026-10-14 16:40",
+   "side": "LONG",
+   "entry": 8952.0,
+   "exit": 9002.2,
+   "pts": 50.2,
+   "net_inr": 438,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-14 15:30",
+   "closed": "2026-10-14 17:45",
+   "side": "LONG",
+   "entry": 8985.0,
+   "exit": 9009.0,
+   "pts": 24.0,
+   "net_inr": 176,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-10-14 16:45",
+   "closed": "2026-10-14 17:45",
+   "side": "LONG",
+   "entry": 9034.0,
+   "exit": 9009.0,
+   "pts": -25.0,
+   "net_inr": -314,
+   "rules": "CMV",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-10-14 17:45",
+   "closed": "2026-10-14 23:15",
+   "side": "SHORT",
+   "entry": 9009.0,
+   "exit": 9029.0,
+   "pts": -20.0,
+   "net_inr": -264,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-15 14:30",
+   "closed": "2026-10-15 19:15",
+   "side": "LONG",
+   "entry": 8986.0,
+   "exit": 8985.0,
+   "pts": -1.0,
+   "net_inr": -74,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-15 18:45",
+   "closed": "2026-10-15 20:20",
+   "side": "LONG",
+   "entry": 8986.0,
+   "exit": 9042.4,
+   "pts": 56.4,
+   "net_inr": 500,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-15 20:45",
+   "closed": "2026-10-15 21:25",
+   "side": "LONG",
+   "entry": 9083.0,
+   "exit": 9132.5,
+   "pts": 49.5,
+   "net_inr": 431,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-15 13:45",
+   "closed": "2026-10-15 23:15",
+   "side": "LONG",
+   "entry": 8869.0,
+   "exit": 9183.0,
+   "pts": 314.0,
+   "net_inr": 3076,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-15 21:30",
+   "closed": "2026-10-15 23:15",
+   "side": "LONG",
+   "entry": 9155.0,
+   "exit": 9190.6,
+   "pts": 35.6,
+   "net_inr": 292,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-16 12:30",
+   "closed": "2026-10-16 17:00",
+   "side": "SHORT",
+   "entry": 9129.0,
+   "exit": 9159.0,
+   "pts": -30.0,
+   "net_inr": -364,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-16 14:00",
+   "closed": "2026-10-16 17:00",
+   "side": "SHORT",
+   "entry": 9087.0,
+   "exit": 9159.0,
+   "pts": -72.0,
+   "net_inr": -784,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-16 21:30",
+   "closed": "2026-10-16 21:50",
+   "side": "LONG",
+   "entry": 9222.0,
+   "exit": 9276.7,
+   "pts": 54.7,
+   "net_inr": 483,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-16 22:00",
+   "closed": "2026-10-16 22:10",
+   "side": "LONG",
+   "entry": 9317.0,
+   "exit": 9378.1,
+   "pts": 61.1,
+   "net_inr": 547,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-16 17:15",
+   "closed": "2026-10-16 23:15",
+   "side": "LONG",
+   "entry": 9182.0,
+   "exit": 9378.0,
+   "pts": 196.0,
+   "net_inr": 1896,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-16 22:15",
+   "closed": "2026-10-16 23:10",
+   "side": "LONG",
+   "entry": 9335.0,
+   "exit": 9399.7,
+   "pts": 64.7,
+   "net_inr": 583,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-19 14:15",
+   "closed": "2026-10-19 14:40",
+   "side": "LONG",
+   "entry": 9275.0,
+   "exit": 9319.3,
+   "pts": 44.3,
+   "net_inr": 379,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-19 14:30",
+   "closed": "2026-10-19 16:15",
+   "side": "LONG",
+   "entry": 9316.0,
+   "exit": 9315.0,
+   "pts": -1.0,
+   "net_inr": -74,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-19 14:45",
+   "closed": "2026-10-19 16:10",
+   "side": "LONG",
+   "entry": 9343.0,
+   "exit": 9352.2,
+   "pts": 9.2,
+   "net_inr": 28,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-19 16:15",
+   "closed": "2026-10-19 16:45",
+   "side": "SHORT",
+   "entry": 9342.0,
+   "exit": 9390.0,
+   "pts": -48.0,
+   "net_inr": -544,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-19 21:30",
+   "closed": "2026-10-19 23:15",
+   "side": "LONG",
+   "entry": 9351.0,
+   "exit": 9413.3,
+   "pts": 62.3,
+   "net_inr": 559,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-20 17:15",
+   "closed": "2026-10-20 18:15",
+   "side": "LONG",
+   "entry": 9625.0,
+   "exit": 9492.0,
+   "pts": -133.0,
+   "net_inr": -1395,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-20 20:45",
+   "closed": "2026-10-20 23:15",
+   "side": "LONG",
+   "entry": 9251.0,
+   "exit": 9320.0,
+   "pts": 69.0,
+   "net_inr": 626,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-21 11:00",
+   "closed": "2026-10-21 13:00",
+   "side": "LONG",
+   "entry": 9408.0,
+   "exit": 9369.0,
+   "pts": -39.0,
+   "net_inr": -454,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-21 14:30",
+   "closed": "2026-10-21 16:35",
+   "side": "LONG",
+   "entry": 9456.0,
+   "exit": 9474.0,
+   "pts": 18.0,
+   "net_inr": 115,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-21 15:30",
+   "closed": "2026-10-21 17:30",
+   "side": "LONG",
+   "entry": 9459.0,
+   "exit": 9333.0,
+   "pts": -126.0,
+   "net_inr": -1324,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-21 17:30",
+   "closed": "2026-10-21 23:15",
+   "side": "SHORT",
+   "entry": 9343.0,
+   "exit": 9218.0,
+   "pts": 125.0,
+   "net_inr": 1186,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-22 12:30",
+   "closed": "2026-10-22 12:45",
+   "side": "SHORT",
+   "entry": 9442.0,
+   "exit": 9467.0,
+   "pts": -25.0,
+   "net_inr": -315,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-23 11:00",
+   "closed": "2026-10-23 12:30",
+   "side": "LONG",
+   "entry": 9580.0,
+   "exit": 9590.0,
+   "pts": 10.0,
+   "net_inr": 35,
+   "rules": "CMV",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-10-23 12:30",
+   "closed": "2026-10-23 15:00",
+   "side": "SHORT",
+   "entry": 9590.0,
+   "exit": 9617.0,
+   "pts": -27.0,
+   "net_inr": -335,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-23 17:45",
+   "closed": "2026-10-23 21:10",
+   "side": "LONG",
+   "entry": 9650.0,
+   "exit": 9723.6,
+   "pts": 73.6,
+   "net_inr": 671,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-23 15:30",
+   "closed": "2026-10-23 23:15",
+   "side": "LONG",
+   "entry": 9626.0,
+   "exit": 9800.0,
+   "pts": 174.0,
+   "net_inr": 1675,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-23 21:15",
+   "closed": "2026-10-23 23:15",
+   "side": "LONG",
+   "entry": 9807.0,
+   "exit": 9800.0,
+   "pts": -7.0,
+   "net_inr": -135,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-26 13:45",
+   "closed": "2026-10-26 18:45",
+   "side": "SHORT",
+   "entry": 9656.0,
+   "exit": 9705.0,
+   "pts": -49.0,
+   "net_inr": -555,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-26 21:15",
+   "closed": "2026-10-26 22:00",
+   "side": "LONG",
+   "entry": 9737.0,
+   "exit": 9804.8,
+   "pts": 67.8,
+   "net_inr": 613,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-26 20:30",
+   "closed": "2026-10-26 23:15",
+   "side": "LONG",
+   "entry": 9631.0,
+   "exit": 9747.0,
+   "pts": 116.0,
+   "net_inr": 1095,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-26 22:00",
+   "closed": "2026-10-26 23:15",
+   "side": "LONG",
+   "entry": 9821.0,
+   "exit": 9747.0,
+   "pts": -74.0,
+   "net_inr": -805,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-27 14:00",
+   "closed": "2026-10-27 14:45",
+   "side": "LONG",
+   "entry": 9761.0,
+   "exit": 9705.0,
+   "pts": -56.0,
+   "net_inr": -625,
+   "rules": "SES",
+   "why": "REJ opposite signal"
+  },
+  {
+   "opened": "2026-10-27 14:45",
+   "closed": "2026-10-27 23:15",
+   "side": "SHORT",
+   "entry": 9705.0,
+   "exit": 9502.0,
+   "pts": 203.0,
+   "net_inr": 1965,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-28 11:00",
+   "closed": "2026-10-28 11:15",
+   "side": "SHORT",
+   "entry": 9659.0,
+   "exit": 9681.0,
+   "pts": -22.0,
+   "net_inr": -285,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-29 11:30",
+   "closed": "2026-10-29 14:30",
+   "side": "LONG",
+   "entry": 9667.0,
+   "exit": 9630.0,
+   "pts": -37.0,
+   "net_inr": -435,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-30 12:00",
+   "closed": "2026-10-30 13:30",
+   "side": "SHORT",
+   "entry": 9779.0,
+   "exit": 9864.0,
+   "pts": -85.0,
+   "net_inr": -915,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-10-30 13:30",
+   "closed": "2026-10-30 21:05",
+   "side": "LONG",
+   "entry": 9867.0,
+   "exit": 9884.9,
+   "pts": 17.9,
+   "net_inr": 114,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-10-30 15:45",
+   "closed": "2026-10-30 23:15",
+   "side": "LONG",
+   "entry": 9903.0,
+   "exit": 9923.0,
+   "pts": 20.0,
+   "net_inr": 135,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-10-30 22:30",
+   "closed": "2026-10-30 23:15",
+   "side": "LONG",
+   "entry": 9958.0,
+   "exit": 9923.0,
+   "pts": -35.0,
+   "net_inr": -415,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-11-02 11:45",
+   "closed": "2026-11-02 14:15",
+   "side": "LONG",
+   "entry": 9570.0,
+   "exit": 9520.0,
+   "pts": -50.0,
+   "net_inr": -565,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-02 14:45",
+   "closed": "2026-11-02 23:15",
+   "side": "SHORT",
+   "entry": 9486.0,
+   "exit": 9175.0,
+   "pts": 311.0,
+   "net_inr": 3046,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-11-03 11:00",
+   "closed": "2026-11-03 11:15",
+   "side": "SHORT",
+   "entry": 9192.0,
+   "exit": 9230.0,
+   "pts": -38.0,
+   "net_inr": -444,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-04 13:30",
+   "closed": "2026-11-04 23:15",
+   "side": "SHORT",
+   "entry": 9118.0,
+   "exit": 8285.0,
+   "pts": 833.0,
+   "net_inr": 8267,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-04 16:00",
+   "closed": "2026-11-04 23:15",
+   "side": "SHORT",
+   "entry": 8954.0,
+   "exit": 8285.0,
+   "pts": 669.0,
+   "net_inr": 6627,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-11-05 14:15",
+   "closed": "2026-11-05 22:15",
+   "side": "LONG",
+   "entry": 8340.0,
+   "exit": 8454.0,
+   "pts": 114.0,
+   "net_inr": 1077,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-11-05 22:15",
+   "closed": "2026-11-05 23:15",
+   "side": "SHORT",
+   "entry": 8509.0,
+   "exit": 8549.0,
+   "pts": -40.0,
+   "net_inr": -463,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-06 11:30",
+   "closed": "2026-11-06 13:30",
+   "side": "LONG",
+   "entry": 8646.0,
+   "exit": 8569.0,
+   "pts": -77.0,
+   "net_inr": -833,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-06 13:45",
+   "closed": "2026-11-06 16:15",
+   "side": "SHORT",
+   "entry": 8492.0,
+   "exit": 8493.0,
+   "pts": -1.0,
+   "net_inr": -73,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-11-09 12:45",
+   "closed": "2026-11-09 14:15",
+   "side": "LONG",
+   "entry": 8476.0,
+   "exit": 8405.0,
+   "pts": -71.0,
+   "net_inr": -773,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-09 16:30",
+   "closed": "2026-11-09 16:50",
+   "side": "SHORT",
+   "entry": 8409.0,
+   "exit": 8350.7,
+   "pts": 58.3,
+   "net_inr": 520,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-11-09 17:00",
+   "closed": "2026-11-09 18:20",
+   "side": "SHORT",
+   "entry": 8300.0,
+   "exit": 8230.4,
+   "pts": 69.6,
+   "net_inr": 634,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-11-09 16:45",
+   "closed": "2026-11-09 23:15",
+   "side": "SHORT",
+   "entry": 8367.0,
+   "exit": 8206.0,
+   "pts": 161.0,
+   "net_inr": 1548,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-11-09 18:30",
+   "closed": "2026-11-09 19:55",
+   "side": "SHORT",
+   "entry": 8200.0,
+   "exit": 8125.2,
+   "pts": 74.8,
+   "net_inr": 686,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-11-10 17:15",
+   "closed": "2026-11-10 18:45",
+   "side": "SHORT",
+   "entry": 8003.0,
+   "exit": 7923.3,
+   "pts": 79.7,
+   "net_inr": 735,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-11-10 18:45",
+   "closed": "2026-11-10 21:50",
+   "side": "SHORT",
+   "entry": 7922.0,
+   "exit": 8069.0,
+   "pts": -147.0,
+   "net_inr": -1532,
+   "rules": "CMV",
+   "why": "CMV exit"
+  },
+  {
+   "opened": "2026-11-11 12:30",
+   "closed": "2026-11-11 15:00",
+   "side": "SHORT",
+   "entry": 8106.0,
+   "exit": 8160.0,
+   "pts": -54.0,
+   "net_inr": -602,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-11 14:30",
+   "closed": "2026-11-11 15:00",
+   "side": "SHORT",
+   "entry": 8065.0,
+   "exit": 8160.0,
+   "pts": -95.0,
+   "net_inr": -1012,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-11-11 15:00",
+   "closed": "2026-11-11 23:15",
+   "side": "LONG",
+   "entry": 8162.0,
+   "exit": 8132.0,
+   "pts": -30.0,
+   "net_inr": -362,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-11 15:00",
+   "closed": "2026-11-11 22:45",
+   "side": "LONG",
+   "entry": 8162.0,
+   "exit": 8244.0,
+   "pts": 82.0,
+   "net_inr": 758,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-11-12 11:00",
+   "closed": "2026-11-12 23:15",
+   "side": "LONG",
+   "entry": 7983.0,
+   "exit": 8172.0,
+   "pts": 189.0,
+   "net_inr": 1828,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-12 13:45",
+   "closed": "2026-11-12 23:15",
+   "side": "LONG",
+   "entry": 8121.0,
+   "exit": 8172.0,
+   "pts": 51.0,
+   "net_inr": 448,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-11-13 12:45",
+   "closed": "2026-11-13 14:15",
+   "side": "SHORT",
+   "entry": 8299.0,
+   "exit": 8343.0,
+   "pts": -44.0,
+   "net_inr": -502,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-13 16:30",
+   "closed": "2026-11-13 23:15",
+   "side": "LONG",
+   "entry": 8261.0,
+   "exit": 8273.0,
+   "pts": 12.0,
+   "net_inr": 58,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-16 15:30",
+   "closed": "2026-11-16 17:30",
+   "side": "LONG",
+   "entry": 8236.0,
+   "exit": 8183.0,
+   "pts": -53.0,
+   "net_inr": -592,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-16 17:30",
+   "closed": "2026-11-16 23:15",
+   "side": "SHORT",
+   "entry": 8181.0,
+   "exit": 8028.0,
+   "pts": 153.0,
+   "net_inr": 1468,
+   "rules": "SES",
+   "why": "SES exit"
+  },
+  {
+   "opened": "2026-11-17 13:15",
+   "closed": "2026-11-17 23:15",
+   "side": "LONG",
+   "entry": 7911.0,
+   "exit": 7981.0,
+   "pts": 70.0,
+   "net_inr": 638,
+   "rules": "REJ",
+   "why": "REJ exit"
+  },
+  {
+   "opened": "2026-11-17 15:00",
+   "closed": "2026-11-17 23:15",
+   "side": "LONG",
+   "entry": 7944.0,
+   "exit": 7981.0,
+   "pts": 37.0,
+   "net_inr": 308,
+   "rules": "SES",
+   "why": "SES exit"
+  }
+ ]
+}

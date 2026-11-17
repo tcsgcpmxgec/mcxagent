@@ -1,0 +1,249 @@
+{
+ "slip1/LIVE CMV (now)": {
+  "trades": 63,
+  "net": 4985,
+  "win_pct": 54,
+  "pf": 1.2,
+  "max_dd": -5071,
+  "worst_losing_streak": 4,
+  "green_days": "12/26",
+  "worst_day": -2680,
+  "months": {
+   "2026-08": -4914,
+   "2026-09": 5925,
+   "2026-10": 4850,
+   "2026-11": -876
+  },
+  "halves": [
+   1011,
+   3974
+  ],
+  "gross": 12546.0
+ },
+ "slip1/CMV candidate": {
+  "trades": 60,
+  "net": 15709,
+  "win_pct": 73,
+  "pf": 1.86,
+  "max_dd": -5205,
+  "worst_losing_streak": 3,
+  "green_days": "16/25",
+  "worst_day": -2742,
+  "months": {
+   "2026-08": -5127,
+   "2026-09": 8821,
+   "2026-10": 8673,
+   "2026-11": 3342
+  },
+  "halves": [
+   3694,
+   12015
+  ],
+  "gross": 23508.0
+ },
+ "slip1/Rejection": {
+  "trades": 69,
+  "net": 10555,
+  "win_pct": 30,
+  "pf": 1.43,
+  "max_dd": -3897,
+  "worst_losing_streak": 6,
+  "green_days": "18/63",
+  "worst_day": -1224,
+  "months": {
+   "2026-08": -2599,
+   "2026-09": 5107,
+   "2026-10": 2392,
+   "2026-11": 5655
+  },
+  "halves": [
+   3514,
+   7041
+  ],
+  "gross": 14900.0
+ },
+ "slip1/Session breakout": {
+  "trades": 58,
+  "net": 20804,
+  "win_pct": 57,
+  "pf": 1.91,
+  "max_dd": -4888,
+  "worst_losing_streak": 4,
+  "green_days": "32/54",
+  "worst_day": -1996,
+  "months": {
+   "2026-08": 301,
+   "2026-09": 3536,
+   "2026-10": 2902,
+   "2026-11": 14065
+  },
+  "halves": [
+   2023,
+   18781
+  ],
+  "gross": 24440.0
+ },
+ "slip1/THREE RULES TOGETHER": {
+  "trades": 187,
+  "net": 47068,
+  "win_pct": 52,
+  "pf": 1.72,
+  "max_dd": -10044,
+  "worst_losing_streak": 5,
+  "green_days": "32/70",
+  "worst_day": -3724,
+  "months": {
+   "2026-08": -7425,
+   "2026-09": 17464,
+   "2026-10": 13967,
+   "2026-11": 23062
+  },
+  "halves": [
+   9231,
+   37837
+  ],
+  "gross": 62848.0
+ },
+ "slip2/LIVE CMV (now)": {
+  "trades": 66,
+  "net": -1511,
+  "win_pct": 53,
+  "pf": 0.95,
+  "max_dd": -7300,
+  "worst_losing_streak": 4,
+  "green_days": "13/26",
+  "worst_day": -2740,
+  "months": {
+   "2026-08": -5084,
+   "2026-09": 4761,
+   "2026-10": 1469,
+   "2026-11": -2657
+  },
+  "halves": [
+   -323,
+   -1188
+  ],
+  "gross": 5824.0
+ },
+ "slip2/CMV candidate": {
+  "trades": 68,
+  "net": 6294,
+  "win_pct": 66,
+  "pf": 1.25,
+  "max_dd": -5335,
+  "worst_losing_streak": 3,
+  "green_days": "15/25",
+  "worst_day": -2740,
+  "months": {
+   "2026-08": -5297,
+   "2026-09": 3969,
+   "2026-10": 6865,
+   "2026-11": 757
+  },
+  "halves": [
+   -1328,
+   7622
+  ],
+  "gross": 14242.0
+ },
+ "slip2/Rejection": {
+  "trades": 69,
+  "net": 9175,
+  "win_pct": 30,
+  "pf": 1.36,
+  "max_dd": -4237,
+  "worst_losing_streak": 6,
+  "green_days": "18/63",
+  "worst_day": -1244,
+  "months": {
+   "2026-08": -2859,
+   "2026-09": 4687,
+   "2026-10": 1952,
+   "2026-11": 5395
+  },
+  "halves": [
+   2874,
+   6301
+  ],
+  "gross": 13520.0
+ },
+ "slip2/Session breakout": {
+  "trades": 58,
+  "net": 19644,
+  "win_pct": 55,
+  "pf": 1.84,
+  "max_dd": -5248,
+  "worst_losing_streak": 4,
+  "green_days": "31/54",
+  "worst_day": -2036,
+  "months": {
+   "2026-08": 21,
+   "2026-09": 3156,
+   "2026-10": 2602,
+   "2026-11": 13865
+  },
+  "halves": [
+   1403,
+   18241
+  ],
+  "gross": 23280.0
+ },
+ "slip2/THREE RULES TOGETHER": {
+  "trades": 195,
+  "net": 35113,
+  "win_pct": 50,
+  "pf": 1.48,
+  "max_dd": -12751,
+  "worst_losing_streak": 5,
+  "green_days": "31/70",
+  "worst_day": -3824,
+  "months": {
+   "2026-08": -8135,
+   "2026-09": 11812,
+   "2026-10": 11419,
+   "2026-11": 20017
+  },
+  "halves": [
+   2949,
+   32164
+  ],
+  "gross": 51042.0
+ },
+ "day": {
+  "Rejection": {
+   "opened": "2026-11-17 13:15",
+   "closed": "2026-11-17 23:15",
+   "side": "LONG",
+   "entry": 7911.0,
+   "exit": 7981.0,
+   "pts": 70.0,
+   "net_inr": 638,
+   "why": "flatten"
+  },
+  "Session breakout": {
+   "opened": "2026-11-17 15:00",
+   "closed": "2026-11-17 23:15",
+   "side": "LONG",
+   "entry": 7944.0,
+   "exit": 7981.0,
+   "pts": 37.0,
+   "net_inr": 308,
+   "why": "flatten",
+   "signal": "Europe breaks India range 7851-7929",
+   "stop": 7850.0,
+   "target": null
+  },
+  "(live CMV now)": {
+   "opened": "2026-11-17 09:30",
+   "closed": "2026-11-17 15:05",
+   "side": "SHORT",
+   "entry": 7882.0,
+   "exit": 7949.29,
+   "lots": 3,
+   "pts": -67.3,
+   "net_inr": -2109.0,
+   "exit_reason": "stop/trail",
+   "risk_pts": 66.3
+  }
+ }
+}

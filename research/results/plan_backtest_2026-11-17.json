@@ -1,0 +1,162 @@
+{
+ "slip1/1 LIVE CMV (today)": {
+  "trades": 63,
+  "net": 4985,
+  "win_pct": 54,
+  "pf": 1.2,
+  "max_dd": -5071,
+  "worst_losing_streak": 4,
+  "green_days": "12/26",
+  "worst_day": -2680,
+  "months": {
+   "2026-08": -4914,
+   "2026-09": 5925,
+   "2026-10": 4850,
+   "2026-11": -876
+  },
+  "halves": [
+   1011,
+   3974
+  ]
+ },
+ "slip1/2 CMV candidate": {
+  "trades": 60,
+  "net": 15709,
+  "win_pct": 73,
+  "pf": 1.86,
+  "max_dd": -5205,
+  "worst_losing_streak": 3,
+  "green_days": "16/25",
+  "worst_day": -2742,
+  "months": {
+   "2026-08": -5127,
+   "2026-09": 8821,
+   "2026-10": 8673,
+   "2026-11": 3342
+  },
+  "halves": [
+   3694,
+   12015
+  ]
+ },
+ "slip1/3 Rejection rule alone": {
+  "trades": 69,
+  "net": 10555,
+  "win_pct": 30,
+  "pf": 1.43,
+  "max_dd": -3897,
+  "worst_losing_streak": 6,
+  "green_days": "18/63",
+  "worst_day": -1224,
+  "months": {
+   "2026-08": -2599,
+   "2026-09": 5107,
+   "2026-10": 2392,
+   "2026-11": 5655
+  },
+  "halves": [
+   3514,
+   7041
+  ]
+ },
+ "slip1/4 PLAN: CMV candidate + rejection": {
+  "trades": 129,
+  "net": 26264,
+  "win_pct": 50,
+  "pf": 1.62,
+  "max_dd": -8188,
+  "worst_losing_streak": 6,
+  "green_days": "24/66",
+  "worst_day": -3122,
+  "months": {
+   "2026-08": -7726,
+   "2026-09": 13928,
+   "2026-10": 11065,
+   "2026-11": 8997
+  },
+  "halves": [
+   7208,
+   19056
+  ]
+ },
+ "slip2/1 LIVE CMV (today)": {
+  "trades": 66,
+  "net": -1511,
+  "win_pct": 53,
+  "pf": 0.95,
+  "max_dd": -7300,
+  "worst_losing_streak": 4,
+  "green_days": "13/26",
+  "worst_day": -2740,
+  "months": {
+   "2026-08": -5084,
+   "2026-09": 4761,
+   "2026-10": 1469,
+   "2026-11": -2657
+  },
+  "halves": [
+   -323,
+   -1188
+  ]
+ },
+ "slip2/2 CMV candidate": {
+  "trades": 68,
+  "net": 6294,
+  "win_pct": 66,
+  "pf": 1.25,
+  "max_dd": -5335,
+  "worst_losing_streak": 3,
+  "green_days": "15/25",
+  "worst_day": -2740,
+  "months": {
+   "2026-08": -5297,
+   "2026-09": 3969,
+   "2026-10": 6865,
+   "2026-11": 757
+  },
+  "halves": [
+   -1328,
+   7622
+  ]
+ },
+ "slip2/3 Rejection rule alone": {
+  "trades": 69,
+  "net": 9175,
+  "win_pct": 30,
+  "pf": 1.36,
+  "max_dd": -4237,
+  "worst_losing_streak": 6,
+  "green_days": "18/63",
+  "worst_day": -1244,
+  "months": {
+   "2026-08": -2859,
+   "2026-09": 4687,
+   "2026-10": 1952,
+   "2026-11": 5395
+  },
+  "halves": [
+   2874,
+   6301
+  ]
+ },
+ "slip2/4 PLAN: CMV candidate + rejection": {
+  "trades": 137,
+  "net": 15469,
+  "win_pct": 48,
+  "pf": 1.31,
+  "max_dd": -8638,
+  "worst_losing_streak": 6,
+  "green_days": "22/66",
+  "worst_day": -3202,
+  "months": {
+   "2026-08": -8156,
+   "2026-09": 8656,
+   "2026-10": 8817,
+   "2026-11": 6152
+  },
+  "halves": [
+   1546,
+   13923
+  ]
+ }
+}

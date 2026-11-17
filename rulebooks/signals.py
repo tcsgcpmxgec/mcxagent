@@ -1,0 +1,164 @@
+"""Signals of the two candle rules, as pure functions of today's CLOSED 15-minute bars (owner, 17 Nov 2026).
+They mirror research/rejection_rule.py (X2 W0.3, no target) and research/session_ranges.py (India range, day-extreme
+stop, extended targets every 1x range) plus research/candle_exits.py ('lowc' after 3 ATR) bar for bar; a parity check
+(research/rulebooks_parity.py) replays all stored sessions through both and compares every trade.
+
+REJECTION  price has moved >= 2 ATR (today's high - low); a candle makes a NEW day low with a lower wick >= 30% of its
+           range (LONG setup; SHORT: new day high, upper wick); within the next 4 candles a candle CLOSES above that
+           candle's high (SHORT: below its low) -> enter at that close. Entries on candles ending 11:00-22:30.
+           Stop: today's low - 1 (SHORT: high + 1). No target: exit at the stop or the 23:15 flatten.
+SESSION    India range = high/low of the candles starting before 13:30. The first candle starting 13:30-18:29 that
+           CLOSES above the range high -> LONG (below the low -> SHORT), one per side per day.
+           Stop: today's low - 1 (SHORT: high + 1), the breakout candle included.
+           Extended targets: T(n) = range edge + n x range height. Each time the best price since entry reaches T(n),
+           the stop goes to T(n-1) (T(0) = the entry). Exit at the stop or 23:15.
+           Candle exit, once the trade has run >= 3 ATR: within 2 candles after a candle made a new day high (SHORT: low),
+           a candle closes below the previous candle's low (SHORT: above its high) -> exit at that close.
+ATR = the 14-candle average true range over the continuous 15m series (the same as the research code).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import time
+from typing import Sequence
+
+from cmv.bars import Bar
+
+REJ_MOVE_ATR = 2.0
+REJ_WICK = 0.3
+REJ_CONFIRM_BARS = 4
+REJ_FIRST, REJ_LAST = time(11, 0), time(22, 30)
+SES_B1, SES_B2 = time(13, 30), time(18, 30)
+SES_LAST = time(22, 45)
+CANDLE_EXIT_ATR = 3.0
+
+
+def atr_series(bars: Sequence[Bar], n: int = 14) -> list[float]:
+    out: list[float] = []
+    trs: list[float] = []
+    for i, b in enumerate(bars):
+        pc = bars[i - 1].c if i else b.c
+        trs.append(max(b.h - b.l, abs(b.h - pc), abs(b.l - pc)))
+        out.append(sum(trs[-n:]) / min(len(trs), n))
+    return out
+
+
+@dataclass(frozen=True, slots=True)
+class Signal:
+    side: str          # LONG / SHORT
+    stop: float        # absolute stop level
+    level: float       # the level the close went through
+    why: str
+    range_h: float = 0.0   # session breakout: the India range height (target step)
+
+
+def _ist_time(b: Bar):
+    return b.end.time()
+
+
+def rejection_signals(day: Sequence[Bar], atrs: Sequence[float]) -> list[Signal]:
+    """Entry signals on the LAST bar of `day` (today's closed bars, oldest first; atrs aligned with day).
+    Order SHORT then LONG, as in the research code; the caller takes the first allowed one."""
+    if not day:
+        return []
+    armed: dict[str, tuple[int, float, str]] = {}
+    dhi = dlo = 0.0
+    out: list[Signal] = []
+    for i, b in enumerate(day):
+        if i == 0:
+            dhi, dlo = b.h, b.l
+        newhi, newlo = b.h > dhi, b.l < dlo
+        dhi, dlo = max(dhi, b.h), min(dlo, b.l)
+        a, rng = atrs[i], b.h - b.l
+        if rng > 0 and newhi and (dhi - dlo) >= REJ_MOVE_ATR * a and (b.h - max(b.o, b.c)) >= REJ_WICK * rng:
+            armed["SHORT"] = (i, b.l, f"{b.start:%H:%M} new day high {b.h:.0f}, upper wick {b.h - max(b.o, b.c):.0f} "
+                                       f"({(b.h - max(b.o, b.c)) / rng:.0%})")
+        if rng > 0 and newlo and (dhi - dlo) >= REJ_MOVE_ATR * a and (min(b.o, b.c) - b.l) >= REJ_WICK * rng:
+            armed["LONG"] = (i, b.h, f"{b.start:%H:%M} new day low {b.l:.0f}, lower wick {min(b.o, b.c) - b.l:.0f} "
+                                      f"({(min(b.o, b.c) - b.l) / rng:.0%})")
+        if newhi and not (armed.get("SHORT") and armed["SHORT"][0] == i):
+            armed.pop("SHORT", None)
+        if newlo and not (armed.get("LONG") and armed["LONG"][0] == i):
+            armed.pop("LONG", None)
+        if i != len(day) - 1 or not (REJ_FIRST <= _ist_time(b) <= REJ_LAST):
+            continue
+        for side in ("SHORT", "LONG"):
+            if side in armed and 0 < i - armed[side][0] <= REJ_CONFIRM_BARS:
+                lvl = armed[side][1]
+                if (side == "SHORT" and b.c < lvl) or (side == "LONG" and b.c > lvl):
+                    stop = (dlo - 1) if side == "LONG" else (dhi + 1)
+                    out.append(Signal(side, stop, lvl, f"rejection: {armed[side][2]}; {b.start:%H:%M} closed {b.c:.0f} "
+                                                       f"{'above' if side == 'LONG' else 'below'} {lvl:.0f}"))
+    return out
+
+
+def india_range(day: Sequence[Bar]) -> tuple[float, float] | None:
+    ind = [b for b in day if b.start.time() < SES_B1]
+    return (max(b.h for b in ind), min(b.l for b in ind)) if ind else None
+
+
+def session_signals(day: Sequence[Bar]) -> list[Signal]:
+    """Breakout signal on the LAST bar of `day`. Order LONG then SHORT, as in the research code."""
+    if not day:
+        return []
+    b = day[-1]
+    if not (SES_B1 <= b.start.time() < SES_B2) or _ist_time(b) > SES_LAST:
+        return []
+    r = india_range(day)
+    if r is None:
+        return []
+    hi, lo = r
+    h = hi - lo
+    if h <= 0:
+        return []
+    dhi, dlo = max(x.h for x in day), min(x.l for x in day)
+    out = []
+    if b.c > hi:
+        out.append(Signal("LONG", dlo - 1, hi, f"session breakout: {b.start:%H:%M} closed {b.c:.0f} above the India range "
+                                               f"{lo:.0f}-{hi:.0f}", h))
+    if b.c < lo:
+        out.append(Signal("SHORT", dhi + 1, lo, f"session breakout: {b.start:%H:%M} closed {b.c:.0f} below the India range "
+                                                f"{lo:.0f}-{hi:.0f}", h))
+    return out
+
+
+def ladder_stop(side: str, entry: float, level: float, step: float, best: float, stop: float) -> tuple[float, int]:
+    """Extended targets: (new stop, targets reached). Never loosens the stop."""
+    sg = 1 if side == "LONG" else -1
+    if step <= 0:
+        return stop, 0
+    n = int(sg * (best - level) // step)
+    if n < 1:
+        return stop, 0
+    lock = entry if n == 1 else level + sg * (n - 1) * step
+    return (max(stop, lock) if sg > 0 else min(stop, lock)), n
+
+
+def candle_exit(day: Sequence[Bar], atrs: Sequence[float], side: str, entry: float, opened_bar_start) -> str:
+    """'' or the reason to exit at the LAST bar's close. Bars that start before `opened_bar_start` only count for the
+    day-extreme history (as in research/candle_exits.py)."""
+    if not day:
+        return ""
+    sg = 1 if side == "LONG" else -1
+    dext = None
+    new_at = -9
+    best = entry
+    for i, b in enumerate(day):
+        ext = b.h if sg > 0 else b.l
+        isnew = dext is None or sg * (ext - dext) > 0
+        dext = ext if dext is None else (max(dext, ext) if sg > 0 else min(dext, ext))
+        if isnew:
+            new_at = i
+        if b.start >= opened_bar_start:
+            best = max(best, b.h) if sg > 0 else min(best, b.l)
+    i = len(day) - 1
+    b = day[-1]
+    if b.start < opened_bar_start or sg * (best - entry) < CANDLE_EXIT_ATR * atrs[i]:
+        return ""
+    if i > 0 and i - new_at <= 2 and i != new_at and (b.c < day[i - 1].l if sg > 0 else b.c > day[i - 1].h):
+        return (f"candle exit: new day {'high' if sg > 0 else 'low'} at {day[new_at].start:%H:%M}, then {b.start:%H:%M} "
+                f"closed {b.c:.0f} {'below' if sg > 0 else 'above'} the previous candle's "
+                f"{'low' if sg > 0 else 'high'} {(day[i - 1].l if sg > 0 else day[i - 1].h):.0f} "
+                f"(trade ran {sg * (best - entry):.0f} pts >= {CANDLE_EXIT_ATR:g} ATR)")
+    return ""

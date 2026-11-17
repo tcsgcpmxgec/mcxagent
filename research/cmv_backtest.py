@@ -238,6 +238,15 @@ def run(cfg: CmvConfig, m1: Series, m2: Series | None, next_m1: Series | None, m
             equity += inr
             day_pnl[d] = day_pnl.get(d, 0.0) + inr
             pos = None
+        elif dec.action == "PARTIAL" and pos is not None:  # research only: book dec.lots now, keep the rest
+            sgn = 1 if pos.side == "LONG" else -1
+            if dec.lots >= pos.lots:
+                inr = close_trade(pos, c - sgn * SLIP, t_end, dec.reason.split(":")[0], trades)
+                pos = None
+            else:
+                inr = take_slice(pos, c - sgn * SLIP, dec.lots, dec.reason.split(":")[0])
+            equity += inr
+            day_pnl[d] = day_pnl.get(d, 0.0) + inr
         elif dec.action == "ENTER":
             sgn = 1 if dec.side == "LONG" else -1
             entry = c + sgn * SLIP

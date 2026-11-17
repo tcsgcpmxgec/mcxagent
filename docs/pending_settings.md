@@ -66,3 +66,37 @@ range rejection, the 80% rule on yesterday's value area, max 15-pt stops, scale-
 - Order flow (DOM, tape) could not be tested: no order-book history. Gemini as a scalp gate was not built (owner: Gemini
   is not usable for entries after the 17 Nov live losses).
 Lesson kept: timing matters (US morning is the best window); the setups' edge is smaller than MCX retail costs.
+
+# PLAN SAVED 17 Nov 2026 (owner: "save this for now") - NOTHING applied, nothing deployed
+Backtest: research/plan_backtest.py -> research/results/plan_backtest_2026-11-17.json. Real MCX CRUDEOILM 5m,
+10 Aug - 17 Nov (72 sessions), costs, Rs 40,000 CMV book; rejection rule 1 lot in its own book.
+| slip 1 pt            | trades | net      | maxDD   | half1   | half2    | Aug    | Sep     | Oct     | Nov    |
+| live CMV             | 63     | +4,985   | -5,071  | +1,011  | +3,974   | -4,914 | +5,925  | +4,850  | -876   |
+| CMV candidate        | 60     | +15,709  | -5,205  | +3,694  | +12,015  | -5,127 | +8,821  | +8,673  | +3,342 |
+| rejection rule alone | 69     | +10,555  | -3,897  | +3,514  | +7,041   | -2,599 | +5,107  | +2,392  | +5,655 |
+| PLAN (both)          | 129    | +26,264  | -8,188  | +7,208  | +19,056  | -7,726 | +13,928 | +11,065 | +8,997 |
+Slippage 2 pts a side: live -1,511; candidate +6,294; rejection +9,175; plan +15,469 (both halves positive).
+Plan:
+1. CMV candidate: stretch filter (NEW code: no entry > 4 ATR from 15m MA20, CMV_MAX_STRETCH_ATR=4) + CMV_MA_SLOW=40 +
+   CMV_TARGETS_ATR=1/1.5/3 (owner chose the closer targets). research/reversal_variants.py, lookback_variants.py.
+2. Rejection rule as its own paper book, 1 lot, NO target (targets turn it negative): research/rejection_rule.py X2 W0.3.
+   Price moved >= 2 ATR from the day's other extreme; a candle makes a new day high/low with a wick >= 30% of its range;
+   within 4 candles a close beyond that candle's opposite end -> enter; stop the day extreme +/- 1; exit stop or 23:15.
+3. Range breakout (research/range_breakout.py K20 R4 stop-mid): shadow log only, it made money only in November.
+4. Remove all Gemini work and stop its services (owner's decision, after this).
+Rejected on evidence: candle-sign partial booking, breakeven/giveback exits on the candidate, faster MAs / 5m-10m candles,
+session reversal entries, structure (HH/HL) rule, weekly re-fitting (research/exit_variants.py, structure_rule.py,
+bounce_search.py, adaptive_walkforward.py). Owner's chart of 17 Nov: https://claude.ai/artifact/3uKvncc8WxVaATtFVGFm29
+
+# RULE BOOKS BUILT 17 Nov 2026 (owner: "make these changes and deploy") - paper only, CMV unchanged
+rulebooks/ (signals.py pure rules, live.py runner), wired in engine_runner.py, GET /api/rulebooks/status.
+Each rule trades its OWN paper book, 1 lot, Rs 40,000 (RULEBOOKS_CAPITAL_INR), no filters between the rules:
+- rej (mcx:paper:rej:*): rejection rule X2 W0.3, stop day extreme, no target, 23:15 flatten.
+- ses (mcx:paper:ses:*): Europe breaks the India range (09:00-13:30) 13:30-18:30, stop day extreme, extended targets
+  every 1x range (stop -> previous target), candle exit after 3 ATR (new day high, then within 2 candles a close below
+  the previous candle's low).
+Turn on/off: RULEBOOKS_ENABLED=true|false. Parity (research/rulebooks_parity.py): the live code replayed on 72 sessions
+takes the same 127 trades as the backtest (rej +10,220 vs +10,555; ses +21,094 vs +21,104).
+Day-type study, shared-filter and one-algorithm tests (research/points_by_daytype.py, day_bias.py, unified_algo.py):
+every filter between the rules made less; owner chose no filters. Range days (-6.6k) are the known weak spot.
+Not applied: the CMV candidate settings (stretch 4 ATR, MA_SLOW 40, targets 1/1.5/3); Gemini removal.

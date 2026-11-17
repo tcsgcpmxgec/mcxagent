@@ -1,0 +1,22 @@
+{
+ "rej": {
+  "research": 69,
+  "live": 69,
+  "same": 69,
+  "only_research": [],
+  "only_live": [],
+  "exit_diff": [],
+  "research_net": 10555,
+  "live_net": 10220.07
+ },
+ "ses": {
+  "research": 58,
+  "live": 58,
+  "same": 58,
+  "only_research": [],
+  "only_live": [],
+  "exit_diff": [],
+  "research_net": 21104,
+  "live_net": 21093.96
+ }
+}

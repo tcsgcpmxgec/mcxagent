@@ -1,0 +1,2486 @@
+{
+ "Session breakout": [
+  {
+   "name": "2 lots, hold both to 23:15",
+   "net": 41608,
+   "halves": [
+    4046,
+    37562
+   ],
+   "months": {
+    "2026-08": 602,
+    "2026-09": 7072,
+    "2026-10": 5804,
+    "2026-11": 28130
+   },
+   "max_dd": -9776,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7981.0,
+     "pts": 37.0,
+     "net_inr": 308,
+     "why": "flatten",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7981.0,
+     "pts": 37.0,
+     "net_inr": 308,
+     "why": "flatten",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 3 ATR from 1x",
+   "net": 33208,
+   "halves": [
+    1560,
+    31648
+   ],
+   "months": {
+    "2026-08": 1550,
+    "2026-09": 2912,
+    "2026-10": 4382,
+    "2026-11": 24364
+   },
+   "max_dd": -6492,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7984.6,
+     "pts": 40.6,
+     "net_inr": 345,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7985.6,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7984.6,
+     "pts": 40.6,
+     "net_inr": 345,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7985.6,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 3 ATR from 1x",
+   "net": 28956,
+   "halves": [
+    1783,
+    27173
+   ],
+   "months": {
+    "2026-08": 186,
+    "2026-09": 5202,
+    "2026-10": 2132,
+    "2026-11": 21436
+   },
+   "max_dd": -6184,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7984.6,
+     "pts": 40.6,
+     "net_inr": 345,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7985.6,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 3 ATR from 1x, B stop->entry at 1x",
+   "net": 28157,
+   "halves": [
+    2747,
+    25410
+   ],
+   "months": {
+    "2026-08": 186,
+    "2026-09": 5696,
+    "2026-10": 773,
+    "2026-11": 21502
+   },
+   "max_dd": -6184,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7984.6,
+     "pts": 40.6,
+     "net_inr": 345,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7985.6,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1 ATR from 1x, B stop->entry at 1x",
+   "net": 24512,
+   "halves": [
+    3385,
+    21127
+   ],
+   "months": {
+    "2026-08": -972,
+    "2026-09": 8001,
+    "2026-10": -615,
+    "2026-11": 18098
+   },
+   "max_dd": -6755,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8042.2,
+     "pts": 98.2,
+     "net_inr": 920,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8043.2,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1 ATR from 1x",
+   "net": 24344,
+   "halves": [
+    3217,
+    21127
+   ],
+   "months": {
+    "2026-08": -972,
+    "2026-09": 7833,
+    "2026-10": -615,
+    "2026-11": 18098
+   },
+   "max_dd": -6755,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8042.2,
+     "pts": 98.2,
+     "net_inr": 920,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8043.2,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 3 ATR from start",
+   "net": 24316,
+   "halves": [
+    -1015,
+    25331
+   ],
+   "months": {
+    "2026-08": -2045,
+    "2026-09": 4635,
+    "2026-10": 1025,
+    "2026-11": 20701
+   },
+   "max_dd": -7523,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7984.6,
+     "pts": 40.6,
+     "net_inr": 345,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7985.6,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1.5 ATR from 1x, B stop->entry at 1x",
+   "net": 24179,
+   "halves": [
+    3804,
+    20375
+   ],
+   "months": {
+    "2026-08": -808,
+    "2026-09": 8311,
+    "2026-10": -964,
+    "2026-11": 17640
+   },
+   "max_dd": -6438,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8027.8,
+     "pts": 83.8,
+     "net_inr": 776,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8028.8,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 1 ATR from 1x",
+   "net": 23984,
+   "halves": [
+    4428,
+    19556
+   ],
+   "months": {
+    "2026-08": -766,
+    "2026-09": 8174,
+    "2026-10": -1112,
+    "2026-11": 17688
+   },
+   "max_dd": -6794,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8042.2,
+     "pts": 98.2,
+     "net_inr": 920,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8043.2,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8042.2,
+     "pts": 98.2,
+     "net_inr": 920,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8043.2,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 3 ATR from start",
+   "net": 23928,
+   "halves": [
+    -4036,
+    27964
+   ],
+   "months": {
+    "2026-08": -2912,
+    "2026-09": 1778,
+    "2026-10": 2168,
+    "2026-11": 22894
+   },
+   "max_dd": -8584,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7984.6,
+     "pts": 40.6,
+     "net_inr": 345,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7985.6,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7984.6,
+     "pts": 40.6,
+     "net_inr": 345,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7985.6,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1.5 ATR from 1x",
+   "net": 23728,
+   "halves": [
+    3437,
+    20291
+   ],
+   "months": {
+    "2026-08": -808,
+    "2026-09": 7944,
+    "2026-10": -1048,
+    "2026-11": 17640
+   },
+   "max_dd": -6438,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8027.8,
+     "pts": 83.8,
+     "net_inr": 776,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8028.8,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 3 ATR from start, B stop->entry at 1x",
+   "net": 23517,
+   "halves": [
+    -51,
+    23568
+   ],
+   "months": {
+    "2026-08": -2045,
+    "2026-09": 5129,
+    "2026-10": -334,
+    "2026-11": 20767
+   },
+   "max_dd": -7523,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7984.6,
+     "pts": 40.6,
+     "net_inr": 345,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7985.6,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 1.5 ATR from 1x",
+   "net": 22752,
+   "halves": [
+    4868,
+    17884
+   ],
+   "months": {
+    "2026-08": -438,
+    "2026-09": 8396,
+    "2026-10": -1978,
+    "2026-11": 16772
+   },
+   "max_dd": -6334,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8027.8,
+     "pts": 83.8,
+     "net_inr": 776,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8028.8,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8027.8,
+     "pts": 83.8,
+     "net_inr": 776,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8028.8,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 2 ATR from 1x, B stop->entry at 1x",
+   "net": 22145,
+   "halves": [
+    3587,
+    18558
+   ],
+   "months": {
+    "2026-08": -125,
+    "2026-09": 7191,
+    "2026-10": -1556,
+    "2026-11": 16635
+   },
+   "max_dd": -6489,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:45",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8013.4,
+     "pts": 69.4,
+     "net_inr": 632,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8014.4,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 2 ATR from 1x",
+   "net": 21817,
+   "halves": [
+    3021,
+    18796
+   ],
+   "months": {
+    "2026-08": -125,
+    "2026-09": 7281,
+    "2026-10": -1974,
+    "2026-11": 16635
+   },
+   "max_dd": -6489,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:45",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8013.4,
+     "pts": 69.4,
+     "net_inr": 632,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8014.4,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 2 ATR from 1x",
+   "net": 18930,
+   "halves": [
+    4036,
+    14894
+   ],
+   "months": {
+    "2026-08": 928,
+    "2026-09": 7070,
+    "2026-10": -3830,
+    "2026-11": 14762
+   },
+   "max_dd": -6262,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:45",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8013.4,
+     "pts": 69.4,
+     "net_inr": 632,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8014.4,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 20:45",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8013.4,
+     "pts": 69.4,
+     "net_inr": 632,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 8014.4,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 2 ATR from start, B stop->entry at 1x",
+   "net": 10134,
+   "halves": [
+    -2474,
+    12608
+   ],
+   "months": {
+    "2026-08": -2655,
+    "2026-09": 3660,
+    "2026-10": -1473,
+    "2026-11": 10602
+   },
+   "max_dd": -8136,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 16:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7904.4,
+     "pts": -39.6,
+     "net_inr": -457,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7905.4,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 2 ATR from start",
+   "net": 10050,
+   "halves": [
+    -3040,
+    13090
+   ],
+   "months": {
+    "2026-08": -2655,
+    "2026-09": 3750,
+    "2026-10": -1647,
+    "2026-11": 10602
+   },
+   "max_dd": -8136,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 16:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7904.4,
+     "pts": -39.6,
+     "net_inr": -457,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7905.4,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1.5 ATR from start, B stop->entry at 1x",
+   "net": 8947,
+   "halves": [
+    -2953,
+    11900
+   ],
+   "months": {
+    "2026-08": -3170,
+    "2026-09": 3916,
+    "2026-10": -521,
+    "2026-11": 8722
+   },
+   "max_dd": -7538,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7918.8,
+     "pts": -25.2,
+     "net_inr": -314,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7919.8,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1.5 ATR from start",
+   "net": 8574,
+   "halves": [
+    -3320,
+    11894
+   ],
+   "months": {
+    "2026-08": -3170,
+    "2026-09": 3549,
+    "2026-10": -527,
+    "2026-11": 8722
+   },
+   "max_dd": -7538,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7918.8,
+     "pts": -25.2,
+     "net_inr": -314,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7919.8,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1 ATR from start, B stop->entry at 1x",
+   "net": 8137,
+   "halves": [
+    -1185,
+    9322
+   ],
+   "months": {
+    "2026-08": -2900,
+    "2026-09": 3677,
+    "2026-10": -1016,
+    "2026-11": 8376
+   },
+   "max_dd": -6877,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 15:30",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7933.2,
+     "pts": -10.8,
+     "net_inr": -170,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7934.2,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1 ATR from start",
+   "net": 7969,
+   "halves": [
+    -1353,
+    9322
+   ],
+   "months": {
+    "2026-08": -2900,
+    "2026-09": 3509,
+    "2026-10": -1016,
+    "2026-11": 8376
+   },
+   "max_dd": -6877,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 19:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 8006.0,
+     "pts": 62.0,
+     "net_inr": 558,
+     "why": "target",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7850.0,
+     "target": 8007.0
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 15:30",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7933.2,
+     "pts": -10.8,
+     "net_inr": -170,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7934.2,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 2 ATR from start",
+   "net": -4604,
+   "halves": [
+    -8086,
+    3482
+   ],
+   "months": {
+    "2026-08": -4132,
+    "2026-09": 8,
+    "2026-10": -3176,
+    "2026-11": 2696
+   },
+   "max_dd": -9556,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 16:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7904.4,
+     "pts": -39.6,
+     "net_inr": -457,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7905.4,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 16:15",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7904.4,
+     "pts": -39.6,
+     "net_inr": -457,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7905.4,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 1.5 ATR from start",
+   "net": -7556,
+   "halves": [
+    -8646,
+    1090
+   ],
+   "months": {
+    "2026-08": -5162,
+    "2026-09": -394,
+    "2026-10": -936,
+    "2026-11": -1064
+   },
+   "max_dd": -9844,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7918.8,
+     "pts": -25.2,
+     "net_inr": -314,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7919.8,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7918.8,
+     "pts": -25.2,
+     "net_inr": -314,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7919.8,
+     "target": null
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 1 ATR from start",
+   "net": -8766,
+   "halves": [
+    -4712,
+    -4054
+   ],
+   "months": {
+    "2026-08": -4622,
+    "2026-09": -474,
+    "2026-10": -1914,
+    "2026-11": -1756
+   },
+   "max_dd": -8882,
+   "day": [
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 15:30",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7933.2,
+     "pts": -10.8,
+     "net_inr": -170,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7934.2,
+     "target": null
+    },
+    {
+     "opened": "2026-11-17 15:00",
+     "closed": "2026-11-17 15:30",
+     "side": "LONG",
+     "entry": 7944.0,
+     "exit": 7933.2,
+     "pts": -10.8,
+     "net_inr": -170,
+     "why": "stop",
+     "signal": "Europe breaks India range 7851-7929",
+     "stop": 7934.2,
+     "target": null
+    }
+   ]
+  }
+ ],
+ "Rejection": [
+  {
+   "name": "2 lots, hold both to 23:15",
+   "net": 21110,
+   "halves": [
+    7028,
+    14082
+   ],
+   "months": {
+    "2026-08": -5198,
+    "2026-09": 10214,
+    "2026-10": 4784,
+    "2026-11": 11310
+   },
+   "max_dd": -7794,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7981.0,
+     "pts": 70.0,
+     "net_inr": 638,
+     "why": "flatten"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 23:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7981.0,
+     "pts": 70.0,
+     "net_inr": 638,
+     "why": "flatten"
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 3 ATR from start",
+   "net": 950,
+   "halves": [
+    -5218,
+    6168
+   ],
+   "months": {
+    "2026-08": -5926,
+    "2026-09": 750,
+    "2026-10": -3984,
+    "2026-11": 10110
+   },
+   "max_dd": -11178,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7998.1,
+     "pts": 87.1,
+     "net_inr": 810,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7998.1,
+     "pts": 87.1,
+     "net_inr": 810,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 21:00",
+     "closed": "2026-11-17 23:15",
+     "side": "SHORT",
+     "entry": 7983.0,
+     "exit": 7983.0,
+     "pts": -0.0,
+     "net_inr": -62,
+     "why": "flatten"
+    },
+    {
+     "opened": "2026-11-17 21:00",
+     "closed": "2026-11-17 23:15",
+     "side": "SHORT",
+     "entry": 7983.0,
+     "exit": 7983.0,
+     "pts": -0.0,
+     "net_inr": -62,
+     "why": "flatten"
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 3 ATR from 1x",
+   "net": -2154,
+   "halves": [
+    -7784,
+    5630
+   ],
+   "months": {
+    "2026-08": -6980,
+    "2026-09": -762,
+    "2026-10": -4106,
+    "2026-11": 9694
+   },
+   "max_dd": -13866,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7998.1,
+     "pts": 87.1,
+     "net_inr": 810,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7998.1,
+     "pts": 87.1,
+     "net_inr": 810,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 21:00",
+     "closed": "2026-11-17 23:15",
+     "side": "SHORT",
+     "entry": 7983.0,
+     "exit": 7983.0,
+     "pts": -0.0,
+     "net_inr": -62,
+     "why": "flatten"
+    },
+    {
+     "opened": "2026-11-17 21:00",
+     "closed": "2026-11-17 23:15",
+     "side": "SHORT",
+     "entry": 7983.0,
+     "exit": 7983.0,
+     "pts": -0.0,
+     "net_inr": -62,
+     "why": "flatten"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 3 ATR from start",
+   "net": -2651,
+   "halves": [
+    -7756,
+    5105
+   ],
+   "months": {
+    "2026-08": -5307,
+    "2026-09": -1737,
+    "2026-10": -342,
+    "2026-11": 4735
+   },
+   "max_dd": -10864,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7998.1,
+     "pts": 87.1,
+     "net_inr": 810,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 21:00",
+     "closed": "2026-11-17 23:15",
+     "side": "SHORT",
+     "entry": 7983.0,
+     "exit": 7983.0,
+     "pts": -0.0,
+     "net_inr": -62,
+     "why": "flatten"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 3 ATR from start, B stop->entry at 1x",
+   "net": -2977,
+   "halves": [
+    -7314,
+    4337
+   ],
+   "months": {
+    "2026-08": -5008,
+    "2026-09": -847,
+    "2026-10": -2171,
+    "2026-11": 5049
+   },
+   "max_dd": -10565,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7998.1,
+     "pts": 87.1,
+     "net_inr": 810,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 21:00",
+     "closed": "2026-11-17 23:15",
+     "side": "SHORT",
+     "entry": 7983.0,
+     "exit": 7983.0,
+     "pts": -0.0,
+     "net_inr": -62,
+     "why": "flatten"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 3 ATR from 1x",
+   "net": -4203,
+   "halves": [
+    -9039,
+    4836
+   ],
+   "months": {
+    "2026-08": -5834,
+    "2026-09": -2493,
+    "2026-10": -403,
+    "2026-11": 4527
+   },
+   "max_dd": -11751,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7998.1,
+     "pts": 87.1,
+     "net_inr": 810,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 21:00",
+     "closed": "2026-11-17 23:15",
+     "side": "SHORT",
+     "entry": 7983.0,
+     "exit": 7983.0,
+     "pts": -0.0,
+     "net_inr": -62,
+     "why": "flatten"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 3 ATR from 1x, B stop->entry at 1x",
+   "net": -4611,
+   "halves": [
+    -8597,
+    3986
+   ],
+   "months": {
+    "2026-08": -5535,
+    "2026-09": -1603,
+    "2026-10": -2314,
+    "2026-11": 4841
+   },
+   "max_dd": -11470,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 21:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7998.1,
+     "pts": 87.1,
+     "net_inr": 810,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 21:00",
+     "closed": "2026-11-17 23:15",
+     "side": "SHORT",
+     "entry": 7983.0,
+     "exit": 7983.0,
+     "pts": -0.0,
+     "net_inr": -62,
+     "why": "flatten"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1.5 ATR from start, B stop->entry at 1x",
+   "net": -7639,
+   "halves": [
+    -5867,
+    -1772
+   ],
+   "months": {
+    "2026-08": -4035,
+    "2026-09": -1137,
+    "2026-10": 512,
+    "2026-11": -2979
+   },
+   "max_dd": -9938,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7925.6,
+     "pts": 14.6,
+     "net_inr": 84,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7944.9,
+     "pts": -32.9,
+     "net_inr": -390,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1.5 ATR from 1x, B stop->entry at 1x",
+   "net": -7808,
+   "halves": [
+    -8779,
+    971
+   ],
+   "months": {
+    "2026-08": -4578,
+    "2026-09": -3506,
+    "2026-10": 933,
+    "2026-11": -657
+   },
+   "max_dd": -12327,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 8034.6,
+     "pts": 123.6,
+     "net_inr": 1174,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8004.2,
+     "pts": 37.8,
+     "net_inr": 316,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1.5 ATR from start",
+   "net": -7877,
+   "halves": [
+    -5867,
+    -2010
+   ],
+   "months": {
+    "2026-08": -4035,
+    "2026-09": -1137,
+    "2026-10": 274,
+    "2026-11": -2979
+   },
+   "max_dd": -10176,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7925.6,
+     "pts": 14.6,
+     "net_inr": 84,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7944.9,
+     "pts": -32.9,
+     "net_inr": -390,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1.5 ATR from 1x",
+   "net": -8046,
+   "halves": [
+    -8779,
+    733
+   ],
+   "months": {
+    "2026-08": -4578,
+    "2026-09": -3506,
+    "2026-10": 695,
+    "2026-11": -657
+   },
+   "max_dd": -12565,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 8034.6,
+     "pts": 123.6,
+     "net_inr": 1174,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8004.2,
+     "pts": 37.8,
+     "net_inr": 316,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1 ATR from 1x",
+   "net": -8074,
+   "halves": [
+    -10844,
+    2770
+   ],
+   "months": {
+    "2026-08": -4699,
+    "2026-09": -5261,
+    "2026-10": 2515,
+    "2026-11": -629
+   },
+   "max_dd": -12529,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:30",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7949.0,
+     "pts": 38.0,
+     "net_inr": 318,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7991.8,
+     "pts": 50.2,
+     "net_inr": 440,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1 ATR from 1x, B stop->entry at 1x",
+   "net": -8074,
+   "halves": [
+    -10844,
+    2770
+   ],
+   "months": {
+    "2026-08": -4699,
+    "2026-09": -5261,
+    "2026-10": 2515,
+    "2026-11": -629
+   },
+   "max_dd": -12529,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:30",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7949.0,
+     "pts": 38.0,
+     "net_inr": 318,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7991.8,
+     "pts": 50.2,
+     "net_inr": 440,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 1.5 ATR from start",
+   "net": -9502,
+   "halves": [
+    -1440,
+    -8062
+   ],
+   "months": {
+    "2026-08": -3382,
+    "2026-09": 1950,
+    "2026-10": -2752,
+    "2026-11": -5318
+   },
+   "max_dd": -10186,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7925.6,
+     "pts": 14.6,
+     "net_inr": 84,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7925.6,
+     "pts": 14.6,
+     "net_inr": 84,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7944.9,
+     "pts": -32.9,
+     "net_inr": -390,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7944.9,
+     "pts": -32.9,
+     "net_inr": -390,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 1.5 ATR from 1x",
+   "net": -9840,
+   "halves": [
+    -7264,
+    -2576
+   ],
+   "months": {
+    "2026-08": -4468,
+    "2026-09": -2788,
+    "2026-10": -1910,
+    "2026-11": -674
+   },
+   "max_dd": -14614,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 8034.6,
+     "pts": 123.6,
+     "net_inr": 1174,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 8034.6,
+     "pts": 123.6,
+     "net_inr": 1174,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8004.2,
+     "pts": 37.8,
+     "net_inr": 316,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8004.2,
+     "pts": 37.8,
+     "net_inr": 316,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 1 ATR from 1x",
+   "net": -9896,
+   "halves": [
+    -11394,
+    1498
+   ],
+   "months": {
+    "2026-08": -4710,
+    "2026-09": -6298,
+    "2026-10": 1730,
+    "2026-11": -618
+   },
+   "max_dd": -14542,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:30",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7949.0,
+     "pts": 38.0,
+     "net_inr": 318,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:30",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7949.0,
+     "pts": 38.0,
+     "net_inr": 318,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7991.8,
+     "pts": 50.2,
+     "net_inr": 440,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:30",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 7991.8,
+     "pts": 50.2,
+     "net_inr": 440,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1 ATR from start",
+   "net": -10794,
+   "halves": [
+    -9992,
+    -802
+   ],
+   "months": {
+    "2026-08": -4022,
+    "2026-09": -6105,
+    "2026-10": 1376,
+    "2026-11": -2043
+   },
+   "max_dd": -13370,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 13:45",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7885.0,
+     "pts": -26.0,
+     "net_inr": -322,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7938.0,
+     "pts": -26.0,
+     "net_inr": -322,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 1 ATR from start, B stop->entry at 1x",
+   "net": -10794,
+   "halves": [
+    -9992,
+    -802
+   ],
+   "months": {
+    "2026-08": -4022,
+    "2026-09": -6105,
+    "2026-10": 1376,
+    "2026-11": -2043
+   },
+   "max_dd": -13370,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 13:45",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7885.0,
+     "pts": -26.0,
+     "net_inr": -322,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7938.0,
+     "pts": -26.0,
+     "net_inr": -322,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 2 ATR from 1x, B stop->entry at 1x",
+   "net": -10999,
+   "halves": [
+    -8847,
+    -2152
+   ],
+   "months": {
+    "2026-08": -5150,
+    "2026-09": -2710,
+    "2026-10": -1281,
+    "2026-11": -1858
+   },
+   "max_dd": -14561,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 8022.4,
+     "pts": 111.4,
+     "net_inr": 1052,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8016.6,
+     "pts": 25.4,
+     "net_inr": 192,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 2 ATR from start, B stop->entry at 1x",
+   "net": -11461,
+   "halves": [
+    -6224,
+    -5237
+   ],
+   "months": {
+    "2026-08": -4122,
+    "2026-09": -1115,
+    "2026-10": -2112,
+    "2026-11": -4112
+   },
+   "max_dd": -12557,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7913.4,
+     "pts": 2.4,
+     "net_inr": -37,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7960.1,
+     "pts": -48.1,
+     "net_inr": -543,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 2 ATR from 1x",
+   "net": -11482,
+   "halves": [
+    -8870,
+    -2612
+   ],
+   "months": {
+    "2026-08": -5173,
+    "2026-09": -2737,
+    "2026-10": -1586,
+    "2026-11": -1986
+   },
+   "max_dd": -14916,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 8022.4,
+     "pts": 111.4,
+     "net_inr": 1052,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8016.6,
+     "pts": 25.4,
+     "net_inr": 192,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A at 1x, B trails 2 ATR from start",
+   "net": -11899,
+   "halves": [
+    -6247,
+    -5652
+   ],
+   "months": {
+    "2026-08": -4145,
+    "2026-09": -1142,
+    "2026-10": -2372,
+    "2026-11": -4240
+   },
+   "max_dd": -12867,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 17:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7971.0,
+     "pts": 60.0,
+     "net_inr": 538,
+     "why": "target"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7913.4,
+     "pts": 2.4,
+     "net_inr": -37,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7960.1,
+     "pts": -48.1,
+     "net_inr": -543,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 20:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8012.0,
+     "pts": 30.0,
+     "net_inr": 238,
+     "why": "target"
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 1 ATR from start",
+   "net": -15336,
+   "halves": [
+    -9690,
+    -5646
+   ],
+   "months": {
+    "2026-08": -3356,
+    "2026-09": -7986,
+    "2026-10": -548,
+    "2026-11": -3446
+   },
+   "max_dd": -16980,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 13:45",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7885.0,
+     "pts": -26.0,
+     "net_inr": -322,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 13:45",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7885.0,
+     "pts": -26.0,
+     "net_inr": -322,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7938.0,
+     "pts": -26.0,
+     "net_inr": -322,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7938.0,
+     "pts": -26.0,
+     "net_inr": -322,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 2 ATR from 1x",
+   "net": -16712,
+   "halves": [
+    -7446,
+    -9266
+   ],
+   "months": {
+    "2026-08": -5658,
+    "2026-09": -1250,
+    "2026-10": -6472,
+    "2026-11": -3332
+   },
+   "max_dd": -19316,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 8022.4,
+     "pts": 111.4,
+     "net_inr": 1052,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 20:15",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 8022.4,
+     "pts": 111.4,
+     "net_inr": 1052,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8016.6,
+     "pts": 25.4,
+     "net_inr": 192,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 20:15",
+     "closed": "2026-11-17 21:45",
+     "side": "SHORT",
+     "entry": 8042.0,
+     "exit": 8016.6,
+     "pts": 25.4,
+     "net_inr": 192,
+     "why": "stop"
+    }
+   ]
+  },
+  {
+   "name": "A trails too, B trails 2 ATR from start",
+   "net": -17546,
+   "halves": [
+    -2200,
+    -15346
+   ],
+   "months": {
+    "2026-08": -3602,
+    "2026-09": 1940,
+    "2026-10": -8044,
+    "2026-11": -7840
+   },
+   "max_dd": -17546,
+   "day": [
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7913.4,
+     "pts": 2.4,
+     "net_inr": -37,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 13:15",
+     "closed": "2026-11-17 16:00",
+     "side": "LONG",
+     "entry": 7911.0,
+     "exit": 7913.4,
+     "pts": 2.4,
+     "net_inr": -37,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7960.1,
+     "pts": -48.1,
+     "net_inr": -543,
+     "why": "stop"
+    },
+    {
+     "opened": "2026-11-17 16:00",
+     "closed": "2026-11-17 16:30",
+     "side": "SHORT",
+     "entry": 7912.0,
+     "exit": 7960.1,
+     "pts": -48.1,
+     "net_inr": -543,
+     "why": "stop"
+    }
+   ]
+  }
+ ]
+}

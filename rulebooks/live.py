@@ -1,0 +1,251 @@
+"""Rule books: the rejection rule and the session breakout (rulebooks.signals), each trading its OWN paper book next
+to CMV (owner, 17 Nov 2026). CMV, VER and the Gemini book are unchanged; these books never touch their positions.
+
+Books (Redis keys mcx:paper:<book>:*, capital RULEBOOKS_CAPITAL_INR each, default 40000):
+  rej  rejection rule      1 lot, stop at the day extreme, no target, 23:15 flatten
+  ses  session breakout    1 lot, stop at the day extreme, extended targets every 1x India range, candle exit after 3 ATR
+Every engine cycle (~5 s) with the M1 live price the CMV loop already has:
+  * open position -> stop on the live price, 23:15 flatten, the book's daily loss limit
+  * a 15-minute bar has closed -> Kite 15minute candles for M1 -> manage (extended targets, candle exit) -> entry signal
+    -> paper trade at the live price (the book's slippage and costs, core.paper_trader) -> journal RULEBOOK_DECISION
+One position per book, one entry per side per day per book. The kill switch blocks new entries. Errors here never stop
+CMV (the caller catches them).
+Settings (env): RULEBOOKS_ENABLED false | RULEBOOKS_CAPITAL_INR 40000 | RULEBOOKS_LOTS 1 | RULEBOOKS_BOOKS rej,ses
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+import logging
+import os
+from typing import Any, Final
+
+from cmv.bars import Bar, closed, from_rows
+from core import paper_trader, risk_limits
+from core.freshness import IST_TZ, parse_timestamp
+from rulebooks import signals as sg_mod
+
+logger = logging.getLogger("mcxagent.rulebooks")
+
+CAPITAL_ENV: Final[str] = "RULEBOOKS_CAPITAL_INR"
+TF: Final[int] = 15
+SETTLE_S: Final[float] = 5.0
+GIVE_UP_S: Final[float] = 120.0
+CANDLE_DAYS: Final[int] = 5
+NAMES: Final[dict[str, str]] = {"rej": "Rejection", "ses": "Session breakout"}
+
+
+def _on(name: str, default: str = "false") -> bool:
+    return os.getenv(name, default).strip().lower() in ("1", "true", "yes", "on")
+
+
+def bar_floor(t: datetime) -> datetime:
+    ist = t.astimezone(IST_TZ)
+    anchor = ist.replace(hour=9, minute=0, second=0, microsecond=0)
+    return anchor + timedelta(minutes=TF * int((ist - anchor) // timedelta(minutes=TF)))
+
+
+class RuleBooks:
+    def __init__(self, owner: Any, *, enabled: bool | None = None) -> None:
+        self.o = owner                      # the LiveEngineRunner: journal, redis_client, _candles, _clock
+        self.enabled = _on("RULEBOOKS_ENABLED") if enabled is None else enabled
+        self.capital = float(os.getenv(CAPITAL_ENV, "40000"))
+        self.lots = max(1, int(os.getenv("RULEBOOKS_LOTS", "1")))
+        self.flatten_min = int(os.getenv("FLATTEN_AT_IST_MINUTES", str(23 * 60 + 15)))
+        names = [s.strip() for s in os.getenv("RULEBOOKS_BOOKS", "rej,ses").split(",") if s.strip() in NAMES]
+        self.books: dict[str, Any] = {}
+        self._last_bar: dict[str, datetime] = {}
+        self._entry_bar: dict[str, datetime] = {}          # trade_id -> end of the signal bar (ledger opened_at after a restart)
+        self._taken: set[tuple[str, str, Any, str]] = set()  # (book, symbol, date, side) entered this session
+        self.report: dict[str, dict[str, Any]] = {}
+        if self.enabled:
+            for b in names:
+                rc = owner.redis_client.book_client(b, initial_capital_inr=self.capital, capital_env=CAPITAL_ENV)
+                rc.initialize_paper_ledger(force_reset=False)
+                self.books[b] = rc
+
+    # ------------------------------------------------------------------ helpers
+    def positions(self, book: str, sym: str) -> list[Any]:
+        return self.books[book].list_open_positions(symbol=sym)
+
+    def _sides_today(self, book: str, sym: str, today) -> set[str]:
+        rc = self.books[book]
+        out = {k[3] for k in self._taken if k[:3] == (book, sym, today)}
+        for p in rc.list_open_positions(symbol=sym):
+            ts = parse_timestamp(str(p.opened_at))
+            if ts and ts.astimezone(IST_TZ).date() == today:
+                out.add(p.side)
+        for t in rc.list_closed_trades(limit=50):
+            ts = parse_timestamp(t.get("opened_at"))
+            if ts and ts.astimezone(IST_TZ).date() == today and t.get("symbol") in (sym, None):
+                out.add(str(t.get("side")))
+        return out
+
+    def _close(self, book: str, p: Any, ltp: float, reason: str, detail: str, now: datetime) -> None:
+        paper_trader.close_position(redis_client=self.books[book], journal=self.o.journal, pos=p, ltp=ltp,
+                                    exit_reason=reason, detail=f"{NAMES[book]} book: {detail}")
+        self.report.setdefault(book, {})["last_decision"] = {"action": "EXIT", "side": p.side, "reason": detail,
+                                                             "time": now.astimezone(IST_TZ).strftime("%H:%M:%S")}
+
+    def _decision(self, book: str, sym: str, bar: Bar, action: str, reason: str, **kw: Any) -> None:
+        self.o.journal.record({"event": "RULEBOOK_DECISION", "book": book, "rule": NAMES[book], "symbol": sym,
+                               "bar_start": bar.start.isoformat(), "action": action, "reason": reason, **kw})
+        self.report.setdefault(book, {}).update({"bar": f"{bar.start:%H:%M}", "action": action, "reason": reason})
+
+    # ------------------------------------------------------------------ every engine cycle
+    def on_cycle(self, sym: str, pair: Any, ltp: float, now: datetime) -> dict[str, Any]:
+        if not self.enabled or not self.books:
+            return {}
+        for book in self.books:
+            self.books[book].mark_to_market(sym, ltp)
+            self._manage_price(book, sym, ltp, now)
+        bar_end = bar_floor(now)
+        ist_end = bar_end.astimezone(IST_TZ)
+        if self._last_bar.get(sym) != bar_end and (now - bar_end).total_seconds() >= SETTLE_S \
+                and ist_end.hour * 60 + ist_end.minute > 9 * 60:
+            rows = self.o._candles(sym, pair.m1.instrument_token, "15minute", CANDLE_DAYS)
+            bars = closed(from_rows(rows, TF), now)
+            if not bars or bars[-1].end != bar_end:
+                if (now - bar_end).total_seconds() >= GIVE_UP_S:
+                    self._last_bar[sym] = bar_end
+                    self.o.journal.record({"event": "RULEBOOK_DECISION", "symbol": sym, "bar_end": bar_end.isoformat(),
+                                           "action": "NONE", "reason": "15m bar not available from Kite"})
+                return self._rep(sym, ltp)
+            self._last_bar[sym] = bar_end
+            atrs_all = sg_mod.atr_series(bars)
+            today = bar_end.astimezone(IST_TZ).date()
+            idx = [i for i, b in enumerate(bars) if b.start.astimezone(IST_TZ).date() == today]
+            day = [bars[i] for i in idx]
+            atrs = [atrs_all[i] for i in idx]
+            for book in self.books:
+                try:
+                    self._on_bar(book, sym, day, atrs, ltp, now)
+                except Exception as exc:  # noqa: BLE001 - one book must never stop the other or CMV
+                    logger.warning("rule book %s error: %s", book, exc)
+                    self.report.setdefault(book, {})["error"] = f"{type(exc).__name__}: {exc}"[:200]
+        return self._rep(sym, ltp)
+
+    def _rep(self, sym: str, ltp: float) -> dict[str, Any]:
+        out = {}
+        for book in self.books:
+            pos = self.positions(book, sym)
+            r = self.report.setdefault(book, {})
+            r.update({"ltp": ltp, "position": ({"side": pos[0].side, "entry": float(pos[0].entry_price),
+                                                 "stop": float(pos[0].stop_loss), "lots": pos[0].lots,
+                                                 "opened_at": str(pos[0].opened_at)} if pos else None)})
+            out[book] = dict(r)
+        return out
+
+    def _manage_price(self, book: str, sym: str, ltp: float, now: datetime) -> None:
+        pos = self.positions(book, sym)
+        if not pos:
+            return
+        rc = self.books[book]
+        ist = now.astimezone(IST_TZ)
+        summary = rc.get_portfolio_summary()
+        loss = risk_limits.daily_loss_hit(closed_trades=rc.list_closed_trades(limit=200),
+                                          unrealized_inr=sum(float(p.unrealized_pnl_inr) for p in pos),
+                                          baseline_capital_inr=float(summary.get("baseline_capital_inr", self.capital)), now=now)
+        for p in pos:
+            sg = 1.0 if p.side == "LONG" else -1.0
+            stop = float(p.stop_loss)
+            if loss:
+                self._close(book, p, ltp, "DAILY_LOSS_LIMIT", loss, now)
+            elif ist.hour * 60 + ist.minute >= self.flatten_min:
+                self._close(book, p, ltp, "END_OF_DAY_FLATTEN", "end-of-day flatten 23:15", now)
+            elif sg * (ltp - stop) <= 0:
+                moved = stop != float(p.initial_stop or stop)
+                self._close(book, p, ltp, "TRAILING_STOP" if moved else "STOP_LOSS",
+                            f"stop {stop:.1f} hit at {ltp:.1f}", now)
+
+    def _on_bar(self, book: str, sym: str, day: list[Bar], atrs: list[float], ltp: float, now: datetime) -> None:
+        if not day:
+            return
+        bar = day[-1]
+        pos = self.positions(book, sym)
+        if pos and book == "ses":
+            p = pos[0]
+            opened = parse_timestamp(str(p.opened_at))
+            ob = self._entry_bar.get(str(p.trade_id)) or (bar_floor(opened) if opened else bar.start)
+            entry = float(p.entry_price)
+            why = sg_mod.candle_exit(day, atrs, p.side, entry, ob)
+            if why:
+                self._close(book, p, ltp, "CANDLE_EXIT", why, now)
+                self._decision(book, sym, bar, "EXIT", why, side=p.side, ltp=ltp)
+                pos = []
+            else:
+                r = sg_mod.india_range(day)
+                if r:
+                    hi, lo = r
+                    sg = 1 if p.side == "LONG" else -1
+                    seg = [b for b in day if b.start >= ob]
+                    best = max([entry] + [b.h for b in seg]) if sg > 0 else min([entry] + [b.l for b in seg])
+                    new, n = sg_mod.ladder_stop(p.side, entry, hi if sg > 0 else lo, hi - lo, best, float(p.stop_loss))
+                    if sg * (new - float(p.stop_loss)) > 0:
+                        if sg * (ltp - new) <= 0:
+                            self._close(book, p, ltp, "TRAILING_STOP", f"target T{n} reached; new stop {new:.1f} already "
+                                                                       f"crossed at {ltp:.1f}", now)
+                            pos = []
+                        else:
+                            step = hi - lo
+                            lvl = hi if sg > 0 else lo
+                            paper_trader.move_stop(redis_client=self.books[book], journal=self.o.journal, pos=p,
+                                                   new_stop=round(new, 2), ltp=ltp,
+                                                   reason=f"Session breakout: target T{n} {lvl + sg * n * step:.0f} reached -> "
+                                                          f"stop {float(p.stop_loss):.1f} -> {new:.1f}, next target "
+                                                          f"T{n + 1} {lvl + sg * (n + 1) * step:.0f}")
+                            self._decision(book, sym, bar, "TARGET", f"T{n} reached, stop -> {new:.1f}", side=p.side)
+        if pos:
+            return
+        sigs = sg_mod.rejection_signals(day, atrs) if book == "rej" else sg_mod.session_signals(day)
+        if not sigs:
+            return
+        taken = self._sides_today(book, sym, bar.start.astimezone(IST_TZ).date())
+        sigs = [s for s in sigs if s.side not in taken]
+        if not sigs:
+            self._decision(book, sym, bar, "SKIP", "signal side already traded today")
+            return
+        s = sigs[0]
+        rc = self.books[book]
+        summary = rc.get_portfolio_summary()
+        baseline = float(summary.get("baseline_capital_inr", self.capital))
+        block = risk_limits.entry_block(closed_trades=rc.list_closed_trades(limit=200), open_positions=0,
+                                        unrealized_inr=0.0, baseline_capital_inr=baseline, now=now)
+        if block:
+            self._decision(book, sym, bar, "BLOCK", f"{s.why} | blocked: {block}", side=s.side)
+            return
+        sg = 1.0 if s.side == "LONG" else -1.0
+        dist = sg * (ltp - s.stop)
+        if dist <= 0:
+            self._decision(book, sym, bar, "SKIP", f"{s.why} | live price {ltp:.1f} already beyond the stop {s.stop:.1f}",
+                           side=s.side)
+            return
+        atr = atrs[-1]
+        p = paper_trader.open_position(
+            redis_client=rc, journal=self.o.journal, symbol=sym, side=s.side, ltp=ltp,
+            stop_points=dist + paper_trader.PAPER_SLIPPAGE_POINTS, lots=self.lots, atr=atr, bar_ts=bar.start.isoformat(),
+            reason=f"{NAMES[book]}: {s.why} | stop {s.stop:.1f}",
+            context={"engine": book.upper(), "signal_level": s.level, "range_h": s.range_h, "atr": atr},
+            strategy_tag=f"{book}|{s.side}")
+        self._entry_bar[str(p.trade_id)] = bar.end
+        self._taken.add((book, sym, bar.start.astimezone(IST_TZ).date(), s.side))
+        tgt = f", target T1 {s.level + sg * s.range_h:.0f}" if book == "ses" else ", no target (hold to 23:15)"
+        self._decision(book, sym, bar, "ENTER", f"{s.why} | {s.side} {self.lots} lot(s) at ~{ltp:.1f}, stop {s.stop:.1f}{tgt}",
+                       side=s.side, trade_id=p.trade_id, stop=s.stop, ltp=ltp)
+
+    # ------------------------------------------------------------------ dashboard / API
+    def status(self) -> dict[str, Any]:
+        if not self.enabled:
+            return {"enabled": False, "note": "RULEBOOKS_ENABLED is off"}
+        from ai.gem_engine import book_stats
+        out: dict[str, Any] = {"enabled": True, "lots": self.lots, "books": {}}
+        today = self.o._clock().astimezone(IST_TZ).date()
+        for book, rc in self.books.items():
+            closed_t = sorted(rc.list_closed_trades(limit=2000), key=lambda t: str(t.get("closed_at") or ""))
+            td = [t for t in closed_t if (parse_timestamp(t.get("closed_at")) or datetime.min.replace(tzinfo=IST_TZ))
+                  .astimezone(IST_TZ).date() == today]
+            s = rc.get_portfolio_summary()
+            out["books"][book] = {"rule": NAMES[book], "equity_inr": s.get("current_equity_inr"),
+                                  "open_pnl_inr": s.get("unrealized_pnl_inr"), "all": book_stats(closed_t),
+                                  "today": book_stats(td), "last": self.report.get(book, {})}
+        return out

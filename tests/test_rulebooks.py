@@ -1,0 +1,134 @@
+"""Rule books (rejection + session breakout) on the real 17 Nov 2026 CRUDEOILM 15m candles (tests/data_crude_15m_*.json,
+13-17 Nov so ATR has history). Expected trades are the research backtest's: rejection LONG 13:15 @ ~7911 held to the
+23:15 flatten; session breakout LONG 15:00 @ ~7944, T1 8007 reached (stop -> entry), candle exit at 20:15 @ ~8043."""
+
+import json
+import os
+import unittest
+from datetime import date, timedelta
+from types import SimpleNamespace
+from unittest import mock
+
+from cmv.bars import from_rows
+from core.freshness import IST_TZ
+from core.journal import DecisionJournal
+from rulebooks import signals
+from rulebooks.live import RuleBooks
+from services.redis_client import MemorystoreRedisClient, _InMemoryRedisStore
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROWS = json.load(open(os.path.join(HERE, "data_crude_15m_2026-11-13_17.json")))
+BARS = from_rows(ROWS, 15)
+ATRS = signals.atr_series(BARS)
+DAY = date(2026, 11, 17)
+IDX = [i for i, b in enumerate(BARS) if b.start.date() == DAY]
+
+
+def upto(hhmm):
+    """Today's closed bars up to and including the bar that STARTS at hhmm, with their ATRs."""
+    k = [i for i in IDX if f"{BARS[i].start:%H:%M}" <= hhmm]
+    return [BARS[i] for i in k], [ATRS[i] for i in k]
+
+
+class SignalTests(unittest.TestCase):
+    def test_rejection_buys_after_the_1230_low_wick_only_on_the_1300_candle(self):
+        fired = []
+        for i in IDX:
+            day, atrs = upto(f"{BARS[i].start:%H:%M}")
+            for s in signals.rejection_signals(day, atrs):
+                fired.append((f"{BARS[i].start:%H:%M}", s.side, s.stop))
+        self.assertEqual(fired[0], ("13:00", "LONG", 7850.0))   # fills at the 13:15 close of that candle
+        self.assertTrue(all(f[0] != "12:45" for f in fired))
+
+    def test_session_breakout_on_the_1445_candle_above_the_india_range(self):
+        fired = [(f"{BARS[i].start:%H:%M}", s) for i in IDX for s in signals.session_signals(upto(f"{BARS[i].start:%H:%M}")[0])]
+        t, s = fired[0]
+        self.assertEqual((t, s.side, s.level, s.range_h, s.stop), ("14:45", "LONG", 7929.0, 78.0, 7850.0))
+        self.assertEqual(signals.india_range(upto("14:45")[0]), (7929.0, 7851.0))
+
+    def test_extended_targets_move_the_stop_and_never_loosen_it(self):
+        self.assertEqual(signals.ladder_stop("LONG", 7944, 7929, 78, 8006, 7850), (7850, 0))
+        self.assertEqual(signals.ladder_stop("LONG", 7944, 7929, 78, 8029, 7850), (7944, 1))   # T1 8007 -> stop entry
+        self.assertEqual(signals.ladder_stop("LONG", 7944, 7929, 78, 8090, 7850), (8007, 2))   # T2 8085 -> stop T1
+        self.assertEqual(signals.ladder_stop("SHORT", 8000, 7990, 50, 7930, 8100), (8000, 1))
+        self.assertEqual(signals.ladder_stop("LONG", 7944, 7929, 78, 8029, 7990), (7990, 1))   # already tighter: kept
+
+    def test_candle_exit_fires_on_the_2000_candle_after_the_8072_high(self):
+        opened = BARS[[i for i in IDX if f"{BARS[i].start:%H:%M}" == "15:00"][0]].start
+        hits = [f"{BARS[i].start:%H:%M}" for i in IDX if f"{BARS[i].start:%H:%M}" >= "15:00"
+                and signals.candle_exit(*upto(f"{BARS[i].start:%H:%M}"), "LONG", 7944.0, opened)]
+        self.assertEqual(hits[0], "20:00")
+
+
+def make():
+    j = DecisionJournal()
+    events = []
+    j.add_listener(events.append)
+    main = MemorystoreRedisClient(redis_client=_InMemoryRedisStore())
+    main.initialize_paper_ledger(force_reset=True)
+    clock = {"now": None}
+
+    def candles(sym, token, interval, days):
+        return [r for r, b in zip(ROWS, BARS) if b.end <= clock["now"]]
+
+    owner = SimpleNamespace(journal=j, redis_client=main, _candles=candles, _clock=lambda: clock["now"])
+    rb = RuleBooks(owner, enabled=True)
+    for b in rb.books.values():
+        b.initialize_paper_ledger(force_reset=True)
+    return rb, events, main, clock
+
+
+def replay(rb, clock):
+    """Each 15m candle: a cycle 6 s after it closes at its close, then the next candle's open/low/high/close."""
+    pair = SimpleNamespace(m1=SimpleNamespace(instrument_token=1))
+    day = [BARS[i] for i in IDX]
+    for k, b in enumerate(day):
+        if k:
+            clock["now"] = b.start + timedelta(seconds=6)
+            rb.on_cycle("CRUDEOILM", pair, day[k - 1].c, clock["now"])
+        path = [b.o, b.l, b.h, b.c] if b.c < b.o else [b.o, b.h, b.l, b.c]
+        for n, px in enumerate(path):
+            clock["now"] = b.start + timedelta(seconds=30 + 200 * n)
+            rb.on_cycle("CRUDEOILM", pair, px, clock["now"])
+
+
+class LiveBookTests(unittest.TestCase):
+    def test_off_by_default(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("RULEBOOKS_ENABLED", None)
+            rb = RuleBooks(SimpleNamespace(redis_client=None))
+            self.assertFalse(rb.enabled)
+            self.assertEqual(rb.on_cycle("CRUDEOILM", None, 1.0, None), {})
+
+    def test_17_nov_both_books_open_and_close_as_backtested_and_cmv_book_untouched(self):
+        rb, events, main, clock = make()
+        replay(rb, clock)
+        opened = [e for e in events if e.get("event") == "PAPER_OPENED"]
+        closed = [e for e in events if e.get("event") == "PAPER_CLOSED"]
+        self.assertEqual([(e["context"]["engine"], e["side"], e["entry"]) for e in opened],
+                         [("REJ", "LONG", 7911.0), ("SES", "LONG", 7944.0)])
+        why = {e["trade_id"]: e["exit_reason"] for e in closed}
+        rej_id, ses_id = opened[0]["trade_id"], opened[1]["trade_id"]
+        self.assertEqual(why[rej_id], "END_OF_DAY_FLATTEN")
+        self.assertEqual(why[ses_id], "CANDLE_EXIT")
+        ses_exit = [e for e in closed if e["trade_id"] == ses_id][0]
+        self.assertAlmostEqual(float(ses_exit["exit_price"]), 8042.0, delta=1.0)
+        moved = [e for e in events if e.get("event") == "TRADE_MANAGED" and e.get("trade_id") == ses_id]
+        self.assertEqual(moved[0]["new_stop"], 7944.0)                              # T1 8007 reached -> stop to entry
+        self.assertEqual(main.list_closed_trades(), [])                            # CMV's book untouched
+        self.assertEqual(rb.books["rej"]._capital_key(), "mcx:paper:rej:capital_state")
+        self.assertGreater(rb.books["rej"].get_portfolio_summary()["realized_pnl_inr"], 0)
+        self.assertGreater(rb.books["ses"].get_portfolio_summary()["realized_pnl_inr"], 0)
+        decisions = [e for e in events if e.get("event") == "RULEBOOK_DECISION" and e.get("action") == "ENTER"]
+        self.assertEqual(len(decisions), 2)
+
+    def test_status_reports_each_book(self):
+        rb, _, _, clock = make()
+        replay(rb, clock)
+        s = rb.status()
+        self.assertEqual(set(s["books"]), {"rej", "ses"})
+        self.assertEqual(s["books"]["ses"]["all"]["trades"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

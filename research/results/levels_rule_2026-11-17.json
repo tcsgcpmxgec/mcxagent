@@ -1,0 +1,5212 @@
+{
+ "break | pd | stop level0.5 | tgt next": {
+  "full": {
+   "trades": 90,
+   "win_pct": 43,
+   "avg_win_pts": 67.6,
+   "avg_loss_pts": -47.2,
+   "profit_factor": 1.09,
+   "gross_pts": 228.6,
+   "net_inr": -3367,
+   "max_drawdown_inr": -4739.0,
+   "green_days": "30/60"
+  },
+  "halves": [
+   -606,
+   -2761
+  ],
+  "months": {
+   "2026-08": -2771,
+   "2026-09": 2834,
+   "2026-10": -63,
+   "2026-11": -3367
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": 7930.3
+   }
+  ]
+ },
+ "break | pd | stop level0.5 | tgt 2atr": {
+  "full": {
+   "trades": 89,
+   "win_pct": 40,
+   "avg_win_pts": 71.9,
+   "avg_loss_pts": -48.6,
+   "profit_factor": 1.01,
+   "gross_pts": 15.1,
+   "net_inr": -5439,
+   "max_drawdown_inr": -6898.0,
+   "green_days": "29/60"
+  },
+  "halves": [
+   -3578,
+   -1861
+  ],
+  "months": {
+   "2026-08": -3739,
+   "2026-09": 763,
+   "2026-10": -574,
+   "2026-11": -1889
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": 7930.3
+   }
+  ]
+ },
+ "break | pd | stop level0.5 | tgt None": {
+  "full": {
+   "trades": 80,
+   "win_pct": 32,
+   "avg_win_pts": 129.9,
+   "avg_loss_pts": -42.9,
+   "profit_factor": 1.46,
+   "gross_pts": 1061.5,
+   "net_inr": 5590,
+   "max_drawdown_inr": -5504.0,
+   "green_days": "24/60"
+  },
+  "halves": [
+   5342,
+   248
+  ],
+  "months": {
+   "2026-08": -3166,
+   "2026-09": 9038,
+   "2026-10": 716,
+   "2026-11": -998
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": null
+   }
+  ]
+ },
+ "break | pd | stop level1.0 | tgt next": {
+  "full": {
+   "trades": 87,
+   "win_pct": 53,
+   "avg_win_pts": 67.6,
+   "avg_loss_pts": -60.8,
+   "profit_factor": 1.25,
+   "gross_pts": 615.8,
+   "net_inr": 692,
+   "max_drawdown_inr": -5899.0,
+   "green_days": "32/60"
+  },
+  "halves": [
+   4118,
+   -3426
+  ],
+  "months": {
+   "2026-08": -549,
+   "2026-09": 4974,
+   "2026-10": -1904,
+   "2026-11": -1829
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": 7930.3
+   }
+  ]
+ },
+ "break | pd | stop level1.0 | tgt 2atr": {
+  "full": {
+   "trades": 86,
+   "win_pct": 49,
+   "avg_win_pts": 70.6,
+   "avg_loss_pts": -61.5,
+   "profit_factor": 1.1,
+   "gross_pts": 259.5,
+   "net_inr": -2807,
+   "max_drawdown_inr": -6317.0,
+   "green_days": "28/60"
+  },
+  "halves": [
+   748,
+   -3555
+  ],
+  "months": {
+   "2026-08": -1915,
+   "2026-09": 2903,
+   "2026-10": -2563,
+   "2026-11": -1232
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": 7930.3
+   }
+  ]
+ },
+ "break | pd | stop level1.0 | tgt None": {
+  "full": {
+   "trades": 75,
+   "win_pct": 40,
+   "avg_win_pts": 142.6,
+   "avg_loss_pts": -55.6,
+   "profit_factor": 1.71,
+   "gross_pts": 1775.4,
+   "net_inr": 13041,
+   "max_drawdown_inr": -5926.0,
+   "green_days": "27/60"
+  },
+  "halves": [
+   7426,
+   5615
+  ],
+  "months": {
+   "2026-08": -899,
+   "2026-09": 8694,
+   "2026-10": 232,
+   "2026-11": 5014
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": null
+   }
+  ]
+ },
+ "break | pd | stop candle | tgt next": {
+  "full": {
+   "trades": 87,
+   "win_pct": 45,
+   "avg_win_pts": 60.9,
+   "avg_loss_pts": -55.2,
+   "profit_factor": 0.9,
+   "gross_pts": -274.9,
+   "net_inr": -8214,
+   "max_drawdown_inr": -10935.0,
+   "green_days": "28/60"
+  },
+  "halves": [
+   877,
+   -9091
+  ],
+  "months": {
+   "2026-08": -1672,
+   "2026-09": 3391,
+   "2026-10": -4816,
+   "2026-11": -5117
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": 7930.3
+   }
+  ]
+ },
+ "break | pd | stop candle | tgt 2atr": {
+  "full": {
+   "trades": 86,
+   "win_pct": 42,
+   "avg_win_pts": 66.3,
+   "avg_loss_pts": -54.9,
+   "profit_factor": 0.87,
+   "gross_pts": -357.9,
+   "net_inr": -8981,
+   "max_drawdown_inr": -10605.0,
+   "green_days": "28/60"
+  },
+  "halves": [
+   -21,
+   -8960
+  ],
+  "months": {
+   "2026-08": -2646,
+   "2026-09": 3400,
+   "2026-10": -4948,
+   "2026-11": -4787
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": 7930.3
+   }
+  ]
+ },
+ "break | pd | stop candle | tgt None": {
+  "full": {
+   "trades": 78,
+   "win_pct": 33,
+   "avg_win_pts": 122.3,
+   "avg_loss_pts": -52.0,
+   "profit_factor": 1.18,
+   "gross_pts": 476.0,
+   "net_inr": -141,
+   "max_drawdown_inr": -11077.0,
+   "green_days": "25/60"
+  },
+  "halves": [
+   6095,
+   -6236
+  ],
+  "months": {
+   "2026-08": -3123,
+   "2026-09": 9889,
+   "2026-10": -3332,
+   "2026-11": -3575
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": null
+   }
+  ]
+ },
+ "break | or | stop level0.5 | tgt next": {
+  "full": {
+   "trades": 97,
+   "win_pct": 38,
+   "avg_win_pts": 63.6,
+   "avg_loss_pts": -33.6,
+   "profit_factor": 1.17,
+   "gross_pts": 338.7,
+   "net_inr": -2698,
+   "max_drawdown_inr": -5120.0,
+   "green_days": "30/68"
+  },
+  "halves": [
+   -4912,
+   2214
+  ],
+  "months": {
+   "2026-08": -2682,
+   "2026-09": -1543,
+   "2026-10": 318,
+   "2026-11": 1209
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break | or | stop level0.5 | tgt 2atr": {
+  "full": {
+   "trades": 97,
+   "win_pct": 38,
+   "avg_win_pts": 64.2,
+   "avg_loss_pts": -34.7,
+   "profit_factor": 1.14,
+   "gross_pts": 296.5,
+   "net_inr": -3120,
+   "max_drawdown_inr": -6559.0,
+   "green_days": "30/68"
+  },
+  "halves": [
+   -6355,
+   3235
+  ],
+  "months": {
+   "2026-08": -4125,
+   "2026-09": -1543,
+   "2026-10": 1249,
+   "2026-11": 1299
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break | or | stop level0.5 | tgt None": {
+  "full": {
+   "trades": 94,
+   "win_pct": 20,
+   "avg_win_pts": 159.9,
+   "avg_loss_pts": -35.9,
+   "profit_factor": 1.13,
+   "gross_pts": 343.4,
+   "net_inr": -2467,
+   "max_drawdown_inr": -10016.0,
+   "green_days": "18/68"
+  },
+  "halves": [
+   -2140,
+   -327
+  ],
+  "months": {
+   "2026-08": -3638,
+   "2026-09": 3188,
+   "2026-10": -2047,
+   "2026-11": 30
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": null
+   }
+  ]
+ },
+ "break | or | stop level1.0 | tgt next": {
+  "full": {
+   "trades": 96,
+   "win_pct": 51,
+   "avg_win_pts": 63.0,
+   "avg_loss_pts": -48.7,
+   "profit_factor": 1.35,
+   "gross_pts": 800.7,
+   "net_inr": 1979,
+   "max_drawdown_inr": -3275.0,
+   "green_days": "37/68"
+  },
+  "halves": [
+   161,
+   1818
+  ],
+  "months": {
+   "2026-08": -1692,
+   "2026-09": 2388,
+   "2026-10": -1255,
+   "2026-11": 2538
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:15",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7899.2,
+    "pts": -44.8,
+    "net_inr": -510,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7900.2,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break | or | stop level1.0 | tgt 2atr": {
+  "full": {
+   "trades": 96,
+   "win_pct": 51,
+   "avg_win_pts": 63.7,
+   "avg_loss_pts": -50.1,
+   "profit_factor": 1.33,
+   "gross_pts": 766.7,
+   "net_inr": 1639,
+   "max_drawdown_inr": -3884.0,
+   "green_days": "36/68"
+  },
+  "halves": [
+   -1352,
+   2991
+  ],
+  "months": {
+   "2026-08": -3205,
+   "2026-09": 2388,
+   "2026-10": -172,
+   "2026-11": 2628
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:15",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7899.2,
+    "pts": -44.8,
+    "net_inr": -510,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7900.2,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break | or | stop level1.0 | tgt None": {
+  "full": {
+   "trades": 93,
+   "win_pct": 28,
+   "avg_win_pts": 147.7,
+   "avg_loss_pts": -47.6,
+   "profit_factor": 1.2,
+   "gross_pts": 649.7,
+   "net_inr": 654,
+   "max_drawdown_inr": -10102.0,
+   "green_days": "25/68"
+  },
+  "halves": [
+   627,
+   27
+  ],
+  "months": {
+   "2026-08": -3913,
+   "2026-09": 6078,
+   "2026-10": -3619,
+   "2026-11": 2108
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:15",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7899.2,
+    "pts": -44.8,
+    "net_inr": -510,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7900.2,
+    "target": null
+   }
+  ]
+ },
+ "break | or | stop candle | tgt next": {
+  "full": {
+   "trades": 97,
+   "win_pct": 40,
+   "avg_win_pts": 62.6,
+   "avg_loss_pts": -31.6,
+   "profit_factor": 1.33,
+   "gross_pts": 609.5,
+   "net_inr": 12,
+   "max_drawdown_inr": -3443.0,
+   "green_days": "31/68"
+  },
+  "halves": [
+   -2115,
+   2127
+  ],
+  "months": {
+   "2026-08": -2784,
+   "2026-09": 1287,
+   "2026-10": -846,
+   "2026-11": 2355
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break | or | stop candle | tgt 2atr": {
+  "full": {
+   "trades": 97,
+   "win_pct": 40,
+   "avg_win_pts": 63.5,
+   "avg_loss_pts": -32.6,
+   "profit_factor": 1.31,
+   "gross_pts": 585.2,
+   "net_inr": -231,
+   "max_drawdown_inr": -4645.0,
+   "green_days": "30/68"
+  },
+  "halves": [
+   -3317,
+   3086
+  ],
+  "months": {
+   "2026-08": -3986,
+   "2026-09": 1287,
+   "2026-10": 23,
+   "2026-11": 2445
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break | or | stop candle | tgt None": {
+  "full": {
+   "trades": 95,
+   "win_pct": 19,
+   "avg_win_pts": 158.4,
+   "avg_loss_pts": -33.5,
+   "profit_factor": 1.11,
+   "gross_pts": 276.0,
+   "net_inr": -3201,
+   "max_drawdown_inr": -9826.0,
+   "green_days": "17/68"
+  },
+  "halves": [
+   -3026,
+   -175
+  ],
+  "months": {
+   "2026-08": -6730,
+   "2026-09": 5325,
+   "2026-10": -2323,
+   "2026-11": 527
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": null
+   }
+  ]
+ },
+ "break | pd+or | stop level0.5 | tgt next": {
+  "full": {
+   "trades": 177,
+   "win_pct": 38,
+   "avg_win_pts": 63.3,
+   "avg_loss_pts": -39.6,
+   "profit_factor": 0.97,
+   "gross_pts": -110.9,
+   "net_inr": -12219,
+   "max_drawdown_inr": -12219.0,
+   "green_days": "28/72"
+  },
+  "halves": [
+   -8693,
+   -3526
+  ],
+  "months": {
+   "2026-08": -4604,
+   "2026-09": -3247,
+   "2026-10": -1790,
+   "2026-11": -2578
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": 8000.0
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": 7929.0
+   }
+  ]
+ },
+ "break | pd+or | stop level0.5 | tgt 2atr": {
+  "full": {
+   "trades": 175,
+   "win_pct": 38,
+   "avg_win_pts": 66.4,
+   "avg_loss_pts": -40.3,
+   "profit_factor": 1.0,
+   "gross_pts": -9.1,
+   "net_inr": -11075,
+   "max_drawdown_inr": -11636.0,
+   "green_days": "33/72"
+  },
+  "halves": [
+   -9528,
+   -1547
+  ],
+  "months": {
+   "2026-08": -6019,
+   "2026-09": -3111,
+   "2026-10": -747,
+   "2026-11": -1198
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": 8001.6
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": 7930.3
+   }
+  ]
+ },
+ "break | pd+or | stop level0.5 | tgt None": {
+  "full": {
+   "trades": 144,
+   "win_pct": 24,
+   "avg_win_pts": 132.6,
+   "avg_loss_pts": -37.7,
+   "profit_factor": 1.13,
+   "gross_pts": 528.4,
+   "net_inr": -3755,
+   "max_drawdown_inr": -10307.0,
+   "green_days": "28/72"
+  },
+  "halves": [
+   -1766,
+   -1989
+  ],
+  "months": {
+   "2026-08": -4177,
+   "2026-09": 3617,
+   "2026-10": -2524,
+   "2026-11": -671
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": null
+   }
+  ]
+ },
+ "break | pd+or | stop level1.0 | tgt next": {
+  "full": {
+   "trades": 170,
+   "win_pct": 51,
+   "avg_win_pts": 62.6,
+   "avg_loss_pts": -55.4,
+   "profit_factor": 1.18,
+   "gross_pts": 844.3,
+   "net_inr": -2237,
+   "max_drawdown_inr": -9218.0,
+   "green_days": "37/72"
+  },
+  "halves": [
+   3365,
+   -5602
+  ],
+  "months": {
+   "2026-08": -423,
+   "2026-09": 4116,
+   "2026-10": -5273,
+   "2026-11": -657
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:15",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7899.2,
+    "pts": -44.8,
+    "net_inr": -510,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7900.2,
+    "target": 8000.0
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": 7929.0
+   }
+  ]
+ },
+ "break | pd+or | stop level1.0 | tgt 2atr": {
+  "full": {
+   "trades": 167,
+   "win_pct": 49,
+   "avg_win_pts": 65.1,
+   "avg_loss_pts": -55.5,
+   "profit_factor": 1.13,
+   "gross_pts": 618.0,
+   "net_inr": -4311,
+   "max_drawdown_inr": -6864.0,
+   "green_days": "31/72"
+  },
+  "halves": [
+   -217,
+   -4094
+  ],
+  "months": {
+   "2026-08": -1845,
+   "2026-09": 1512,
+   "2026-10": -4157,
+   "2026-11": 179
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:15",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7899.2,
+    "pts": -44.8,
+    "net_inr": -510,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7900.2,
+    "target": 8001.6
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": 7930.3
+   }
+  ]
+ },
+ "break | pd+or | stop level1.0 | tgt None": {
+  "full": {
+   "trades": 132,
+   "win_pct": 30,
+   "avg_win_pts": 136.8,
+   "avg_loss_pts": -49.9,
+   "profit_factor": 1.19,
+   "gross_pts": 880.4,
+   "net_inr": 505,
+   "max_drawdown_inr": -11569.0,
+   "green_days": "32/72"
+  },
+  "halves": [
+   379,
+   126
+  ],
+  "months": {
+   "2026-08": -2500,
+   "2026-09": 3772,
+   "2026-10": -5860,
+   "2026-11": 5093
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:15",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7899.2,
+    "pts": -44.8,
+    "net_inr": -510,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7900.2,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": null
+   }
+  ]
+ },
+ "break | pd+or | stop candle | tgt next": {
+  "full": {
+   "trades": 174,
+   "win_pct": 41,
+   "avg_win_pts": 59.3,
+   "avg_loss_pts": -42.8,
+   "profit_factor": 0.98,
+   "gross_pts": -92.2,
+   "net_inr": -11847,
+   "max_drawdown_inr": -13104.0,
+   "green_days": "31/72"
+  },
+  "halves": [
+   -4016,
+   -7831
+  ],
+  "months": {
+   "2026-08": -3782,
+   "2026-09": 712,
+   "2026-10": -6737,
+   "2026-11": -2040
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": 8000.0
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": 7929.0
+   }
+  ]
+ },
+ "break | pd+or | stop candle | tgt 2atr": {
+  "full": {
+   "trades": 170,
+   "win_pct": 39,
+   "avg_win_pts": 63.6,
+   "avg_loss_pts": -43.0,
+   "profit_factor": 0.96,
+   "gross_pts": -168.9,
+   "net_inr": -12366,
+   "max_drawdown_inr": -12680.0,
+   "green_days": "31/72"
+  },
+  "halves": [
+   -4307,
+   -8059
+  ],
+  "months": {
+   "2026-08": -4867,
+   "2026-09": 1062,
+   "2026-10": -6347,
+   "2026-11": -2214
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": 8001.6
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": 7930.3
+   }
+  ]
+ },
+ "break | pd+or | stop candle | tgt None": {
+  "full": {
+   "trades": 142,
+   "win_pct": 24,
+   "avg_win_pts": 137.6,
+   "avg_loss_pts": -40.0,
+   "profit_factor": 1.08,
+   "gross_pts": 354.0,
+   "net_inr": -5379,
+   "max_drawdown_inr": -13923.0,
+   "green_days": "29/72"
+  },
+  "halves": [
+   -264,
+   -5115
+  ],
+  "months": {
+   "2026-08": -4404,
+   "2026-09": 5418,
+   "2026-10": -7024,
+   "2026-11": 631
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": null
+   }
+  ]
+ },
+ "reject | pd | stop level0.5 | tgt next": {
+  "full": {
+   "trades": 78,
+   "win_pct": 37,
+   "avg_win_pts": 56.9,
+   "avg_loss_pts": -31.6,
+   "profit_factor": 1.06,
+   "gross_pts": 99.2,
+   "net_inr": -3902,
+   "max_drawdown_inr": -5206.0,
+   "green_days": "20/58"
+  },
+  "halves": [
+   -592,
+   -3310
+  ],
+  "months": {
+   "2026-08": -438,
+   "2026-09": -243,
+   "2026-10": -1852,
+   "2026-11": -1369
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7937.3
+   }
+  ]
+ },
+ "reject | pd | stop level0.5 | tgt 2atr": {
+  "full": {
+   "trades": 77,
+   "win_pct": 38,
+   "avg_win_pts": 60.6,
+   "avg_loss_pts": -32.1,
+   "profit_factor": 1.14,
+   "gross_pts": 217.1,
+   "net_inr": -2660,
+   "max_drawdown_inr": -5046.0,
+   "green_days": "22/58"
+  },
+  "halves": [
+   510,
+   -3170
+  ],
+  "months": {
+   "2026-08": -185,
+   "2026-09": 606,
+   "2026-10": -1712,
+   "2026-11": -1369
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7937.3
+   }
+  ]
+ },
+ "reject | pd | stop level0.5 | tgt None": {
+  "full": {
+   "trades": 71,
+   "win_pct": 20,
+   "avg_win_pts": 111.6,
+   "avg_loss_pts": -31.2,
+   "profit_factor": 0.88,
+   "gross_pts": -217.0,
+   "net_inr": -6628,
+   "max_drawdown_inr": -7973.0,
+   "green_days": "13/58"
+  },
+  "halves": [
+   189,
+   -6817
+  ],
+  "months": {
+   "2026-08": -3113,
+   "2026-09": 2770,
+   "2026-10": -4533,
+   "2026-11": -1752
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": null
+   }
+  ]
+ },
+ "reject | pd | stop level1.0 | tgt next": {
+  "full": {
+   "trades": 78,
+   "win_pct": 37,
+   "avg_win_pts": 56.9,
+   "avg_loss_pts": -31.6,
+   "profit_factor": 1.06,
+   "gross_pts": 99.2,
+   "net_inr": -3902,
+   "max_drawdown_inr": -5206.0,
+   "green_days": "20/58"
+  },
+  "halves": [
+   -592,
+   -3310
+  ],
+  "months": {
+   "2026-08": -438,
+   "2026-09": -243,
+   "2026-10": -1852,
+   "2026-11": -1369
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7937.3
+   }
+  ]
+ },
+ "reject | pd | stop level1.0 | tgt 2atr": {
+  "full": {
+   "trades": 77,
+   "win_pct": 38,
+   "avg_win_pts": 60.6,
+   "avg_loss_pts": -32.1,
+   "profit_factor": 1.14,
+   "gross_pts": 217.1,
+   "net_inr": -2660,
+   "max_drawdown_inr": -5046.0,
+   "green_days": "22/58"
+  },
+  "halves": [
+   510,
+   -3170
+  ],
+  "months": {
+   "2026-08": -185,
+   "2026-09": 606,
+   "2026-10": -1712,
+   "2026-11": -1369
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7937.3
+   }
+  ]
+ },
+ "reject | pd | stop level1.0 | tgt None": {
+  "full": {
+   "trades": 71,
+   "win_pct": 20,
+   "avg_win_pts": 111.6,
+   "avg_loss_pts": -31.2,
+   "profit_factor": 0.88,
+   "gross_pts": -217.0,
+   "net_inr": -6628,
+   "max_drawdown_inr": -7973.0,
+   "green_days": "13/58"
+  },
+  "halves": [
+   189,
+   -6817
+  ],
+  "months": {
+   "2026-08": -3113,
+   "2026-09": 2770,
+   "2026-10": -4533,
+   "2026-11": -1752
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": null
+   }
+  ]
+ },
+ "reject | pd | stop candle | tgt next": {
+  "full": {
+   "trades": 78,
+   "win_pct": 37,
+   "avg_win_pts": 56.9,
+   "avg_loss_pts": -31.6,
+   "profit_factor": 1.06,
+   "gross_pts": 99.2,
+   "net_inr": -3902,
+   "max_drawdown_inr": -5206.0,
+   "green_days": "20/58"
+  },
+  "halves": [
+   -592,
+   -3310
+  ],
+  "months": {
+   "2026-08": -438,
+   "2026-09": -243,
+   "2026-10": -1852,
+   "2026-11": -1369
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7937.3
+   }
+  ]
+ },
+ "reject | pd | stop candle | tgt 2atr": {
+  "full": {
+   "trades": 77,
+   "win_pct": 38,
+   "avg_win_pts": 60.6,
+   "avg_loss_pts": -32.1,
+   "profit_factor": 1.14,
+   "gross_pts": 217.1,
+   "net_inr": -2660,
+   "max_drawdown_inr": -5046.0,
+   "green_days": "22/58"
+  },
+  "halves": [
+   510,
+   -3170
+  ],
+  "months": {
+   "2026-08": -185,
+   "2026-09": 606,
+   "2026-10": -1712,
+   "2026-11": -1369
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7937.3
+   }
+  ]
+ },
+ "reject | pd | stop candle | tgt None": {
+  "full": {
+   "trades": 71,
+   "win_pct": 20,
+   "avg_win_pts": 111.6,
+   "avg_loss_pts": -31.2,
+   "profit_factor": 0.88,
+   "gross_pts": -217.0,
+   "net_inr": -6628,
+   "max_drawdown_inr": -7973.0,
+   "green_days": "13/58"
+  },
+  "halves": [
+   189,
+   -6817
+  ],
+  "months": {
+   "2026-08": -3113,
+   "2026-09": 2770,
+   "2026-10": -4533,
+   "2026-11": -1752
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": null
+   }
+  ]
+ },
+ "reject | or | stop level0.5 | tgt next": {
+  "full": {
+   "trades": 86,
+   "win_pct": 36,
+   "avg_win_pts": 44.7,
+   "avg_loss_pts": -21.8,
+   "profit_factor": 1.16,
+   "gross_pts": 186.0,
+   "net_inr": -3536,
+   "max_drawdown_inr": -5152.0,
+   "green_days": "21/59"
+  },
+  "halves": [
+   -1620,
+   -1916
+  ],
+  "months": {
+   "2026-08": 365,
+   "2026-09": -1584,
+   "2026-10": -2342,
+   "2026-11": 25
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   }
+  ]
+ },
+ "reject | or | stop level0.5 | tgt 2atr": {
+  "full": {
+   "trades": 86,
+   "win_pct": 33,
+   "avg_win_pts": 59.7,
+   "avg_loss_pts": -22.3,
+   "profit_factor": 1.29,
+   "gross_pts": 376.8,
+   "net_inr": -1629,
+   "max_drawdown_inr": -3822.0,
+   "green_days": "24/59"
+  },
+  "halves": [
+   -1848,
+   219
+  ],
+  "months": {
+   "2026-08": -369,
+   "2026-09": -2,
+   "2026-10": -2033,
+   "2026-11": 775
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   }
+  ]
+ },
+ "reject | or | stop level0.5 | tgt None": {
+  "full": {
+   "trades": 82,
+   "win_pct": 20,
+   "avg_win_pts": 113.6,
+   "avg_loss_pts": -22.7,
+   "profit_factor": 1.21,
+   "gross_pts": 317.0,
+   "net_inr": -1975,
+   "max_drawdown_inr": -4151.0,
+   "green_days": "13/59"
+  },
+  "halves": [
+   -796,
+   -1179
+  ],
+  "months": {
+   "2026-08": -2301,
+   "2026-09": 3346,
+   "2026-10": -770,
+   "2026-11": -2250
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": null
+   }
+  ]
+ },
+ "reject | or | stop level1.0 | tgt next": {
+  "full": {
+   "trades": 86,
+   "win_pct": 36,
+   "avg_win_pts": 44.7,
+   "avg_loss_pts": -21.8,
+   "profit_factor": 1.16,
+   "gross_pts": 186.0,
+   "net_inr": -3536,
+   "max_drawdown_inr": -5152.0,
+   "green_days": "21/59"
+  },
+  "halves": [
+   -1620,
+   -1916
+  ],
+  "months": {
+   "2026-08": 365,
+   "2026-09": -1584,
+   "2026-10": -2342,
+   "2026-11": 25
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   }
+  ]
+ },
+ "reject | or | stop level1.0 | tgt 2atr": {
+  "full": {
+   "trades": 86,
+   "win_pct": 33,
+   "avg_win_pts": 59.7,
+   "avg_loss_pts": -22.3,
+   "profit_factor": 1.29,
+   "gross_pts": 376.8,
+   "net_inr": -1629,
+   "max_drawdown_inr": -3822.0,
+   "green_days": "24/59"
+  },
+  "halves": [
+   -1848,
+   219
+  ],
+  "months": {
+   "2026-08": -369,
+   "2026-09": -2,
+   "2026-10": -2033,
+   "2026-11": 775
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   }
+  ]
+ },
+ "reject | or | stop level1.0 | tgt None": {
+  "full": {
+   "trades": 82,
+   "win_pct": 20,
+   "avg_win_pts": 113.6,
+   "avg_loss_pts": -22.7,
+   "profit_factor": 1.21,
+   "gross_pts": 317.0,
+   "net_inr": -1975,
+   "max_drawdown_inr": -4151.0,
+   "green_days": "13/59"
+  },
+  "halves": [
+   -796,
+   -1179
+  ],
+  "months": {
+   "2026-08": -2301,
+   "2026-09": 3346,
+   "2026-10": -770,
+   "2026-11": -2250
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": null
+   }
+  ]
+ },
+ "reject | or | stop candle | tgt next": {
+  "full": {
+   "trades": 86,
+   "win_pct": 36,
+   "avg_win_pts": 44.7,
+   "avg_loss_pts": -21.8,
+   "profit_factor": 1.16,
+   "gross_pts": 186.0,
+   "net_inr": -3536,
+   "max_drawdown_inr": -5152.0,
+   "green_days": "21/59"
+  },
+  "halves": [
+   -1620,
+   -1916
+  ],
+  "months": {
+   "2026-08": 365,
+   "2026-09": -1584,
+   "2026-10": -2342,
+   "2026-11": 25
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   }
+  ]
+ },
+ "reject | or | stop candle | tgt 2atr": {
+  "full": {
+   "trades": 86,
+   "win_pct": 33,
+   "avg_win_pts": 59.7,
+   "avg_loss_pts": -22.3,
+   "profit_factor": 1.29,
+   "gross_pts": 376.8,
+   "net_inr": -1629,
+   "max_drawdown_inr": -3822.0,
+   "green_days": "24/59"
+  },
+  "halves": [
+   -1848,
+   219
+  ],
+  "months": {
+   "2026-08": -369,
+   "2026-09": -2,
+   "2026-10": -2033,
+   "2026-11": 775
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   }
+  ]
+ },
+ "reject | or | stop candle | tgt None": {
+  "full": {
+   "trades": 82,
+   "win_pct": 20,
+   "avg_win_pts": 113.6,
+   "avg_loss_pts": -22.7,
+   "profit_factor": 1.21,
+   "gross_pts": 317.0,
+   "net_inr": -1975,
+   "max_drawdown_inr": -4151.0,
+   "green_days": "13/59"
+  },
+  "halves": [
+   -796,
+   -1179
+  ],
+  "months": {
+   "2026-08": -2301,
+   "2026-09": 3346,
+   "2026-10": -770,
+   "2026-11": -2250
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": null
+   }
+  ]
+ },
+ "reject | pd+or | stop level0.5 | tgt next": {
+  "full": {
+   "trades": 154,
+   "win_pct": 36,
+   "avg_win_pts": 49.3,
+   "avg_loss_pts": -25.9,
+   "profit_factor": 1.06,
+   "gross_pts": 146.4,
+   "net_inr": -8203,
+   "max_drawdown_inr": -8674.0,
+   "green_days": "25/69"
+  },
+  "halves": [
+   -3528,
+   -4675
+  ],
+  "months": {
+   "2026-08": -215,
+   "2026-09": -3001,
+   "2026-10": -3375,
+   "2026-11": -1612
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   },
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7929.0
+   }
+  ]
+ },
+ "reject | pd+or | stop level0.5 | tgt 2atr": {
+  "full": {
+   "trades": 148,
+   "win_pct": 32,
+   "avg_win_pts": 60.5,
+   "avg_loss_pts": -26.9,
+   "profit_factor": 1.08,
+   "gross_pts": 216.4,
+   "net_inr": -7130,
+   "max_drawdown_inr": -8332.0,
+   "green_days": "27/69"
+  },
+  "halves": [
+   -2708,
+   -4422
+  ],
+  "months": {
+   "2026-08": -958,
+   "2026-09": -362,
+   "2026-10": -4940,
+   "2026-11": -870
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   },
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7937.3
+   }
+  ]
+ },
+ "reject | pd+or | stop level0.5 | tgt None": {
+  "full": {
+   "trades": 128,
+   "win_pct": 16,
+   "avg_win_pts": 122.5,
+   "avg_loss_pts": -26.8,
+   "profit_factor": 0.85,
+   "gross_pts": -440.0,
+   "net_inr": -12438,
+   "max_drawdown_inr": -12438.0,
+   "green_days": "16/69"
+  },
+  "halves": [
+   -3054,
+   -9384
+  ],
+  "months": {
+   "2026-08": -4844,
+   "2026-09": 3865,
+   "2026-10": -7607,
+   "2026-11": -3852
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": null
+   }
+  ]
+ },
+ "reject | pd+or | stop level1.0 | tgt next": {
+  "full": {
+   "trades": 154,
+   "win_pct": 36,
+   "avg_win_pts": 49.3,
+   "avg_loss_pts": -25.9,
+   "profit_factor": 1.06,
+   "gross_pts": 146.4,
+   "net_inr": -8203,
+   "max_drawdown_inr": -8674.0,
+   "green_days": "25/69"
+  },
+  "halves": [
+   -3528,
+   -4675
+  ],
+  "months": {
+   "2026-08": -215,
+   "2026-09": -3001,
+   "2026-10": -3375,
+   "2026-11": -1612
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   },
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7929.0
+   }
+  ]
+ },
+ "reject | pd+or | stop level1.0 | tgt 2atr": {
+  "full": {
+   "trades": 148,
+   "win_pct": 32,
+   "avg_win_pts": 60.5,
+   "avg_loss_pts": -26.9,
+   "profit_factor": 1.08,
+   "gross_pts": 216.4,
+   "net_inr": -7130,
+   "max_drawdown_inr": -8332.0,
+   "green_days": "27/69"
+  },
+  "halves": [
+   -2708,
+   -4422
+  ],
+  "months": {
+   "2026-08": -958,
+   "2026-09": -362,
+   "2026-10": -4940,
+   "2026-11": -870
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   },
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7937.3
+   }
+  ]
+ },
+ "reject | pd+or | stop level1.0 | tgt None": {
+  "full": {
+   "trades": 128,
+   "win_pct": 16,
+   "avg_win_pts": 122.5,
+   "avg_loss_pts": -26.8,
+   "profit_factor": 0.85,
+   "gross_pts": -440.0,
+   "net_inr": -12438,
+   "max_drawdown_inr": -12438.0,
+   "green_days": "16/69"
+  },
+  "halves": [
+   -3054,
+   -9384
+  ],
+  "months": {
+   "2026-08": -4844,
+   "2026-09": 3865,
+   "2026-10": -7607,
+   "2026-11": -3852
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": null
+   }
+  ]
+ },
+ "reject | pd+or | stop candle | tgt next": {
+  "full": {
+   "trades": 154,
+   "win_pct": 36,
+   "avg_win_pts": 49.3,
+   "avg_loss_pts": -25.9,
+   "profit_factor": 1.06,
+   "gross_pts": 146.4,
+   "net_inr": -8203,
+   "max_drawdown_inr": -8674.0,
+   "green_days": "25/69"
+  },
+  "halves": [
+   -3528,
+   -4675
+  ],
+  "months": {
+   "2026-08": -215,
+   "2026-09": -3001,
+   "2026-10": -3375,
+   "2026-11": -1612
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   },
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7929.0
+   }
+  ]
+ },
+ "reject | pd+or | stop candle | tgt 2atr": {
+  "full": {
+   "trades": 148,
+   "win_pct": 32,
+   "avg_win_pts": 60.5,
+   "avg_loss_pts": -26.9,
+   "profit_factor": 1.08,
+   "gross_pts": 216.4,
+   "net_inr": -7130,
+   "max_drawdown_inr": -8332.0,
+   "green_days": "27/69"
+  },
+  "halves": [
+   -2708,
+   -4422
+  ],
+  "months": {
+   "2026-08": -958,
+   "2026-09": -362,
+   "2026-10": -4940,
+   "2026-11": -870
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   },
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": 7937.3
+   }
+  ]
+ },
+ "reject | pd+or | stop candle | tgt None": {
+  "full": {
+   "trades": 128,
+   "win_pct": 16,
+   "avg_win_pts": 122.5,
+   "avg_loss_pts": -26.8,
+   "profit_factor": 0.85,
+   "gross_pts": -440.0,
+   "net_inr": -12438,
+   "max_drawdown_inr": -12438.0,
+   "green_days": "16/69"
+  },
+  "halves": [
+   -3054,
+   -9384
+  ],
+  "months": {
+   "2026-08": -4844,
+   "2026-09": 3865,
+   "2026-10": -7607,
+   "2026-11": -3852
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:30",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7993.0,
+    "exit": 8007.0,
+    "pts": -14.0,
+    "net_inr": -202,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 8006.0,
+    "target": null
+   }
+  ]
+ },
+ "break+reject | pd | stop level0.5 | tgt next": {
+  "full": {
+   "trades": 152,
+   "win_pct": 38,
+   "avg_win_pts": 65.6,
+   "avg_loss_pts": -40.8,
+   "profit_factor": 0.99,
+   "gross_pts": -31.7,
+   "net_inr": -9860,
+   "max_drawdown_inr": -10026.0,
+   "green_days": "29/64"
+  },
+  "halves": [
+   -813,
+   -9047
+  ],
+  "months": {
+   "2026-08": -3839,
+   "2026-09": 2643,
+   "2026-10": -2330,
+   "2026-11": -6334
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": 7930.3
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd | stop level0.5 | tgt 2atr": {
+  "full": {
+   "trades": 147,
+   "win_pct": 38,
+   "avg_win_pts": 68.3,
+   "avg_loss_pts": -41.9,
+   "profit_factor": 1.0,
+   "gross_pts": 10.7,
+   "net_inr": -9118,
+   "max_drawdown_inr": -9541.0,
+   "green_days": "30/64"
+  },
+  "halves": [
+   -1826,
+   -7292
+  ],
+  "months": {
+   "2026-08": -2998,
+   "2026-09": 722,
+   "2026-10": -2266,
+   "2026-11": -4576
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": 7930.3
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd | stop level0.5 | tgt None": {
+  "full": {
+   "trades": 125,
+   "win_pct": 26,
+   "avg_win_pts": 129.2,
+   "avg_loss_pts": -38.8,
+   "profit_factor": 1.15,
+   "gross_pts": 528.5,
+   "net_inr": -2563,
+   "max_drawdown_inr": -9215.0,
+   "green_days": "26/64"
+  },
+  "halves": [
+   3059,
+   -5622
+  ],
+  "months": {
+   "2026-08": -5025,
+   "2026-09": 7998,
+   "2026-10": -1404,
+   "2026-11": -4132
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": null
+   }
+  ]
+ },
+ "break+reject | pd | stop level1.0 | tgt next": {
+  "full": {
+   "trades": 137,
+   "win_pct": 45,
+   "avg_win_pts": 66.3,
+   "avg_loss_pts": -45.9,
+   "profit_factor": 1.19,
+   "gross_pts": 666.3,
+   "net_inr": -1945,
+   "max_drawdown_inr": -7338.0,
+   "green_days": "32/64"
+  },
+  "halves": [
+   3499,
+   -5444
+  ],
+  "months": {
+   "2026-08": -513,
+   "2026-09": 4603,
+   "2026-10": -3343,
+   "2026-11": -2692
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": 7930.3
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd | stop level1.0 | tgt 2atr": {
+  "full": {
+   "trades": 133,
+   "win_pct": 45,
+   "avg_win_pts": 68.6,
+   "avg_loss_pts": -47.6,
+   "profit_factor": 1.18,
+   "gross_pts": 641.7,
+   "net_inr": -1936,
+   "max_drawdown_inr": -6829.0,
+   "green_days": "32/64"
+  },
+  "halves": [
+   2202,
+   -4138
+  ],
+  "months": {
+   "2026-08": 44,
+   "2026-09": 2802,
+   "2026-10": -2514,
+   "2026-11": -2268
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": 7930.3
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd | stop level1.0 | tgt None": {
+  "full": {
+   "trades": 109,
+   "win_pct": 33,
+   "avg_win_pts": 142.3,
+   "avg_loss_pts": -45.7,
+   "profit_factor": 1.54,
+   "gross_pts": 1786.7,
+   "net_inr": 11016,
+   "max_drawdown_inr": -6703.0,
+   "green_days": "33/64"
+  },
+  "halves": [
+   8203,
+   2813
+  ],
+  "months": {
+   "2026-08": -647,
+   "2026-09": 9766,
+   "2026-10": -1634,
+   "2026-11": 3531
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": null
+   }
+  ]
+ },
+ "break+reject | pd | stop candle | tgt next": {
+  "full": {
+   "trades": 142,
+   "win_pct": 40,
+   "avg_win_pts": 61.0,
+   "avg_loss_pts": -43.6,
+   "profit_factor": 0.94,
+   "gross_pts": -233.7,
+   "net_inr": -11256,
+   "max_drawdown_inr": -13658.0,
+   "green_days": "28/64"
+  },
+  "halves": [
+   771,
+   -12027
+  ],
+  "months": {
+   "2026-08": -1959,
+   "2026-09": 2853,
+   "2026-10": -5595,
+   "2026-11": -6555
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": 7930.3
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd | stop candle | tgt 2atr": {
+  "full": {
+   "trades": 138,
+   "win_pct": 40,
+   "avg_win_pts": 65.0,
+   "avg_loss_pts": -43.9,
+   "profit_factor": 0.98,
+   "gross_pts": -73.7,
+   "net_inr": -9400,
+   "max_drawdown_inr": -12937.0,
+   "green_days": "30/64"
+  },
+  "halves": [
+   1870,
+   -11270
+  ],
+  "months": {
+   "2026-08": -1086,
+   "2026-09": 3012,
+   "2026-10": -4928,
+   "2026-11": -6398
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": 7930.3
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd | stop candle | tgt None": {
+  "full": {
+   "trades": 118,
+   "win_pct": 28,
+   "avg_win_pts": 123.5,
+   "avg_loss_pts": -42.7,
+   "profit_factor": 1.12,
+   "gross_pts": 447.0,
+   "net_inr": -2942,
+   "max_drawdown_inr": -11277.0,
+   "green_days": "29/64"
+  },
+  "halves": [
+   5823,
+   -8765
+  ],
+  "months": {
+   "2026-08": -3876,
+   "2026-09": 9794,
+   "2026-10": -3992,
+   "2026-11": -4868
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": null
+   }
+  ]
+ },
+ "break+reject | or | stop level0.5 | tgt next": {
+  "full": {
+   "trades": 174,
+   "win_pct": 37,
+   "avg_win_pts": 55.5,
+   "avg_loss_pts": -27.3,
+   "profit_factor": 1.21,
+   "gross_pts": 637.9,
+   "net_inr": -4543,
+   "max_drawdown_inr": -6010.0,
+   "green_days": "29/68"
+  },
+  "halves": [
+   -5613,
+   1070
+  ],
+  "months": {
+   "2026-08": -2653,
+   "2026-09": -2059,
+   "2026-10": -597,
+   "2026-11": 766
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break+reject | or | stop level0.5 | tgt 2atr": {
+  "full": {
+   "trades": 168,
+   "win_pct": 36,
+   "avg_win_pts": 63.7,
+   "avg_loss_pts": -27.7,
+   "profit_factor": 1.31,
+   "gross_pts": 921.5,
+   "net_inr": -1334,
+   "max_drawdown_inr": -6553.0,
+   "green_days": "32/68"
+  },
+  "halves": [
+   -5329,
+   3995
+  ],
+  "months": {
+   "2026-08": -4473,
+   "2026-09": 266,
+   "2026-10": 184,
+   "2026-11": 2689
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break+reject | or | stop level0.5 | tgt None": {
+  "full": {
+   "trades": 154,
+   "win_pct": 21,
+   "avg_win_pts": 134.0,
+   "avg_loss_pts": -29.8,
+   "profit_factor": 1.18,
+   "gross_pts": 656.1,
+   "net_inr": -3119,
+   "max_drawdown_inr": -9280.0,
+   "green_days": "24/68"
+  },
+  "halves": [
+   -2181,
+   -938
+  ],
+  "months": {
+   "2026-08": -5618,
+   "2026-09": 5504,
+   "2026-10": -1442,
+   "2026-11": -1563
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": null
+   }
+  ]
+ },
+ "break+reject | or | stop level1.0 | tgt next": {
+  "full": {
+   "trades": 170,
+   "win_pct": 44,
+   "avg_win_pts": 56.6,
+   "avg_loss_pts": -35.1,
+   "profit_factor": 1.27,
+   "gross_pts": 915.8,
+   "net_inr": -1520,
+   "max_drawdown_inr": -5299.0,
+   "green_days": "31/68"
+  },
+  "halves": [
+   -1319,
+   -201
+  ],
+  "months": {
+   "2026-08": -3080,
+   "2026-09": 2510,
+   "2026-10": -3545,
+   "2026-11": 2595
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 13:30",
+    "closed": "2026-11-17 14:45",
+    "side": "LONG",
+    "entry": 7887.0,
+    "exit": 7928.0,
+    "pts": 41.0,
+    "net_inr": 348,
+    "why": "target",
+    "signal": "reject ORL 7875",
+    "stop": 7866.0,
+    "target": 7929.0
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:15",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7899.2,
+    "pts": -44.8,
+    "net_inr": -510,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7900.2,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break+reject | or | stop level1.0 | tgt 2atr": {
+  "full": {
+   "trades": 164,
+   "win_pct": 44,
+   "avg_win_pts": 62.4,
+   "avg_loss_pts": -34.8,
+   "profit_factor": 1.41,
+   "gross_pts": 1295.9,
+   "net_inr": 2661,
+   "max_drawdown_inr": -5485.0,
+   "green_days": "34/68"
+  },
+  "halves": [
+   -2440,
+   5101
+  ],
+  "months": {
+   "2026-08": -4027,
+   "2026-09": 2557,
+   "2026-10": -780,
+   "2026-11": 4911
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 13:30",
+    "closed": "2026-11-17 14:45",
+    "side": "LONG",
+    "entry": 7887.0,
+    "exit": 7938.6,
+    "pts": 51.6,
+    "net_inr": 454,
+    "why": "target",
+    "signal": "reject ORL 7875",
+    "stop": 7866.0,
+    "target": 7939.6
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:15",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7899.2,
+    "pts": -44.8,
+    "net_inr": -510,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7900.2,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break+reject | or | stop level1.0 | tgt None": {
+  "full": {
+   "trades": 141,
+   "win_pct": 27,
+   "avg_win_pts": 132.6,
+   "avg_loss_pts": -37.2,
+   "profit_factor": 1.32,
+   "gross_pts": 1211.3,
+   "net_inr": 3252,
+   "max_drawdown_inr": -10003.0,
+   "green_days": "29/68"
+  },
+  "halves": [
+   -1897,
+   5149
+  ],
+  "months": {
+   "2026-08": -5888,
+   "2026-09": 5906,
+   "2026-10": 752,
+   "2026-11": 2482
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 13:30",
+    "closed": "2026-11-17 23:15",
+    "side": "LONG",
+    "entry": 7887.0,
+    "exit": 7981.0,
+    "pts": 94.0,
+    "net_inr": 878,
+    "why": "flatten",
+    "signal": "reject ORL 7875",
+    "stop": 7866.0,
+    "target": null
+   }
+  ]
+ },
+ "break+reject | or | stop candle | tgt next": {
+  "full": {
+   "trades": 172,
+   "win_pct": 39,
+   "avg_win_pts": 55.4,
+   "avg_loss_pts": -26.5,
+   "profit_factor": 1.33,
+   "gross_pts": 930.0,
+   "net_inr": -1496,
+   "max_drawdown_inr": -4196.0,
+   "green_days": "30/68"
+  },
+  "halves": [
+   -2449,
+   953
+  ],
+  "months": {
+   "2026-08": -1937,
+   "2026-09": 320,
+   "2026-10": -1791,
+   "2026-11": 1912
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break+reject | or | stop candle | tgt 2atr": {
+  "full": {
+   "trades": 165,
+   "win_pct": 39,
+   "avg_win_pts": 62.8,
+   "avg_loss_pts": -27.1,
+   "profit_factor": 1.47,
+   "gross_pts": 1282.9,
+   "net_inr": 2471,
+   "max_drawdown_inr": -4084.0,
+   "green_days": "31/68"
+  },
+  "halves": [
+   -2270,
+   4741
+  ],
+  "months": {
+   "2026-08": -3795,
+   "2026-09": 2578,
+   "2026-10": -249,
+   "2026-11": 3937
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": 8001.6
+   }
+  ]
+ },
+ "break+reject | or | stop candle | tgt None": {
+  "full": {
+   "trades": 149,
+   "win_pct": 21,
+   "avg_win_pts": 137.4,
+   "avg_loss_pts": -27.7,
+   "profit_factor": 1.3,
+   "gross_pts": 987.0,
+   "net_inr": 509,
+   "max_drawdown_inr": -8344.0,
+   "green_days": "24/68"
+  },
+  "halves": [
+   -10,
+   519
+  ],
+  "months": {
+   "2026-08": -5626,
+   "2026-09": 7614,
+   "2026-10": -906,
+   "2026-11": -573
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": null
+   }
+  ]
+ },
+ "break+reject | pd+or | stop level0.5 | tgt next": {
+  "full": {
+   "trades": 299,
+   "win_pct": 35,
+   "avg_win_pts": 57.2,
+   "avg_loss_pts": -33.4,
+   "profit_factor": 0.94,
+   "gross_pts": -378.0,
+   "net_inr": -22555,
+   "max_drawdown_inr": -22555.0,
+   "green_days": "24/72"
+  },
+  "halves": [
+   -10666,
+   -11889
+  ],
+  "months": {
+   "2026-08": -5729,
+   "2026-09": -4353,
+   "2026-10": -7067,
+   "2026-11": -5406
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": 8000.0
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": 7929.0
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd+or | stop level0.5 | tgt 2atr": {
+  "full": {
+   "trades": 285,
+   "win_pct": 35,
+   "avg_win_pts": 64.5,
+   "avg_loss_pts": -33.8,
+   "profit_factor": 1.01,
+   "gross_pts": 89.2,
+   "net_inr": -17003,
+   "max_drawdown_inr": -17003.0,
+   "green_days": "30/72"
+  },
+  "halves": [
+   -8515,
+   -8488
+  ],
+  "months": {
+   "2026-08": -5583,
+   "2026-09": -2221,
+   "2026-10": -6659,
+   "2026-11": -2540
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": 8001.6
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": 7930.3
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd+or | stop level0.5 | tgt None": {
+  "full": {
+   "trades": 214,
+   "win_pct": 20,
+   "avg_win_pts": 123.8,
+   "avg_loss_pts": -33.0,
+   "profit_factor": 0.94,
+   "gross_pts": -324.2,
+   "net_inr": -16687,
+   "max_drawdown_inr": -17914.0,
+   "green_days": "27/72"
+  },
+  "halves": [
+   -5651,
+   -11036
+  ],
+  "months": {
+   "2026-08": -5655,
+   "2026-09": 2467,
+   "2026-10": -10111,
+   "2026-11": -3388
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.1,
+    "pts": -31.1,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.1,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7913.6,
+    "pts": -30.4,
+    "net_inr": -366,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7914.6,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7995.5,
+    "pts": -27.5,
+    "net_inr": -337,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7996.5,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8014.2,
+    "pts": -31.2,
+    "net_inr": -374,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8013.2,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": null
+   }
+  ]
+ },
+ "break+reject | pd+or | stop level1.0 | tgt next": {
+  "full": {
+   "trades": 278,
+   "win_pct": 43,
+   "avg_win_pts": 57.5,
+   "avg_loss_pts": -40.0,
+   "profit_factor": 1.09,
+   "gross_pts": 580.9,
+   "net_inr": -11652,
+   "max_drawdown_inr": -13529.0,
+   "green_days": "31/72"
+  },
+  "halves": [
+   -792,
+   -10860
+  ],
+  "months": {
+   "2026-08": -2617,
+   "2026-09": 2704,
+   "2026-10": -10586,
+   "2026-11": -1153
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 13:30",
+    "closed": "2026-11-17 14:45",
+    "side": "LONG",
+    "entry": 7887.0,
+    "exit": 7928.0,
+    "pts": 41.0,
+    "net_inr": 348,
+    "why": "target",
+    "signal": "reject ORL 7875",
+    "stop": 7866.0,
+    "target": 7929.0
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:15",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7899.2,
+    "pts": -44.8,
+    "net_inr": -510,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7900.2,
+    "target": 8000.0
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": 7929.0
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd+or | stop level1.0 | tgt 2atr": {
+  "full": {
+   "trades": 264,
+   "win_pct": 42,
+   "avg_win_pts": 62.9,
+   "avg_loss_pts": -40.5,
+   "profit_factor": 1.14,
+   "gross_pts": 887.6,
+   "net_inr": -7704,
+   "max_drawdown_inr": -9188.0,
+   "green_days": "35/72"
+  },
+  "halves": [
+   -1285,
+   -6419
+  ],
+  "months": {
+   "2026-08": -1521,
+   "2026-09": 1242,
+   "2026-10": -7364,
+   "2026-11": -61
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 13:30",
+    "closed": "2026-11-17 14:45",
+    "side": "LONG",
+    "entry": 7887.0,
+    "exit": 7938.6,
+    "pts": 51.6,
+    "net_inr": 454,
+    "why": "target",
+    "signal": "reject ORL 7875",
+    "stop": 7866.0,
+    "target": 7939.6
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:15",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7899.2,
+    "pts": -44.8,
+    "net_inr": -510,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7900.2,
+    "target": 8001.6
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7982.0,
+    "pts": -41.0,
+    "net_inr": -472,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7983.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8027.4,
+    "pts": -44.4,
+    "net_inr": -505,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8026.4,
+    "target": 7930.3
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd+or | stop level1.0 | tgt None": {
+  "full": {
+   "trades": 181,
+   "win_pct": 27,
+   "avg_win_pts": 131.3,
+   "avg_loss_pts": -39.6,
+   "profit_factor": 1.2,
+   "gross_pts": 1038.9,
+   "net_inr": -995,
+   "max_drawdown_inr": -13175.0,
+   "green_days": "31/72"
+  },
+  "halves": [
+   -1363,
+   368
+  ],
+  "months": {
+   "2026-08": -2625,
+   "2026-09": 3695,
+   "2026-10": -7896,
+   "2026-11": 5831
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 12:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7904.1,
+    "pts": -45.1,
+    "net_inr": -513,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7903.1,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 13:30",
+    "closed": "2026-11-17 23:15",
+    "side": "LONG",
+    "entry": 7887.0,
+    "exit": 7981.0,
+    "pts": 94.0,
+    "net_inr": 878,
+    "why": "flatten",
+    "signal": "reject ORL 7875",
+    "stop": 7866.0,
+    "target": null
+   }
+  ]
+ },
+ "break+reject | pd+or | stop candle | tgt next": {
+  "full": {
+   "trades": 288,
+   "win_pct": 38,
+   "avg_win_pts": 54.4,
+   "avg_loss_pts": -34.3,
+   "profit_factor": 0.95,
+   "gross_pts": -297.0,
+   "net_inr": -21059,
+   "max_drawdown_inr": -21264.0,
+   "green_days": "26/72"
+  },
+  "halves": [
+   -5804,
+   -15255
+  ],
+  "months": {
+   "2026-08": -3591,
+   "2026-09": -1772,
+   "2026-10": -11805,
+   "2026-11": -3891
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7875.0
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": 8000.0
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": 7929.0
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd+or | stop candle | tgt 2atr": {
+  "full": {
+   "trades": 272,
+   "win_pct": 36,
+   "avg_win_pts": 62.3,
+   "avg_loss_pts": -35.0,
+   "profit_factor": 1.02,
+   "gross_pts": 116.1,
+   "net_inr": -15924,
+   "max_drawdown_inr": -16158.0,
+   "green_days": "30/72"
+  },
+  "halves": [
+   -3333,
+   -12591
+  ],
+  "months": {
+   "2026-08": -3117,
+   "2026-09": 2,
+   "2026-10": -9754,
+   "2026-11": -3055
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": 7802.7
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": 7814.4
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": 7868.9
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": 8001.6
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": 8077.0
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": 7930.3
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": 8069.7
+   }
+  ]
+ },
+ "break+reject | pd+or | stop candle | tgt None": {
+  "full": {
+   "trades": 203,
+   "win_pct": 21,
+   "avg_win_pts": 130.3,
+   "avg_loss_pts": -32.6,
+   "profit_factor": 1.04,
+   "gross_pts": 223.0,
+   "net_inr": -10530,
+   "max_drawdown_inr": -16069.0,
+   "green_days": "27/72"
+  },
+  "halves": [
+   480,
+   -11010
+  ],
+  "months": {
+   "2026-08": -2618,
+   "2026-09": 4510,
+   "2026-10": -9973,
+   "2026-11": -2449
+  },
+  "day": [
+   {
+    "opened": "2026-11-17 11:00",
+    "closed": "2026-11-17 11:15",
+    "side": "SHORT",
+    "entry": 7859.0,
+    "exit": 7890.0,
+    "pts": -31.0,
+    "net_inr": -372,
+    "why": "stop",
+    "signal": "break ORL 7875",
+    "stop": 7889.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 11:45",
+    "closed": "2026-11-17 12:00",
+    "side": "SHORT",
+    "entry": 7871.0,
+    "exit": 7880.0,
+    "pts": -9.0,
+    "net_inr": -152,
+    "why": "stop",
+    "signal": "reject ORL 7875",
+    "stop": 7879.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 14:45",
+    "closed": "2026-11-17 15:00",
+    "side": "SHORT",
+    "entry": 7927.0,
+    "exit": 7943.0,
+    "pts": -16.0,
+    "net_inr": -222,
+    "why": "stop",
+    "signal": "reject ORH 7929",
+    "stop": 7942.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 15:00",
+    "closed": "2026-11-17 16:00",
+    "side": "LONG",
+    "entry": 7944.0,
+    "exit": 7917.0,
+    "pts": -27.0,
+    "net_inr": -332,
+    "why": "stop",
+    "signal": "break ORH 7929",
+    "stop": 7918.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 19:00",
+    "closed": "2026-11-17 21:00",
+    "side": "LONG",
+    "entry": 8023.0,
+    "exit": 7983.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDC 8010",
+    "stop": 7984.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 21:00",
+    "closed": "2026-11-17 21:45",
+    "side": "SHORT",
+    "entry": 7983.0,
+    "exit": 8023.0,
+    "pts": -40.0,
+    "net_inr": -462,
+    "why": "stop",
+    "signal": "break PDL 8000",
+    "stop": 8022.0,
+    "target": null
+   },
+   {
+    "opened": "2026-11-17 22:30",
+    "closed": "2026-11-17 22:45",
+    "side": "LONG",
+    "entry": 8004.0,
+    "exit": 7978.0,
+    "pts": -26.0,
+    "net_inr": -322,
+    "why": "stop",
+    "signal": "reject PDL 8000",
+    "stop": 7979.0,
+    "target": null
+   }
+  ]
+ }
+}
