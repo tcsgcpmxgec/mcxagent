@@ -44,3 +44,11 @@ mkdir -p ~/hist && gsutil -m cp "gs://mcx01-514711-mcx-history/history/CRUDEOILM
 Also pending from docs/pending_settings.md (owner decisions, nothing applied): CMV candidate settings (stretch 4 ATR,
 MA_SLOW 40, targets 1/1.5/3); VER start 18:00 instead of 12:30 (12:30 lost -9,380 over 71 sessions, 18:00 +2,024);
 continuous daily series for the daily trend (blocker for the 20/60 daily setting and for E7).
+
+## Next Cloud Shell session: order of work
+1. Setup (top of this file), then run the ready tests: #2 t1_protect, #3 eia_exits, #15 candidate stretch 4/5/6/none.
+2. Claude builds the remaining tests: #1 STR T1 protection, #4 REJ exits, #5 VER intraday filter, #7 combined exposure,
+   #9 flatten, #13 verdict fix; run them.
+3. Engine build-ups (research scripts first, each new book off by default with a parity test): E3 range book `rng`
+   (first: the only uncovered day type), E1/E2 ses filters, E4 US-open ORB, E5 eia_fade shadow book.
+4. Owner decides from the numbers; changes go live only on his deploy, never during a live session.
