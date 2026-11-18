@@ -67,3 +67,13 @@ continuous daily series for the daily trend (blocker for the 20/60 daily setting
 | G7 | Rotate the exposed admin key and Kite API secret; phone alerts for every order, rejection and mismatch | owner + build |
 | G8 | Dry-run mode: logs exactly what it would send, for a week of live sessions | to build |
 | G9 | End of December: 1 lot CRUDEOILM, one book; compare real fills and contract notes with paper before adding lots or books | owner |
+
+## Books must be truly different (owner 19 Nov 2026)
+A book's value comes from winning and losing on different days. On 18 Nov CMV, EIA, VER and STR's signals were all
+short at once: on a reversal they all lose together, which is one bet placed four times, not four edges.
+
+| # | Task | Status |
+|---|---|---|
+| D1 | Daily P&L correlation between every pair of books in every combined result (backtest and live paper); books that move together count as one edge | to build |
+| D2 | Combined exposure cap across books, e.g. at most 2 books in the same direction at once (extends item 7); backtest the cap at 1 / 2 / 3 | to build |
+| D3 | All books keep running on paper; real money starts with the 1-2 books that pass the bar, then one book at a time, each only if its daily P&L does not move with the books already live | owner |
