@@ -38,6 +38,10 @@ class VerConfig:
     max_lots: int = 1            # ATR sizing decides the lots, capped here (raise after live results)
     macd_filter: bool = True     # trade only with the 4H trend: MACD(12,26,9) above/below signal AND close above/below EMA50
     macd_hours: int = 4
+    # owner 18 Nov 2026 (three shorts into rising lows on a flat VWAP): entry checks, real MCX 10 Aug-17 Nov at a 12:30
+    # start: -9,379 (180 trades) -> +2,629 (41 trades), both halves positive
+    vwap_slope_atr: float = 0.2  # VWAP must have moved >= this x ATR in the trade's direction over the last 6 bars (0 = off)
+    structure_filter: bool = True  # no SHORT while the lows rise, no LONG while the highs fall (last 6 bars vs 6 before)
 
     @classmethod
     def from_env(cls) -> "VerConfig":
@@ -183,17 +187,44 @@ def entry_signal(bars: list[Bar5], cfg: VerConfig) -> tuple[str | None, str, dic
         if e - timedelta(minutes=30) <= end <= e + timedelta(minutes=30):
             return None, "EIA window: no new entries", ctx
     rsi_ok = cfg.rsi_lo <= x.rsi <= cfg.rsi_hi
+    side = None
     if x.c > x.vwap and x.l <= x.ema < x.c and rsi_ok:
-        return "LONG", (f"above VWAP {x.vwap:.0f}; pulled back to EMA{cfg.ema_n} {x.ema:.0f} and held (close {x.c:.0f}); "
-                        f"RSI {x.rsi:.0f} in {cfg.rsi_lo:g}-{cfg.rsi_hi:g}"), ctx
-    if x.c < x.vwap and x.h >= x.ema > x.c and rsi_ok:
-        return "SHORT", (f"below VWAP {x.vwap:.0f}; pulled back to EMA{cfg.ema_n} {x.ema:.0f} and held (close {x.c:.0f}); "
-                         f"RSI {x.rsi:.0f} in {cfg.rsi_lo:g}-{cfg.rsi_hi:g}"), ctx
+        side, why = "LONG", (f"above VWAP {x.vwap:.0f}; pulled back to EMA{cfg.ema_n} {x.ema:.0f} and held (close {x.c:.0f}); "
+                             f"RSI {x.rsi:.0f} in {cfg.rsi_lo:g}-{cfg.rsi_hi:g}")
+    elif x.c < x.vwap and x.h >= x.ema > x.c and rsi_ok:
+        side, why = "SHORT", (f"below VWAP {x.vwap:.0f}; pulled back to EMA{cfg.ema_n} {x.ema:.0f} and held (close {x.c:.0f}); "
+                              f"RSI {x.rsi:.0f} in {cfg.rsi_lo:g}-{cfg.rsi_hi:g}")
+    if side:
+        block = entry_checks(bars, side, cfg)
+        if block:
+            return None, f"{side} setup skipped: {block}", ctx
+        return side, why, ctx
     side = "longs" if x.c > x.vwap else "shorts"
     why = [] if (x.l <= x.ema < x.c or x.h >= x.ema > x.c) else [f"no pullback to EMA{cfg.ema_n} {x.ema:.0f}"]
     if not rsi_ok:
         why.append(f"RSI {x.rsi:.0f} outside {cfg.rsi_lo:g}-{cfg.rsi_hi:g}")
     return None, f"bias {side} (VWAP {x.vwap:.0f}); waiting: " + ("; ".join(why) or "pullback did not hold"), ctx
+
+
+def entry_checks(bars: list[Bar5], side: str, cfg: VerConfig) -> str:
+    """'' or why a VER setup is skipped. VWAP slope: VWAP moved >= vwap_slope_atr x ATR with the side over the last 6
+    bars. Structure: no SHORT while the lows rise (lowest low of the last 6 bars above the lowest of the 6 before), no
+    LONG while the highs fall (mirrored)."""
+    if len(bars) < 12:
+        return ""
+    x, sg = bars[-1], (1 if side == "LONG" else -1)
+    if cfg.vwap_slope_atr > 0:
+        slope = x.vwap - bars[-7].vwap
+        if sg * slope < cfg.vwap_slope_atr * x.atr:
+            return (f"VWAP flat or against ({slope:+.1f} over 30 min, needs {'+' if sg > 0 else '-'}"
+                    f"{cfg.vwap_slope_atr * x.atr:.1f} = {cfg.vwap_slope_atr:g} ATR)")
+    if cfg.structure_filter:
+        last6, prev6 = bars[-6:], bars[-12:-6]
+        if sg < 0 and min(b.l for b in last6) > min(b.l for b in prev6):
+            return f"lows rising ({min(b.l for b in last6):.0f} > {min(b.l for b in prev6):.0f}): no short"
+        if sg > 0 and max(b.h for b in last6) < max(b.h for b in prev6):
+            return f"highs falling ({max(b.h for b in last6):.0f} < {max(b.h for b in prev6):.0f}): no long"
+    return ""
 
 
 def live_exit(side: str, price: float, last: Bar5, now: datetime, cfg: VerConfig) -> tuple[bool, str]:

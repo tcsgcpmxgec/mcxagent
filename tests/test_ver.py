@@ -29,6 +29,7 @@ class VerRuleTests(unittest.TestCase):
         return filler + [last]
 
     def test_long_and_short_entries_follow_the_three_conditions(self):
+        self.cfg = VerConfig(vwap_slope_atr=0.0, structure_filter=False)    # the original three conditions only
         t = datetime(2026, 11, 17, 18, 55, tzinfo=IST_TZ)
         buy = rules.Bar5(t, 8100, 8106, 8094, 8104, 10, vwap=8090.0, ema=8096.0, rsi=52.0)   # above VWAP, dipped to EMA, held
         side, why, ctx = rules.entry_signal(self.bars(buy), self.cfg)
@@ -42,6 +43,24 @@ class VerRuleTests(unittest.TestCase):
         self.assertIn("RSI 68", why)
         no_pull = rules.Bar5(t, 8100, 8106, 8099, 8104, 10, vwap=8090.0, ema=8096.0, rsi=52.0)  # never touched the EMA
         self.assertIn("no pullback", rules.entry_signal(self.bars(no_pull), self.cfg)[1])
+
+    def test_entry_checks_vwap_slope_and_structure(self):
+        """Owner 18 Nov: VER shorted three times into rising lows on a flat VWAP. A SHORT needs VWAP falling >= 0.2 ATR
+        over the last 6 bars and no rising lows; a LONG mirrored."""
+        t = datetime(2026, 11, 17, 18, 55, tzinfo=IST_TZ)
+        def series(vwaps, lows, highs):
+            return [rules.Bar5(t - timedelta(minutes=5 * (len(vwaps) - 1 - i)), 100, highs[i], lows[i], 100, 10, vwap=vwaps[i], atr=10.0)
+                    for i in range(len(vwaps))]
+        flat = series([110.0] * 12, [95.0] * 12, [105.0] * 12)
+        self.assertIn("VWAP flat", rules.entry_checks(flat, "SHORT", self.cfg))
+        falling = series([120.0 - i for i in range(12)], [95.0] * 12, [105.0] * 12)          # -6 over 6 bars >= 2 (0.2 ATR)
+        self.assertEqual(rules.entry_checks(falling, "SHORT", self.cfg), "")
+        rising_lows = series([120.0 - i for i in range(12)], [90.0] * 6 + [95.0] * 6, [105.0] * 12)
+        self.assertIn("lows rising", rules.entry_checks(rising_lows, "SHORT", self.cfg))
+        self.assertIn("VWAP flat or against", rules.entry_checks(falling, "LONG", self.cfg))
+        rising = series([100.0 + i for i in range(12)], [95.0] * 12, [110.0] * 6 + [105.0] * 6)
+        self.assertIn("highs falling", rules.entry_checks(rising, "LONG", self.cfg))
+        self.assertEqual(rules.entry_checks(rising, "LONG", VerConfig(structure_filter=False)), "")
 
     def test_no_entry_outside_the_window(self):
         d = date(2026, 11, 18)
