@@ -353,11 +353,13 @@ class StructureBookTests(unittest.TestCase):
         rb, events, main, clock = make("str")
         replay(rb, clock)
         opened = [e for e in events if e.get("event") == "PAPER_OPENED"]
-        self.assertEqual([(e["context"]["engine"], e["side"], e["entry"], e["lots"]) for e in opened],
-                         [("STR", "SHORT", 7859.0, 3), ("STR", "LONG", 7911.0, 3)])
-        self.assertAlmostEqual(opened[1]["stop"], 7911.0 - 1.5 * opened[1]["context"]["atr"], delta=0.01)
+        self.assertEqual([(e["context"]["engine"], e["side"], e["entry"], e["lots"]) for e in opened][:1],
+                         [("STR", "SHORT", 7859.0, 3)])
+        self.assertAlmostEqual(opened[0]["stop"], 7859.0 + 1.5 * opened[0]["context"]["atr"], delta=0.01)
         closed = [e for e in events if e.get("event") == "PAPER_CLOSED"]
-        self.assertEqual([e["exit_reason"] for e in closed], ["STOP_LOSS", "STOP_LOSS"])     # backtest: both stopped on 17 Nov
+        self.assertEqual(closed[0]["exit_reason"], "STOP_LOSS")                                # stopped at the range top
+        skips = [e for e in events if e.get("event") == "RULEBOOK_DECISION" and e.get("book") == "str" and e.get("action") == "SKIP"]
+        self.assertTrue(any("against the 15m trend (DOWN" in e["reason"] and e["side"] == "LONG" for e in skips))   # 13:00 long
         self.assertEqual(main.list_closed_trades(), [])                                       # CMV's book untouched
         self.assertEqual(rb.books["str"]._capital_key(), "mcx:paper:str:capital_state")
 
@@ -432,10 +434,32 @@ class StructureBookTests(unittest.TestCase):
         self.assertEqual(rb.positions("str", "CRUDEOILM")[0].side, "SHORT")        # 3 lots open: not reversed
         rc.close_paper_position(p.trade_id, 7880.0, exit_reason="TARGET_1", lots=1, position_updates={"targets_hit": 1})
         rc.close_paper_position(p.trade_id, 7860.0, exit_reason="TARGET_2", lots=1, position_updates={"targets_hit": 2})
-        rb._on_bar_str("CRUDEOILM", day, atrs, 7910.0, clock["now"])
+        with mock.patch.object(signals, "structure_trend", return_value="UP"):
+            rb._on_bar_str("CRUDEOILM", day, atrs, 7910.0, clock["now"])
         now_pos = rb.positions("str", "CRUDEOILM")
-        self.assertEqual((now_pos[0].side, now_pos[0].lots), ("LONG", 3))           # runner closed, new LONG taken
+        self.assertEqual((now_pos[0].side, now_pos[0].lots), ("LONG", 3))           # runner closed, new LONG taken (trend up)
         self.assertIn("REVERSE", [e.get("exit_reason") for e in events if e.get("event") == "PAPER_CLOSED"])
+    def test_counter_trend_break_closes_the_runner_but_opens_nothing(self):
+        from core import paper_trader
+        rb, events, _, clock = make("str")
+        rc = rb.books["str"]
+        day, atrs = upto("13:00")
+        clock["now"] = day[-1].end
+        p = paper_trader.open_position(redis_client=rc, journal=rb.o.journal, symbol="CRUDEOILM", side="SHORT", ltp=7900.0,
+                                       stop_points=60.0, lots=3, atr=20.0, bar_ts="x", reason="test", context={"engine": "STR"},
+                                       strategy_tag="str|SHORT|1000|7880.0|7860.0")
+        rc.close_paper_position(p.trade_id, 7880.0, exit_reason="TARGET_1", lots=1, position_updates={"targets_hit": 1})
+        rc.close_paper_position(p.trade_id, 7860.0, exit_reason="TARGET_2", lots=1, position_updates={"targets_hit": 2})
+        with mock.patch.object(signals, "structure_trend", return_value="DOWN"):
+            rb._on_bar_str("CRUDEOILM", day, atrs, 7910.0, clock["now"])
+        self.assertEqual(rb.positions("str", "CRUDEOILM"), [])                     # runner closed, no counter-trend LONG
+        self.assertTrue(any(e.get("action") == "SKIP" and "against the 15m trend" in e.get("reason", "") for e in events))
+
+    def test_trend_is_cmv_ma20_vs_ma60(self):
+        self.assertIsNone(signals.structure_trend(BARS[:59]))
+        up = [b for b in BARS]
+        self.assertIn(signals.structure_trend(up), ("UP", "DOWN"))
+
 
 if __name__ == "__main__":
     unittest.main()

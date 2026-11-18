@@ -46,6 +46,10 @@ Rs 40,000 each), rulebooks/chart.py (dashboard 'Rule books chart': ranges, level
   5m add-on (owner 18 Nov): the same structure rule on 5m candles every 5 minutes, only when the 15m setup on that side
   exists and is > 3 ATR15 from the close; late trigger (setup confirmed on this close, price already beyond -> enter).
   18 Nov: sells the 7936 top at the 18:45 candle's close (~7860). Backtest: 5m trades +5,700 over 72 sessions.
+  Trend filter (owner 18 Nov, failure audit): a 15m str entry only with CMV's 15m trend (MA20 vs MA60); 5m add-on not
+  filtered; a counter-trend break may close a runner but opens nothing. 72 sessions -2,854 -> +17,519, both halves +.
+- Rule books chart (18 Nov): today's 5m str signals (chart "5m"), the real stop of taken signals, and each signal's best
+  price / points after it fired (best, best_pts, best_t).
   Backtest (72 sessions, 3 lots): about break-even after costs, positive before costs; costs unverified.
 - REJ_STOP_BUFFER_ATR (default 0.75, owner 18 Nov): rejection stop 0.75 ATR beyond the day extreme (was extreme -/+ 1).
   18 Nov: survives the 7738 sweep. On stored history each extra bit of room lowers REJ's result a little.

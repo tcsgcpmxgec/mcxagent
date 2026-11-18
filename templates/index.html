@@ -685,7 +685,7 @@
         color: /HH|HL/.test(s.label) ? '#86efac' : (/LH|LL/.test(s.label) ? '#fca5a5' : '#94a3b8'), shape: 'circle', size: 0.4, text: s.label }));
       if (RB.show.signals) (d.signals || []).filter((s) => !s.taken || !RB.show.trades).forEach((s) => m.push({ time: rbT(s.t),
         position: s.side === 'LONG' ? 'belowBar' : 'aboveBar', color: RB_COL[s.rule] + '99', shape: s.side === 'LONG' ? 'arrowUp' : 'arrowDown',
-        text: s.rule + ' ' + (s.side === 'LONG' ? 'buy' : 'sell') + ' signal' }));
+        text: s.rule + (s.chart === '5m' ? ' 5m' : '') + ' ' + (s.side === 'LONG' ? 'buy' : 'sell') + ' signal' + (s.best_pts != null ? ' (best ' + (s.best_pts >= 0 ? '+' : '') + Math.round(s.best_pts) + ')' : '') }));
       if (RB.sel) m.push({ time: RB.sel, position: 'aboveBar', color: '#facc15', shape: 'arrowDown', text: 'selected' });
       const seen = new Set();
       RB.S.c.setMarkers(m.sort((a, b) => a.time - b.time || (a.shape === 'circle') - (b.shape === 'circle'))
@@ -710,10 +710,12 @@
           '<div class="text-slate-300">targets ' + esc(tg) + '</div>' +
           '<div class="text-slate-300">best ' + p0(best) + ' (' + (sgn * (best - t.entry) >= 0 ? '+' : '') + Math.round(sgn * (best - t.entry)) + ')' +
           (t.open ? '' : ' · exit ' + hm(t.closed_at) + ' @ ' + p0(t.exit) + ' <span class="text-slate-500">' + esc(String(t.reason || '').toLowerCase().replace(/_/g, ' ')) + '</span>') + '</div>' +
-          (sig ? '<div class="text-slate-500 truncate" title="' + esc(sig.why) + '">' + esc(sig.why) + '</div>' : '') + '</div>';
+          (sig ? '<div class="text-slate-500 truncate" title="' + esc(sig.why) + '">' + esc(sig.why) + '</div>' : '') +
+          (sig && sig.best != null ? '<div class="text-slate-500">signal best after entry: ' + p0(sig.best) + ' (' + (sig.best_pts >= 0 ? '+' : '') + Math.round(sig.best_pts) + ' pts) at ' + hm(sig.best_t) + '</div>' : '') + '</div>';
       });
       const missed = (d.signals || []).filter((s) => !s.taken).map((s) => '<div class="rounded-lg border border-dashed border-slate-700 p-2.5 text-[11px] font-mono text-slate-400">' +
-        '<span style="color:' + RB_COL[s.rule] + '">' + s.rule + '</span> ' + (s.side === 'LONG' ? 'buy' : 'sell') + ' signal ' + hm(s.fill_t) + ' @ ' + p0(s.price) + ' · not traded' +
+        '<span style="color:' + RB_COL[s.rule] + '">' + s.rule + (s.chart === '5m' ? ' 5m' : '') + '</span> ' + (s.side === 'LONG' ? 'buy' : 'sell') + ' signal ' + hm(s.fill_t) + ' @ ' + p0(s.price) + ' · stop ' + p0(s.stop) + ' · not traded' +
+        (s.best != null ? ' · best ' + p0(s.best) + ' (' + (s.best_pts >= 0 ? '+' : '') + Math.round(s.best_pts) + ' pts) at ' + hm(s.best_t) : '') +
         '<div class="truncate text-slate-500" title="' + esc(s.why) + '">' + esc(s.why) + '</div></div>');
       document.getElementById('rb-trades').innerHTML = cards.concat(missed).join('') ||
         '<div class="text-xs text-slate-500">No trades or signals on this day yet.</div>';

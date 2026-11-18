@@ -76,6 +76,7 @@ class RuleBooks:
         self._taken: set[tuple[str, str, Any, str]] = set()  # (book, symbol, date, side) entered this session
         self.report: dict[str, dict[str, Any]] = {}
         self._bars: dict[str, list[Bar]] = {}               # symbol -> the latest closed 15m candles (for the chart)
+        self._bars5: dict[str, list[Bar]] = {}              # symbol -> today's closed 5m candles (str 5m add-on, chart)
         self._saved_days: tuple[float, list[str]] = (0.0, [])  # daily backups in the bucket (cached 10 minutes)
         if self.enabled:
             for b in names:
@@ -172,6 +173,7 @@ class RuleBooks:
         self._last_bar[key] = end5
         today = end5.date()
         day5 = [b for b in bars5 if b.start.astimezone(IST_TZ).date() == today]
+        self._bars5[sym] = day5
         self._on_5m_str(sym, day5, ltp, now)
 
     def _rep(self, sym: str, ltp: float) -> dict[str, Any]:
@@ -378,7 +380,8 @@ class RuleBooks:
     def _on_bar_str(self, sym: str, day: list[Bar], atrs: list[float], ltp: float, now: datetime) -> None:
         """15m close: the structure break on the 15m chart."""
         sigs = [(s, f"{s.key:%H%M}") for s in sg_mod.structure_signals(day, atrs)]
-        self._str_act(sym, day[-1], day, atrs[-1], sigs, ltp, now)
+        trend = sg_mod.structure_trend(self._bars.get(sym) or day)
+        self._str_act(sym, day[-1], day, atrs[-1], sigs, ltp, now, trend=trend)
 
     def _on_5m_str(self, sym: str, day5: list[Bar], ltp: float, now: datetime) -> None:
         """5m close: the 5-minute structure break, only on a stretched move (see signals.structure_signals_5m)."""
@@ -396,7 +399,7 @@ class RuleBooks:
         self._str_act(sym, day5[-1], day15, atr, sigs, ltp, now)
 
     def _str_act(self, sym: str, bar: Bar, day15: list[Bar], atr: float, sigs: list[tuple[Any, str]], ltp: float,
-                 now: datetime) -> None:
+                 now: datetime, trend: str | None = "ANY") -> None:
         """Shared by the 15m and 5m signals: one trade per setup key; with a position open, an opposite signal closes the
         runner (only after T1 and T2 are booked) and takes the new trade."""
         if not sigs or atr <= 0:
@@ -415,6 +418,12 @@ class RuleBooks:
             self._close("str", p, ltp, "REVERSE", f"runner closed: opposite structure break ({opp[0][0].why})", now)
             self._decision("str", sym, bar, "EXIT", "runner closed on the opposite structure break", side=p.side, ltp=ltp)
             sigs = opp
+        if trend != "ANY":   # 15m entries only with CMV's 15m trend (the runner may still close on a counter-trend break)
+            skipped = [s for s, _ in sigs if trend != ("UP" if s.side == "LONG" else "DOWN")]
+            sigs = [(s, k) for s, k in sigs if trend == ("UP" if s.side == "LONG" else "DOWN")]
+            if skipped and not sigs:
+                self._decision("str", sym, bar, "SKIP", f"{skipped[0].why} | against the 15m trend ({trend or 'none'}: MA20 vs MA60)",
+                               side=skipped[0].side)
         if not sigs:
             return
         s, key = sigs[0]
@@ -563,6 +572,48 @@ class RuleBooks:
                     stop = new
             t["path"], t["events"], t["targets"], t["signal_stop"] = path, events, sig.get("targets"), sig["stop"]
 
+    def _signals_5m(self, out: dict[str, Any], sym: str, d: Any, bars15: list[Bar]) -> None:
+        """Today's 5-minute structure signals (str add-on), placed on the 15m candle they fall in, labelled chart 5m."""
+        day5 = [b for b in self._bars5.get(sym) or [] if b.start.astimezone(IST_TZ).date() == d]
+        if not day5:
+            return
+        atrs_all = sg_mod.atr_series(bars15)
+        idx = [i for i, b in enumerate(bars15) if b.start.astimezone(IST_TZ).date() == d]
+        seen = {x.get("key") for x in out.get("signals", []) if x.get("rule") == "STR"}
+        for n in range(2, len(day5) + 1):
+            b5 = day5[n - 1]
+            k15 = [i for i in idx if bars15[i].end <= b5.end]
+            if len(k15) < 2:
+                continue
+            day15, atr = [bars15[i] for i in k15], atrs_all[k15[-1]]
+            for s in sg_mod.structure_signals_5m(day5[:n], day15, atr):
+                key = f"5m{s.key:%H%M}"
+                if key in seen:
+                    continue
+                seen.add(key)
+                sg = 1 if s.side == "LONG" else -1
+                out.setdefault("signals", []).append({
+                    "t": bar_floor(b5.start).isoformat(), "fill_t": b5.end.isoformat(), "rule": "STR", "side": s.side,
+                    "price": b5.c, "stop": round(b5.c - sg * sg_mod.STR_STOP_ATR * atr, 1), "key": key, "chart": "5m",
+                    "why": s.why})
+        out["signals"] = sorted(out.get("signals", []), key=lambda x: x["fill_t"])
+
+    @staticmethod
+    def _signal_best(out: dict[str, Any]) -> None:
+        """Each signal's best: the furthest price in its favour after it fired, that day (candles + the forming one)."""
+        rows = list(out.get("bars") or []) + ([out["forming"]] if out.get("forming") else [])
+        for sgl in out.get("signals", []):
+            ft = parse_timestamp(sgl["fill_t"])
+            after = [r for r in rows if parse_timestamp(r["t"]) >= ft - timedelta(minutes=10)
+                     and parse_timestamp(r["t"]) + timedelta(minutes=15) > ft]
+            if not after:
+                continue
+            long_ = sgl["side"] == "LONG"
+            pick = max(after, key=lambda r: r["h"]) if long_ else min(after, key=lambda r: r["l"])
+            best = pick["h"] if long_ else pick["l"]
+            sgl.update({"best": best, "best_pts": round((best - sgl["price"]) * (1 if long_ else -1), 1),
+                        "best_t": pick["t"]})
+
     # ------------------------------------------------------------------ daily backup (reports/rulebooks/<day>.json)
     BACKUP_PREFIX: Final[str] = "reports/rulebooks/"
 
@@ -681,11 +732,18 @@ class RuleBooks:
         out["ltp"] = rep.get("ltp")
         out["updated_at"] = rep.get("timestamp")
         out["live"] = d == self.o._clock().astimezone(IST_TZ).date()
+        self._signals_5m(out, sym, d, bars)
         self._trade_paths(out)
         for sgl in out.get("signals", []):  # was the signal traded by its book (filled within 10 minutes of the close)?
             ft = parse_timestamp(sgl["fill_t"])
-            sgl["taken"] = any(t["book"] == sgl["rule"] and t["side"] == sgl["side"]
-                               and abs((parse_timestamp(t["opened_at"]) - ft).total_seconds()) <= 600 for t in trades)
+            tt = [t for t in trades if t["book"] == sgl["rule"] and t["side"] == sgl["side"]
+                  and abs((parse_timestamp(t["opened_at"]) - ft).total_seconds()) <= 600]
+            sgl["taken"] = bool(tt)
+            if tt:   # the stop the trade really had (signals are redrawn with today's settings)
+                st = tt[0].get("initial_stop") or tt[0].get("signal_stop") or tt[0].get("stop")
+                if st:
+                    sgl["stop"] = round(float(st), 1)
+        self._signal_best(out)
         out["symbol"] = sym
         return out
 

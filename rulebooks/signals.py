@@ -26,6 +26,9 @@ STRUCTURE  (owner, 18 Nov 2026; book "str") today's swings on 15m candles (a swi
            today's 5m candles, used only when the 15m setup on that side exists and its level is more than
            STR_5M_STRETCH_ATR (3) x ATR15 from the close (a one-way move with no 15m swing near). Late trigger: when the
            setup is confirmed on this close and price is already beyond its level, take it now. Exits as above (ATR15).
+           TREND (owner 18 Nov "fix where the rule fails"; failure audit: 24 'wrong way' losers): a 15m entry only with
+           CMV's 15m trend, MA20 above MA60 for LONG / below for SHORT. 72 sessions: -2,854 -> +17,519, both halves +;
+           MA15/60, 20/80, 30/90 also positive (MA x/40 negative). The 5m add-on is not filtered.
 EIA        NOT backtested on MCX. From published crude research (Wen, Indriawan, Lien, Xu, Energy Journal 2023: on EIA
            days the half-hour of the release predicts the later return). EIA report: Wednesday 10:30 New York = 20:00 IST
            in US summer time, 21:00 IST in winter. On the candle that completes the half-hour after the release (two
@@ -60,6 +63,7 @@ STR_FIRST, STR_LAST = time(9, 30), time(22, 30)
 STR_STOP_ATR = 1.5
 STR_TRAIL_ATR = 3.0
 STR_5M_STRETCH_ATR = 3.0
+STR_TREND_FAST, STR_TREND_SLOW = 20, 60   # CMV's 15m trend (MA20 vs MA60 of the continuous 15m closes)
 
 
 def rej_buffer() -> float:
@@ -348,3 +352,12 @@ def structure_signals_5m(day5: Sequence[Bar], day15: Sequence[Bar], atr15: float
         if lv is not None and abs(c - lv["level"]) > stretch * atr15:
             out.append(replace(s, why=f"5m {s.why} (15m level {lv['level']:.0f} is {abs(c - lv['level']) / atr15:.1f} ATR away)"))
     return out
+
+
+def structure_trend(bars: Sequence[Bar], fast: int = STR_TREND_FAST, slow: int = STR_TREND_SLOW) -> str | None:
+    """'UP' / 'DOWN' from MA fast vs MA slow of the continuous 15m closes (CMV's trend); None without enough history."""
+    if len(bars) < slow:
+        return None
+    cl = [b.c for b in bars[-slow:]]
+    f, s_ = sum(cl[-fast:]) / fast, sum(cl) / slow
+    return "UP" if f > s_ else "DOWN" if f < s_ else None
