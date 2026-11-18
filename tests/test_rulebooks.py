@@ -344,6 +344,25 @@ class StructureBookTests(unittest.TestCase):
         self.assertEqual(max(stops), 7930.0)                                   # best 7990 - 3 x 20, never loosened
         self.assertEqual(rc.list_open_positions(symbol="CRUDEOILM"), [])
 
+    def test_short_side_mirrors_t1_t2_and_the_trail(self):
+        from core import paper_trader
+        rb, events, _, clock = make("str")
+        clock["now"] = BARS[IDX[20]].end
+        rc = rb.books["str"]
+        p = paper_trader.open_position(redis_client=rc, journal=rb.o.journal, symbol="CRUDEOILM", side="SHORT", ltp=7901.0,
+                                       stop_points=30.0, lots=3, atr=20.0, bar_ts="x", reason="test", context={"engine": "STR"},
+                                       strategy_tag="str|SHORT|1000|7880.0|7860.0")
+        self.assertEqual(float(p.stop_loss), 7930.0)                               # entry 7900 + 1.5 ATR (30)
+        for px in (7890.0, 7879.0, 7870.0, 7859.0, 7840.0, 7810.0, 7865.0, 7872.0):
+            rc.mark_to_market("CRUDEOILM", px)
+            for q in rc.list_open_positions(symbol="CRUDEOILM"):
+                rb._manage_str(q, px, clock["now"])
+        closed = [e for e in events if e.get("event") == "PAPER_CLOSED"]
+        self.assertEqual([(e["exit_reason"], e["lots"]) for e in closed], [("TARGET_1", 1), ("TARGET_2", 1), ("TRAILING_STOP", 1)])
+        stops = [e["new_stop"] for e in events if e.get("event") == "TRADE_MANAGED"]
+        self.assertEqual(min(stops), 7870.0)                                   # best 7810 + 3 x 20, only moves down
+        self.assertEqual(rc.list_open_positions(symbol="CRUDEOILM"), [])
+
     def test_runner_closes_on_the_opposite_break_only_after_t1_and_t2(self):
         from core import paper_trader
         rb, events, _, clock = make("str")
