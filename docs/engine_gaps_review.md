@@ -53,3 +53,17 @@ continuous daily series for the daily trend (blocker for the 20/60 daily setting
 3. Engine build-ups (research scripts first, each new book off by default with a parity test): E3 range book `rng`
    (first: the only uncovered day type), E1/E2 ses filters, E4 US-open ORB, E5 eia_fade shadow book.
 4. Owner decides from the numbers; changes go live only on his deploy, never during a live session.
+
+## Go-live plan (owner 19 Nov 2026: real orders from end of December, small capital)
+
+| # | Task | Status |
+|---|---|---|
+| G1 | Finish this list; pick the 1-2 books that pass the tests | pending |
+| G2 | Execution logging on paper (free): bid/ask + 5-level depth at every paper fill, signal-to-action delay, costs checked against Zerodha's calculator | to build |
+| G3 | Move from Cloud Run + Memorystore (~Rs 7-9k/month est.) to one e2-small VM in asia-south1 (~Rs 1-1.5k/month est.): same Docker image, open-source Redis on the VM, static external IP on the VM, GCS kept for journal/history | to build |
+| G4 | Static IP whitelisted in the Kite developer console (orders are rejected from other IPs since 1 Apr 2026; one change per week). Written confirmation from Zerodha support: own app, <= 10 orders/sec, no algo registration | owner |
+| G5 | Order module: place_order on MCX, order updates, rejections, partial fills, broker-held SL orders modified on trail / cancelled on target, reconcile with kite.positions() every cycle, one instance only, idempotent retries, margin check | to build |
+| G6 | Risk on: daily loss limit (PAPER_NO_LIMITS off), max trades, consecutive-loss cut, combined exposure cap, kill switch that cancels and squares off (tested) | to build |
+| G7 | Rotate the exposed admin key and Kite API secret; phone alerts for every order, rejection and mismatch | owner + build |
+| G8 | Dry-run mode: logs exactly what it would send, for a week of live sessions | to build |
+| G9 | End of December: 1 lot CRUDEOILM, one book; compare real fills and contract notes with paper before adding lots or books | owner |
