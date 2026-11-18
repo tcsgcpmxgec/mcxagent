@@ -27,3 +27,19 @@ mkdir -p ~/hist && gsutil -m cp "gs://mcx01-514711-mcx-history/history/CRUDEOILM
 | 12 | Dashboard | Ledger panel shows -587 while CMV made +3,121 on 18 Nov | find which ledger the panel reads | to check |
 | 13 | Research | research/cmv_backtest.py verdict(): the drawdown test is reversed (never flags a deeper drawdown) | fix + re-read past CONVINCING verdicts | to fix |
 | 14 | CMV | Daily trend (5/20) lags: misses V-shaped rebounds for days | review later with more history | note |
+
+## New books still to build (docs/edge_catalog.md build order; status 19 Nov 2026)
+
+| # | Item | Day type it covers | Status |
+|---|---|---|---|
+| E1 | Volatility-state filter on ses and rej (trade only when range/ATR >= 20-session median) | trend / breakout days | to build (research only) |
+| E2 | Overnight-gap direction filter on ses (09:00 open vs previous close) | trend days | to build (research only) |
+| E3 | Range book `rng`: failed-breakout fade back into the India range + quiet-day range fade | **range days: no book covers them** (13 of 72 days, the known weak spot) | to build: highest value |
+| E4 | US-open opening range breakout (first 30 min after 19:30 IST winter) | US-session trend | the existing grid "US breaks the Europe range" lost in 35 of 36 variants, so it needs the true 30-minute US-open range, not a rerun |
+| E5 | `eia_fade` shadow book (mirror of eia), keep the side that wins after 10+ Wednesdays | news / EIA | to build |
+| E6-E9 | basis-momentum curve, daily trend as size input, MCX vs WTI x USDINR fair value, Monday size cut | - | later: need more data / the continuous daily series first |
+| done | eia follow-through book | news / EIA | live since 18 Nov |
+
+Also pending from docs/pending_settings.md (owner decisions, nothing applied): CMV candidate settings (stretch 4 ATR,
+MA_SLOW 40, targets 1/1.5/3); VER start 18:00 instead of 12:30 (12:30 lost -9,380 over 71 sessions, 18:00 +2,024);
+continuous daily series for the daily trend (blocker for the 20/60 daily setting and for E7).
