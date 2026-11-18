@@ -52,7 +52,7 @@ class RouteSecurityTests(unittest.TestCase):
         self.assertEqual(f.status_code, 200)
         self.assertIn("items", f.json())
         t = self.c.get("/api/v1/today").json()
-        self.assertIn(t["state"], ("TRADING", "IN A TRADE", "OBSERVING ONLY", "NOT OBSERVING"))
+        self.assertIn(t["state"], ("READY", "IN A TRADE", "OBSERVING ONLY", "NOT OBSERVING"))
 
     def test_health_endpoints_are_open_and_honest(self):
         self.assertEqual(self.c.get("/healthz").status_code, 200)

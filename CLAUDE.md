@@ -28,6 +28,9 @@ Rs 40,000 each), rulebooks/chart.py (dashboard 'Rule books chart': ranges, level
 - rej: rejection rule (2 ATR move, >= 30% wick at a new day extreme, close past it within 4 candles), stop day extreme, hold to 23:15.
 - ses: Europe breaks the India range (09:00-13:30) 13:30-18:30, stop day extreme, extended targets every 1x range,
   candle exit after 3 ATR. No filters between the rules (owner's choice). Parity: research/rulebooks_parity.py.
+- eia (added 2026-11-18, paper, NOT backtested on MCX): Wednesdays, follow the first half-hour after the EIA release
+  (21:00 IST winter / 20:00 US summer time) at its close; stop at that half-hour's opposite extreme, no target, 23:15.
+  Own book mcx:paper:eia:*. Default RULEBOOKS_BOOKS is now rej,ses,str,eia (owner 18 Nov: eia live with the VER fix).
 - API: GET /api/rulebooks/status, GET /api/v1/rulebooks/chart?day=YYYY-MM-DD.
 - Shared exits (core/book_exit.py, 18 Nov, both default OFF): BOOKS_CMV_EXIT=true -> REJ and VER exit like CMV
   (cmv.decision.on_price trail + on_target CMV_TARGETS_ATR split by target_lots; 1 lot = all out at T1; VER stores the
@@ -46,6 +49,7 @@ Rs 40,000 each), rulebooks/chart.py (dashboard 'Rule books chart': ranges, level
   Backtest (72 sessions, 3 lots): about break-even after costs, positive before costs; costs unverified.
 - REJ_STOP_BUFFER_ATR (default 0.75, owner 18 Nov): rejection stop 0.75 ATR beyond the day extreme (was extreme -/+ 1).
   18 Nov: survives the 7738 sweep. On stored history each extra bit of room lowers REJ's result a little.
+- Next books and filters, with research evidence and build order: docs/edge_catalog.md (read it before adding a book).
 
 ## Gemini: DISABLED 2026-11-18 (owner: not useful). AI_SHADOW_ENABLED=false, GEM_ENGINE_ENABLED=false, panel removed
 from the dashboard. The code below is dormant; the notes are kept for history.
