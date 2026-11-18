@@ -363,6 +363,27 @@ class StructureBookTests(unittest.TestCase):
         self.assertEqual(min(stops), 7870.0)                                   # best 7810 + 3 x 20, only moves down
         self.assertEqual(rc.list_open_positions(symbol="CRUDEOILM"), [])
 
+    def test_18_nov_5m_addon_sells_the_7936_top_at_the_1850_close(self):
+        """Real 18 Nov candles (DEC contract, from Kite 1m): the 15m short level is the 7738 higher low, far below; on the
+        5m chart the 18:35 high 7936 is confirmed by the 18:45 candle (closes 18:50), price is already below the 18:10 higher low 7883
+        (late trigger) -> SHORT. Nothing earlier in the evening on 5m."""
+        data = json.load(open(os.path.join(HERE, "data_crude_2026-11-18_5m_15m.json")))
+        b5, b15 = from_rows(data["5m"], 5), from_rows(data["15m"], 15)
+        fired = []
+        for n in range(2, len(b5) + 1):
+            day5 = b5[:n]
+            day15 = [b for b in b15 if b.end <= day5[-1].end]
+            for sig in signals.structure_signals_5m(day5, day15, 30.0):
+                fired.append((f"{day5[-1].start:%H:%M}", sig.side, sig.level))
+        evening = [f for f in fired if f[0] >= "18:00"]
+        self.assertEqual(evening[0], ("18:45", "SHORT", 7883.0))          # the 18:45-18:50 candle (labels = candle start)
+
+    def test_late_trigger_only_when_asked(self):
+        data = json.load(open(os.path.join(HERE, "data_crude_2026-11-18_5m_15m.json")))
+        b5 = [b for b in from_rows(data["5m"], 5) if f"{b.start:%H:%M}" <= "18:45"]
+        self.assertEqual([x.side for x in signals.structure_signals(b5, [30.0] * len(b5))], [])
+        self.assertEqual([x.side for x in signals.structure_signals(b5, [30.0] * len(b5), late=True)], ["SHORT"])
+
     def test_runner_closes_on_the_opposite_break_only_after_t1_and_t2(self):
         from core import paper_trader
         rb, events, _, clock = make("str")

@@ -144,7 +144,32 @@ class RuleBooks:
                 self._after_bar(sym, bars, day, atrs, today)
             except Exception as exc:  # noqa: BLE001 - the feed lines must never stop trading
                 logger.warning("rule book market lines failed: %s", exc)
+        if "str" in self.books:
+            try:
+                self._cycle_5m(sym, pair, ltp, now)
+            except Exception as exc:  # noqa: BLE001 - the 5m add-on must never stop the books
+                logger.warning("structure 5m error: %s", exc)
+                self.report.setdefault("str", {})["error"] = f"5m: {type(exc).__name__}: {exc}"[:200]
         return self._rep(sym, ltp)
+
+    def _cycle_5m(self, sym: str, pair: Any, ltp: float, now: datetime) -> None:
+        """Once per closed 5-minute candle: the structure book's 5m add-on (after the 15m book has run this cycle)."""
+        ist = now.astimezone(IST_TZ)
+        anchor = ist.replace(hour=9, minute=0, second=0, microsecond=0)
+        end5 = anchor + timedelta(minutes=5 * int((ist - anchor) // timedelta(minutes=5)))
+        key = f"5m:{sym}"
+        if self._last_bar.get(key) == end5 or (now - end5).total_seconds() < SETTLE_S or end5.hour * 60 + end5.minute <= 9 * 60:
+            return
+        rows = self.o._candles(sym, pair.m1.instrument_token, "5minute", 1)
+        bars5 = closed(from_rows(rows, 5), now)
+        if not bars5 or bars5[-1].end != end5:
+            if (now - end5).total_seconds() >= GIVE_UP_S:
+                self._last_bar[key] = end5
+            return
+        self._last_bar[key] = end5
+        today = end5.date()
+        day5 = [b for b in bars5 if b.start.astimezone(IST_TZ).date() == today]
+        self._on_5m_str(sym, day5, ltp, now)
 
     def _rep(self, sym: str, ltp: float) -> dict[str, Any]:
         out = {}
@@ -337,24 +362,48 @@ class RuleBooks:
         return out
 
     def _on_bar_str(self, sym: str, day: list[Bar], atrs: list[float], ltp: float, now: datetime) -> None:
-        bar = day[-1]
+        """15m close: the structure break on the 15m chart."""
+        sigs = [(s, f"{s.key:%H%M}") for s in sg_mod.structure_signals(day, atrs)]
+        self._str_act(sym, day[-1], day, atrs[-1], sigs, ltp, now)
+
+    def _on_5m_str(self, sym: str, day5: list[Bar], ltp: float, now: datetime) -> None:
+        """5m close: the 5-minute structure break, only on a stretched move (see signals.structure_signals_5m)."""
+        bars15 = self._bars.get(sym) or []
+        if not day5 or not bars15:
+            return
+        atrs_all = sg_mod.atr_series(bars15)
+        today = day5[-1].start.astimezone(IST_TZ).date()
+        idx = [i for i, b in enumerate(bars15) if b.start.astimezone(IST_TZ).date() == today]
+        if len(idx) < 2:
+            return
+        day15 = [bars15[i] for i in idx]
+        atr = atrs_all[idx[-1]]
+        sigs = [(s, f"5m{s.key:%H%M}") for s in sg_mod.structure_signals_5m(day5, day15, atr)]
+        self._str_act(sym, day5[-1], day15, atr, sigs, ltp, now)
+
+    def _str_act(self, sym: str, bar: Bar, day15: list[Bar], atr: float, sigs: list[tuple[Any, str]], ltp: float,
+                 now: datetime) -> None:
+        """Shared by the 15m and 5m signals: one trade per setup key; with a position open, an opposite signal closes the
+        runner (only after T1 and T2 are booked) and takes the new trade."""
+        if not sigs or atr <= 0:
+            return
         today = bar.start.astimezone(IST_TZ).date()
         used = self._str_used(sym, today)
-        sigs = [s for s in sg_mod.structure_signals(day, atrs) if f"{s.key:%H%M}" not in used]
+        sigs = [(s, k) for s, k in sigs if k not in used]
         pos = self.positions("str", sym)
         if pos:
-            # owner 18 Nov: once T1 and T2 are booked, an opposite structure break (a 15m close through the level = the
+            # owner 18 Nov: once T1 and T2 are booked, an opposite structure break (a close through the level = the
             # confirmation) closes the runner and takes the new trade; before that the stop and targets manage it
             p = pos[0]
-            opp = [s for s in sigs if s.side != p.side]
+            opp = [(s, k) for s, k in sigs if s.side != p.side]
             if not opp or int(p.targets_hit or 0) < 2 or p.lots > 1:
                 return
-            self._close("str", p, ltp, "REVERSE", f"runner closed: opposite structure break ({opp[0].why})", now)
-            self._decision("str", sym, bar, "EXIT", f"runner closed on the opposite structure break", side=p.side, ltp=ltp)
+            self._close("str", p, ltp, "REVERSE", f"runner closed: opposite structure break ({opp[0][0].why})", now)
+            self._decision("str", sym, bar, "EXIT", "runner closed on the opposite structure break", side=p.side, ltp=ltp)
             sigs = opp
         if not sigs:
             return
-        s = sigs[0]
+        s, key = sigs[0]
         rc = self.books["str"]
         summary = rc.get_portfolio_summary()
         block = risk_limits.entry_block(closed_trades=rc.list_closed_trades(limit=200), open_positions=0, unrealized_inr=0.0,
@@ -363,16 +412,15 @@ class RuleBooks:
             self._decision("str", sym, bar, "BLOCK", f"{s.why} | blocked: {block}", side=s.side)
             return
         sg = 1.0 if s.side == "LONG" else -1.0
-        atr = atrs[-1]
         entry = ltp + sg * paper_trader.PAPER_SLIPPAGE_POINTS
-        t1, t2 = sg_mod.structure_targets(day, s.side, entry, atr)
-        key = f"{s.key:%H%M}"
+        t1, t2 = sg_mod.structure_targets(day15, s.side, entry, atr)
         p = paper_trader.open_position(
             redis_client=rc, journal=self.o.journal, symbol=sym, side=s.side, ltp=ltp,
             stop_points=sg_mod.STR_STOP_ATR * atr, lots=self.str_lots, atr=atr, bar_ts=bar.start.isoformat(),
             reason=f"Structure break: {s.why} | stop {sg_mod.STR_STOP_ATR:g} ATR, T1 {t1:.0f}, T2 {t2:.0f}, runner on a "
                    f"{sg_mod.STR_TRAIL_ATR:g} ATR trail",
-            context={"engine": "STR", "signal_level": s.level, "extreme": s.extreme, "atr": atr, "t1": t1, "t2": t2},
+            context={"engine": "STR", "signal_level": s.level, "extreme": s.extreme, "atr": atr, "t1": t1, "t2": t2,
+                     "chart": "5m" if key.startswith("5m") else "15m"},
             strategy_tag=f"str|{s.side}|{key}|{t1:.1f}|{t2:.1f}")
         self._entry_bar[str(p.trade_id)] = bar.end
         self._taken.add(("str", sym, today, key))

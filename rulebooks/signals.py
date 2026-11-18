@@ -22,6 +22,10 @@ STRUCTURE  (owner, 18 Nov 2026; book "str") today's swings on 15m candles (a swi
            Entries on candles ending 09:30-22:30, not on the day's first candle. Exits (live.py): stop entry -/+ 1.5 ATR;
            T1 = 1 ATR, T2 = the next swing level / day extreme beyond T1 (else 2 ATR), one lot each like CMV; the last
            lot is the runner on CMV's 3 ATR trail; 23:15 flatten. Research: research scratch e1_fasttrail (18 Nov).
+           5-MINUTE ADD-ON (owner 18 Nov: the 7936 -> 7848 top was 4 five-minute candles): the same structure rule on
+           today's 5m candles, used only when the 15m setup on that side exists and its level is more than
+           STR_5M_STRETCH_ATR (3) x ATR15 from the close (a one-way move with no 15m swing near). Late trigger: when the
+           setup is confirmed on this close and price is already beyond its level, take it now. Exits as above (ATR15).
 ATR = the 14-candle average true range over the continuous 15m series (the same as the research code).
 REJ_STOP_BUFFER_ATR (env, default 0.75; owner 18 Nov: more room, REJ trades rarely): the rejection stop sits this many
 ATR beyond the day extreme (0 = the original backtested stop, day extreme -/+ 1). 18 Nov: 0.75 survives the 7738 sweep.
@@ -30,7 +34,7 @@ ATR beyond the day extreme (0 = the original backtested stop, day extreme -/+ 1)
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import time
 from typing import Any, Sequence
 
@@ -47,6 +51,7 @@ STR_K = 2
 STR_FIRST, STR_LAST = time(9, 30), time(22, 30)
 STR_STOP_ATR = 1.5
 STR_TRAIL_ATR = 3.0
+STR_5M_STRETCH_ATR = 3.0
 
 
 def rej_buffer() -> float:
@@ -251,7 +256,7 @@ def structure_setups(day: Sequence[Bar]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def structure_signals(day: Sequence[Bar], atrs: Sequence[float]) -> list[Signal]:
+def structure_signals(day: Sequence[Bar], atrs: Sequence[float], late: bool = False) -> list[Signal]:
     """Entry signals on the LAST bar of `day`: LONG first, then SHORT (as the research code). Signal.stop is the
     1.5 ATR stop from this close; live.py recomputes it from the fill."""
     if len(day) < 2:
@@ -260,9 +265,11 @@ def structure_signals(day: Sequence[Bar], atrs: Sequence[float]) -> list[Signal]
     if not (STR_FIRST <= _ist_time(b) <= STR_LAST):
         return []
     out = []
+    n = len(day) - 1
     for side, st in structure_setups(day).items():
         lvl = st["level"]
-        if (side == "LONG" and b.c > lvl >= pc) or (side == "SHORT" and b.c < lvl <= pc):
+        fresh = late and day[n - STR_K].start == st["key"]          # the setup's swing was confirmed on this close
+        if (side == "LONG" and b.c > lvl and (pc <= lvl or fresh)) or (side == "SHORT" and b.c < lvl and (pc >= lvl or fresh)):
             sg = 1 if side == "LONG" else -1
             out.append(Signal(side, b.c - sg * STR_STOP_ATR * a, lvl,
                               f"structure break: {st['why']}; {b.start:%H:%M} closed {b.c:.0f} "
@@ -285,3 +292,19 @@ def structure_targets(day: Sequence[Bar], side: str, entry: float, atr: float) -
         beyond = [x for x in lv if x < t1]
         t2 = beyond[0] if beyond else entry - 2 * atr
     return round(t1, 1), round(t2, 1)
+
+
+def structure_signals_5m(day5: Sequence[Bar], day15: Sequence[Bar], atr15: float,
+                         stretch: float = STR_5M_STRETCH_ATR) -> list[Signal]:
+    """5-minute structure breaks on the LAST 5m candle, kept only when the 15m setup on that side exists and its level is
+    more than `stretch` x ATR15 from the close (a stretched one-way move). Late trigger on."""
+    if len(day5) < 2 or len(day15) < 2 or atr15 <= 0:
+        return []
+    st15 = structure_setups(day15)
+    c = day5[-1].c
+    out = []
+    for s in structure_signals(day5, [atr15] * len(day5), late=True):
+        lv = st15.get(s.side)
+        if lv is not None and abs(c - lv["level"]) > stretch * atr15:
+            out.append(replace(s, why=f"5m {s.why} (15m level {lv['level']:.0f} is {abs(c - lv['level']) / atr15:.1f} ATR away)"))
+    return out

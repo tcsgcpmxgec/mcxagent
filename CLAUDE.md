@@ -40,6 +40,9 @@ Rs 40,000 each), rulebooks/chart.py (dashboard 'Rule books chart': ranges, level
   CMV's 3 ATR trail; 23:15 flatten. Targets in the strategy tag str|SIDE|setup|T1|T2. Ledger mcx:paper:str:*.
   Once T1+T2 are booked, an opposite structure break closes the runner (REVERSE) and takes the new trade (18 Nov:
   short runner closed ~7825 at 15:45, long taken). Before T1/T2 an opposite break is ignored.
+  5m add-on (owner 18 Nov): the same structure rule on 5m candles every 5 minutes, only when the 15m setup on that side
+  exists and is > 3 ATR15 from the close; late trigger (setup confirmed on this close, price already beyond -> enter).
+  18 Nov: sells the 7936 top at the 18:45 candle's close (~7860). Backtest: 5m trades +5,700 over 72 sessions.
   Backtest (72 sessions, 3 lots): about break-even after costs, positive before costs; costs unverified.
 - REJ_STOP_BUFFER_ATR (default 0.75, owner 18 Nov): rejection stop 0.75 ATR beyond the day extreme (was extreme -/+ 1).
   18 Nov: survives the 7738 sweep. On stored history each extra bit of room lowers REJ's result a little.
