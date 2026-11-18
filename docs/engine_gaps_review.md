@@ -1,0 +1,29 @@
+# Engine gaps review: pending task list (owner, 19 Nov 2026)
+
+Found while reviewing the 18 Nov session. Nothing here is changed live: each item is tested first (stored history,
+then live paper), per the evidence-before-changes rule. Run everything in one Cloud Shell session once quota is back.
+
+## Setup (Cloud Shell)
+```
+cd ~/mcxagent && git fetch origin && git checkout research && git pull
+mkdir -p ~/hist && gsutil -m cp "gs://mcx01-514711-mcx-history/history/CRUDEOILM/contract/*.parquet" ~/hist/
+```
+
+## Tasks
+
+| # | Engine | Gap | Test | Status |
+|---|---|---|---|---|
+| 1 | STR | After T1 the stop stays 1.5 ATR away (2 lots open): a reversal after T1 = net -2 ATR | extend research/t1_protect.py to STR | to build |
+| 2 | CMV | No breakeven after T1: a reversal after T1 = net -1 ATR; with 1 lot T1 closes everything | `python3 -m research.t1_protect --hist ~/hist --out research/results/t1_protect.json` | ready |
+| 3 | EIA | No target and no trail (18 Nov: +122 of 173 pts); targets in ATR and in R, 1-3 lots | `python3 -m research.eia_exits --hist ~/hist --out research/results/eia_exits.json` | ready |
+| 4 | REJ | No target, 1 lot, hold to 23:15: a winner can turn into a full stop | REJ exit variants (targets, breakeven, trail, lock) | to build |
+| 5 | VER | Only the 4H trend filter: shorts into the intraday bounce (3 losses 18 Nov) | intraday trend filter variants | to build |
+| 6 | SES | Stop at the day extreme can be very wide | review stop width vs results | to review |
+| 7 | All | No combined exposure limit: books stack the same direction (18 Nov all short) | combined-books backtest with a net-exposure cap | to build |
+| 8 | All | No daily loss limit (PAPER_NO_LIMITS); must change before real money | decision only | note |
+| 9 | All | 23:15 flatten takes the first tick (18 Nov EIA exit 7669 = that candle's high) | flatten variants (trail into the close, earlier exit) | to build |
+| 10 | All | After the daily Kite login the engine runs on REST quotes (5 s) until a restart | restart after login, or fix the KiteTicker restart | to fix |
+| 11 | All | Costs (~7-8 pts round trip) unverified against Kite's calculator | check a few trades by hand | to check |
+| 12 | Dashboard | Ledger panel shows -587 while CMV made +3,121 on 18 Nov | find which ledger the panel reads | to check |
+| 13 | Research | research/cmv_backtest.py verdict(): the drawdown test is reversed (never flags a deeper drawdown) | fix + re-read past CONVINCING verdicts | to fix |
+| 14 | CMV | Daily trend (5/20) lags: misses V-shaped rebounds for days | review later with more history | note |
