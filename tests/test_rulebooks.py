@@ -5,7 +5,7 @@
 import json
 import os
 import unittest
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
@@ -126,8 +126,43 @@ class LiveBookTests(unittest.TestCase):
         rb, _, _, clock = make()
         replay(rb, clock)
         s = rb.status()
-        self.assertEqual(set(s["books"]), {"rej", "ses"})
+        self.assertEqual(set(s["books"]), {"rej", "ses", "eia"})
         self.assertEqual(s["books"]["ses"]["all"]["trades"], 1)
+
+
+class EiaBookTests(unittest.TestCase):
+    """EIA follow-through: 17 Nov is a Tuesday, so the EIA book stays flat on the real replay; with the report moved to
+    17 Nov 21:00 the half-hour 21:00-21:30 went 7982 -> 7994 (+12) -> LONG at the 21:30 close, stop 7966 - 1."""
+
+    def test_eia_times(self):
+        self.assertEqual(signals.eia_time(date(2026, 11, 18)), time(21, 0))   # Wednesday, US winter time
+        self.assertEqual(signals.eia_time(date(2026, 7, 15)), time(20, 0))    # Wednesday, US summer time
+        self.assertIsNone(signals.eia_time(date(2026, 11, 17)))
+
+    def test_signal_only_on_the_candle_that_completes_the_half_hour(self):
+        with mock.patch.object(signals, "eia_time", lambda d: time(21, 0)):
+            fired = []
+            for i in IDX:
+                for s in signals.eia_signals(upto(f"{BARS[i].start:%H:%M}")[0]):
+                    fired.append((f"{BARS[i].start:%H:%M}", s.side, s.stop))
+        self.assertEqual(fired, [("21:15", "LONG", 7965.0)])
+
+    def test_no_signal_on_a_non_eia_day(self):
+        self.assertEqual([s for i in IDX for s in signals.eia_signals(upto(f"{BARS[i].start:%H:%M}")[0])], [])
+
+    def test_eia_book_trades_its_own_book_and_leaves_the_others(self):
+        with mock.patch.object(signals, "eia_time", lambda d: time(21, 0) if d == DAY else None):
+            rb, events, main, clock = make()
+            replay(rb, clock)
+        opened = [e for e in events if e.get("event") == "PAPER_OPENED"]
+        self.assertEqual([(e["context"]["engine"], e["side"], e["entry"]) for e in opened],
+                         [("REJ", "LONG", 7911.0), ("SES", "LONG", 7944.0), ("EIA", "LONG", 7995.0)])
+        eia_id = opened[2]["trade_id"]
+        self.assertEqual(float([e for e in opened if e["trade_id"] == eia_id][0]["stop"]), 7965.0)
+        closed = {e["trade_id"]: e["exit_reason"] for e in events if e.get("event") == "PAPER_CLOSED"}
+        self.assertIn(closed[eia_id], ("END_OF_DAY_FLATTEN", "STOP_LOSS"))
+        self.assertEqual(rb.books["eia"]._capital_key(), "mcx:paper:eia:capital_state")
+        self.assertEqual(main.list_closed_trades(), [])                            # CMV's book untouched
 
 
 class FeedTests(unittest.TestCase):
@@ -175,7 +210,7 @@ class FeedTests(unittest.TestCase):
                                     books={k.upper(): {"open": v.list_open_positions(), "closed": v.list_closed_trades()}
                                            for k, v in rb.books.items()})
         self.assertEqual(out["today"]["trades"], 2)
-        self.assertEqual(set(out["today"]["by_book"]), {"REJ", "SES"})
+        self.assertEqual(set(out["today"]["by_book"]), {"REJ", "SES", "EIA"})
         self.assertEqual({t["engine"].split("-")[0] for t in out["closed_today"]}, {"REJ", "SES"})
         self.assertGreater(out["today"]["net_inr"], 0)
 
@@ -211,7 +246,7 @@ class BackupTests(unittest.TestCase):
             saved = json.loads(bucket.files["reports/rulebooks/2026-11-17.json"])
             self.assertEqual(saved["source"], "daily backup")
             self.assertIn("lower-wick rejection 92% at the day low", [b for b in saved["bars"] if b["t"][11:16] == "12:30"][0]["tags"])
-            self.assertEqual(set(saved["books_summary"]), {"rej", "ses"})
+            self.assertEqual(set(saved["books_summary"]), {"rej", "ses", "eia"})
             rb._bars["CRUDEOILM"] = [b for b in BARS if b.start.date() < DAY]   # 17 Nov no longer in memory
             out = rb.chart("CRUDEOILM", "2026-11-17")
             self.assertEqual(out["source"], "daily backup")

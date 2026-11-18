@@ -4,13 +4,15 @@ to CMV (owner, 17 Nov 2026). CMV, VER and the Gemini book are unchanged; these b
 Books (Redis keys mcx:paper:<book>:*, capital RULEBOOKS_CAPITAL_INR each, default 40000):
   rej  rejection rule      1 lot, stop at the day extreme, no target, 23:15 flatten
   ses  session breakout    1 lot, stop at the day extreme, extended targets every 1x India range, candle exit after 3 ATR
+  eia  EIA follow-through  1 lot, Wednesdays: follow the first half-hour after the EIA release, stop at that half-hour's
+                           opposite extreme, no target, 23:15 flatten (NOT backtested on MCX; from published crude research)
 Every engine cycle (~5 s) with the M1 live price the CMV loop already has:
   * open position -> stop on the live price, 23:15 flatten, the book's daily loss limit
   * a 15-minute bar has closed -> Kite 15minute candles for M1 -> manage (extended targets, candle exit) -> entry signal
     -> paper trade at the live price (the book's slippage and costs, core.paper_trader) -> journal RULEBOOK_DECISION
 One position per book, one entry per side per day per book. The kill switch blocks new entries. Errors here never stop
 CMV (the caller catches them).
-Settings (env): RULEBOOKS_ENABLED false | RULEBOOKS_CAPITAL_INR 40000 | RULEBOOKS_LOTS 1 | RULEBOOKS_BOOKS rej,ses |
+Settings (env): RULEBOOKS_ENABLED false | RULEBOOKS_CAPITAL_INR 40000 | RULEBOOKS_LOTS 1 | RULEBOOKS_BOOKS rej,ses,eia |
 RULEBOOKS_REENTRY false (true = a book may re-enter a side it already traded today; replay: rej +10,555 -> -8,528)
 """
 
@@ -33,7 +35,7 @@ TF: Final[int] = 15
 SETTLE_S: Final[float] = 5.0
 GIVE_UP_S: Final[float] = 120.0
 CANDLE_DAYS: Final[int] = 5
-NAMES: Final[dict[str, str]] = {"rej": "Rejection", "ses": "Session breakout"}
+NAMES: Final[dict[str, str]] = {"rej": "Rejection", "ses": "Session breakout", "eia": "EIA follow-through"}
 
 
 def _on(name: str, default: str = "false") -> bool:
@@ -53,7 +55,7 @@ class RuleBooks:
         self.capital = float(os.getenv(CAPITAL_ENV, "40000"))
         self.lots = max(1, int(os.getenv("RULEBOOKS_LOTS", "1")))
         self.flatten_min = int(os.getenv("FLATTEN_AT_IST_MINUTES", str(23 * 60 + 15)))
-        names = [s.strip() for s in os.getenv("RULEBOOKS_BOOKS", "rej,ses").split(",") if s.strip() in NAMES]
+        names = [s.strip() for s in os.getenv("RULEBOOKS_BOOKS", "rej,ses,eia").split(",") if s.strip() in NAMES]
         self.books: dict[str, Any] = {}
         self._last_bar: dict[str, datetime] = {}
         self._entry_bar: dict[str, datetime] = {}          # trade_id -> end of the signal bar (ledger opened_at after a restart)
@@ -167,6 +169,17 @@ class RuleBooks:
                     best = max([float(p.entry_price)] + [x.h for x in day]) if sg > 0 else min([float(p.entry_price)] + [x.l for x in day])
                     n = max(0, int(sg * (best - lvl) // step)) if step > 0 else 0
                     look += f", next target T{n + 1} {lvl + sg * (n + 1) * step:.0f}; candle exit once up 3 ATR"
+            elif book == "eia":
+                et = sg_mod.eia_time(today)
+                if et is None:
+                    look = "EIA days only (Wednesday); no EIA report today"
+                else:
+                    rel = f"{et:%H:%M}"
+                    done = (datetime.combine(today, et) + timedelta(minutes=30)).strftime("%H:%M")
+                    look = (f"EIA at {rel} IST: follow the first half-hour's direction at the {done} close "
+                            f"(stop at that half-hour's opposite extreme)" if end < done else
+                            ("EIA trade done or no move for today" if taken or end > done else
+                             "EIA half-hour closed flat: no trade"))
             elif book == "rej":
                 if end > "22:30":
                     look = "no new entries after 22:30"
@@ -282,7 +295,8 @@ class RuleBooks:
                             self._decision(book, sym, bar, "TARGET", f"T{n} reached, stop -> {new:.1f}", side=p.side)
         if pos:
             return
-        sigs = sg_mod.rejection_signals(day, atrs) if book == "rej" else sg_mod.session_signals(day)
+        sigs = (sg_mod.rejection_signals(day, atrs) if book == "rej" else sg_mod.eia_signals(day) if book == "eia"
+                else sg_mod.session_signals(day))
         if not sigs:
             return
         taken = set() if _on("RULEBOOKS_REENTRY") else self._sides_today(book, sym, bar.start.astimezone(IST_TZ).date())

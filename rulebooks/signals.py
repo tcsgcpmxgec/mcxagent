@@ -14,14 +14,20 @@ SESSION    India range = high/low of the candles starting before 13:30. The firs
            the stop goes to T(n-1) (T(0) = the entry). Exit at the stop or 23:15.
            Candle exit, once the trade has run >= 3 ATR: within 2 candles after a candle made a new day high (SHORT: low),
            a candle closes below the previous candle's low (SHORT: above its high) -> exit at that close.
+EIA        NOT backtested on MCX. From published crude research (Wen, Indriawan, Lien, Xu, Energy Journal 2023: on EIA
+           days the half-hour of the release predicts the later return). EIA report: Wednesday 10:30 New York = 20:00 IST
+           in US summer time, 21:00 IST in winter. On the candle that completes the half-hour after the release (two
+           15m candles): close above the release candle's open -> LONG, below -> SHORT. Stop: the opposite extreme of
+           that half-hour -/+ 1. No target: exit at the stop or 23:15. One per side per day. Holiday weeks are not handled.
 ATR = the 14-candle average true range over the continuous 15m series (the same as the research code).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import time
+from datetime import date, datetime, time, timedelta
 from typing import Sequence
+from zoneinfo import ZoneInfo
 
 from cmv.bars import Bar
 
@@ -32,6 +38,7 @@ REJ_FIRST, REJ_LAST = time(11, 0), time(22, 30)
 SES_B1, SES_B2 = time(13, 30), time(18, 30)
 SES_LAST = time(22, 45)
 CANDLE_EXIT_ATR = 3.0
+NEW_YORK = ZoneInfo("America/New_York")
 
 
 def atr_series(bars: Sequence[Bar], n: int = 14) -> list[float]:
@@ -121,6 +128,38 @@ def session_signals(day: Sequence[Bar]) -> list[Signal]:
         out.append(Signal("SHORT", dhi + 1, lo, f"session breakout: {b.start:%H:%M} closed {b.c:.0f} below the India range "
                                                 f"{lo:.0f}-{hi:.0f}", h))
     return out
+
+
+def eia_time(d: date) -> time | None:
+    """EIA weekly petroleum report in IST: Wednesday 10:30 New York (20:00 IST in US summer time, 21:00 in winter)."""
+    if d.weekday() != 2:
+        return None
+    return time(20, 0) if datetime(d.year, d.month, d.day, 12, tzinfo=NEW_YORK).dst() else time(21, 0)
+
+
+def eia_signals(day: Sequence[Bar]) -> list[Signal]:
+    """EIA follow-through signal on the LAST bar of `day`: only the candle that completes the half-hour after the release."""
+    if not day:
+        return []
+    b = day[-1]
+    d = b.start.date()
+    et = eia_time(d)
+    if et is None:
+        return []
+    rel = datetime.combine(d, et, tzinfo=b.start.tzinfo)
+    if b.end != rel + timedelta(minutes=30) or _ist_time(b) > SES_LAST:
+        return []
+    win = [x for x in day if x.start >= rel and x.end <= rel + timedelta(minutes=30)]
+    if len(win) != 2:
+        return []
+    move = b.c - win[0].o
+    hi, lo = max(x.h for x in win), min(x.l for x in win)
+    head = f"EIA {et:%H:%M}: first half-hour {win[0].o:.0f} -> {b.c:.0f} ({move:+.0f})"
+    if move > 0:
+        return [Signal("LONG", lo - 1, win[0].o, f"{head}; follow it, stop under the half-hour low {lo:.0f}")]
+    if move < 0:
+        return [Signal("SHORT", hi + 1, win[0].o, f"{head}; follow it, stop over the half-hour high {hi:.0f}")]
+    return []
 
 
 def ladder_stop(side: str, entry: float, level: float, step: float, best: float, stop: float) -> tuple[float, int]:
