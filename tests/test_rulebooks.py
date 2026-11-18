@@ -31,6 +31,7 @@ def upto(hhmm):
 
 
 class SignalTests(unittest.TestCase):
+    @mock.patch.dict(os.environ, {"REJ_STOP_BUFFER_ATR": "0"})   # research parity: stop = day extreme -/+ 1
     def test_rejection_buys_after_the_1230_low_wick_only_on_the_1300_candle(self):
         fired = []
         for i in IDX:
@@ -39,6 +40,13 @@ class SignalTests(unittest.TestCase):
                 fired.append((f"{BARS[i].start:%H:%M}", s.side, s.stop))
         self.assertEqual(fired[0], ("13:00", "LONG", 7850.0))   # fills at the 13:15 close of that candle
         self.assertTrue(all(f[0] != "12:45" for f in fired))
+
+    def test_rejection_stop_buffer_default_gives_more_room(self):
+        day, atrs = upto("13:00")
+        s = signals.rejection_signals(day, atrs)[0]
+        self.assertAlmostEqual(s.stop, 7850.0 - 0.75 * atrs[-1], places=6)      # owner 18 Nov: 0.75 ATR beyond the low
+        with mock.patch.dict(os.environ, {"REJ_STOP_BUFFER_ATR": "0"}):
+            self.assertEqual(signals.rejection_signals(day, atrs)[0].stop, 7850.0)
 
     def test_session_breakout_on_the_1445_candle_above_the_india_range(self):
         fired = [(f"{BARS[i].start:%H:%M}", s) for i in IDX for s in signals.session_signals(upto(f"{BARS[i].start:%H:%M}")[0])]
@@ -60,7 +68,8 @@ class SignalTests(unittest.TestCase):
         self.assertEqual(hits[0], "20:00")
 
 
-def make():
+def make(books="rej,ses"):
+    """The rejection + session books by default (their expected 17 Nov trades); books="str" for the structure book."""
     j = DecisionJournal()
     events = []
     j.add_listener(events.append)
@@ -72,7 +81,8 @@ def make():
         return [r for r, b in zip(ROWS, BARS) if b.end <= clock["now"]]
 
     owner = SimpleNamespace(journal=j, redis_client=main, _candles=candles, _clock=lambda: clock["now"])
-    rb = RuleBooks(owner, enabled=True)
+    with mock.patch.dict(os.environ, {"RULEBOOKS_BOOKS": books}):
+        rb = RuleBooks(owner, enabled=True)
     for b in rb.books.values():
         b.initialize_paper_ledger(force_reset=True)
     return rb, events, main, clock
@@ -131,6 +141,7 @@ class LiveBookTests(unittest.TestCase):
 
 
 class FeedTests(unittest.TestCase):
+    @mock.patch.dict(os.environ, {"REJ_STOP_BUFFER_ATR": "0"})   # research parity: stop = day extreme -/+ 1
     def test_17_nov_feed_lines_and_looking_for(self):
         from core import narrator
         rb, events, _, clock = make()
@@ -233,8 +244,9 @@ class ChartTests(unittest.TestCase):
         self.assertIn(("19:45", "HH"), sw)
         self.assertIn(("21:30", "LH"), sw)
         sig = [(x["t"][11:16], x["rule"], x["side"]) for x in d["signals"]]
-        self.assertEqual(sig[:2], [("13:00", "REJ", "LONG"), ("14:45", "SES", "LONG")])
-        self.assertEqual(d["signals"][1]["targets"], [8007.0, 8085.0, 8163.0])
+        self.assertEqual(sig[:3], [("10:45", "STR", "SHORT"), ("13:00", "REJ", "LONG"), ("13:00", "STR", "LONG")])
+        self.assertIn(("14:45", "SES", "LONG"), sig)
+        self.assertEqual([x for x in d["signals"] if x["rule"] == "SES"][0]["targets"], [8007.0, 8085.0, 8163.0])
         b1230 = [b for b in d["bars"] if b["t"][11:16] == "12:30"][0]
         self.assertEqual((b1230["lo_wick"], b1230["lo_pct"]), (22.0, 92))
         self.assertIn("lower-wick rejection 92% at the day low", b1230["tags"])
@@ -248,6 +260,7 @@ class ChartTests(unittest.TestCase):
         self.assertEqual(b1945["trend"], "UP")                                             # chart page: trend turned UP at 19:45
         self.assertIsNotNone(b1945["ma60"])
 
+    @mock.patch.dict(os.environ, {"REJ_STOP_BUFFER_ATR": "0"})   # research parity: stop = day extreme -/+ 1
     def test_chart_lists_each_books_trades_and_marks_signals_taken(self):
         import datetime as _dt
         rb, _, _, clock = make()
@@ -273,6 +286,81 @@ class ChartTests(unittest.TestCase):
         self.assertEqual((b["19:45"]["imm_l"], b["19:45"]["imm_h"]), (7970.0, 8072.0))   # immediate range moves with the candles
         self.assertEqual((b["15:00"]["day_l"], b["15:00"]["day_h"]), (7851.0, 7963.0))
 
+
+    def test_chart_maps_ver_trades_from_the_cmv_ledger(self):
+        from rulebooks.live import _cmv_or_ver
+        from core import paper_trader
+        self.assertEqual(_cmv_or_ver("CMV", "ver|5m|SHORT|LONDON"), "VER")
+        self.assertEqual(_cmv_or_ver("CMV", paper_trader.STRATEGY_TAG + "|x"), "CMV")
+        self.assertIsNone(_cmv_or_ver("CMV", "auto_rule|TRENDING|LONG"))
+        self.assertEqual(_cmv_or_ver("REJ", ""), "REJ")
+
+
+class StructureBookTests(unittest.TestCase):
+    """Book "str" (owner 18 Nov 2026): structure break entry, stop 1.5 ATR, T1 1 ATR / T2 next level, runner on a 3 ATR
+    trail, 3 lots. 17 Nov: SHORT at the 11:00 close (higher high 7899 then a close below the higher low 7875), LONG at
+    the 13:15 close (lower low 7851 then a close above the lower high 7904), as in the research backtest."""
+
+    def test_signals_match_the_research_backtest_and_one_trade_per_setup(self):
+        fired = []
+        for i in IDX:
+            day, atrs = upto(f"{BARS[i].start:%H:%M}")
+            fired += [(f"{day[-1].end:%H:%M}", s.side, f"{s.key:%H%M}") for s in signals.structure_signals(day, atrs)]
+        self.assertEqual(fired[0], ("11:00", "SHORT", "1000"))
+        self.assertIn(("13:15", "LONG", "1230"), fired)
+
+    def test_targets_use_the_next_level_beyond_t1_else_2_atr(self):
+        day, _ = upto("13:00")                     # day high 7929, swing highs 7899 / 7892 / 7904
+        self.assertEqual(signals.structure_targets(day, "LONG", 7880.0, 30.0), (7910.0, 7929.0))   # next level: day high
+        self.assertEqual(signals.structure_targets(day, "LONG", 7911.0, 30.0), (7941.0, 7971.0))   # none beyond T1: 2 ATR
+
+    def test_17_nov_replay_matches_the_backtest(self):
+        rb, events, main, clock = make("str")
+        replay(rb, clock)
+        opened = [e for e in events if e.get("event") == "PAPER_OPENED"]
+        self.assertEqual([(e["context"]["engine"], e["side"], e["entry"], e["lots"]) for e in opened],
+                         [("STR", "SHORT", 7859.0, 3), ("STR", "LONG", 7911.0, 3)])
+        self.assertAlmostEqual(opened[1]["stop"], 7911.0 - 1.5 * opened[1]["context"]["atr"], delta=0.01)
+        closed = [e for e in events if e.get("event") == "PAPER_CLOSED"]
+        self.assertEqual([e["exit_reason"] for e in closed], ["STOP_LOSS", "STOP_LOSS"])     # backtest: both stopped on 17 Nov
+        self.assertEqual(main.list_closed_trades(), [])                                       # CMV's book untouched
+        self.assertEqual(rb.books["str"]._capital_key(), "mcx:paper:str:capital_state")
+
+    def test_t1_t2_one_lot_each_then_the_runner_trails_3_atr(self):
+        from core import paper_trader
+        rb, events, _, clock = make("str")
+        clock["now"] = BARS[IDX[20]].end
+        rc = rb.books["str"]
+        paper_trader.open_position(redis_client=rc, journal=rb.o.journal, symbol="CRUDEOILM", side="LONG", ltp=7899.0,
+                                   stop_points=30.0, lots=3, atr=20.0, bar_ts="x", reason="test", context={"engine": "STR"},
+                                   strategy_tag="str|LONG|1230|7920.0|7940.0")
+        for px in (7910.0, 7921.0, 7930.0, 7941.0, 7960.0, 7990.0, 7935.0, 7928.0):
+            rc.mark_to_market("CRUDEOILM", px)
+            for q in rc.list_open_positions(symbol="CRUDEOILM"):
+                rb._manage_str(q, px, clock["now"])
+        closed = [e for e in events if e.get("event") == "PAPER_CLOSED"]
+        self.assertEqual([(e["exit_reason"], e["lots"]) for e in closed], [("TARGET_1", 1), ("TARGET_2", 1), ("TRAILING_STOP", 1)])
+        stops = [e["new_stop"] for e in events if e.get("event") == "TRADE_MANAGED"]
+        self.assertEqual(max(stops), 7930.0)                                   # best 7990 - 3 x 20, never loosened
+        self.assertEqual(rc.list_open_positions(symbol="CRUDEOILM"), [])
+
+    def test_runner_closes_on_the_opposite_break_only_after_t1_and_t2(self):
+        from core import paper_trader
+        rb, events, _, clock = make("str")
+        rc = rb.books["str"]
+        day, atrs = upto("13:00")                                  # 13:00 candle: LONG structure break (setup 1230)
+        clock["now"] = day[-1].end
+        p = paper_trader.open_position(redis_client=rc, journal=rb.o.journal, symbol="CRUDEOILM", side="SHORT", ltp=7900.0,
+                                       stop_points=60.0, lots=3, atr=20.0, bar_ts="x", reason="test", context={"engine": "STR"},
+                                       strategy_tag="str|SHORT|1000|7880.0|7860.0")
+        rb._on_bar_str("CRUDEOILM", day, atrs, 7910.0, clock["now"])
+        self.assertEqual(rb.positions("str", "CRUDEOILM")[0].side, "SHORT")        # 3 lots open: not reversed
+        rc.close_paper_position(p.trade_id, 7880.0, exit_reason="TARGET_1", lots=1, position_updates={"targets_hit": 1})
+        rc.close_paper_position(p.trade_id, 7860.0, exit_reason="TARGET_2", lots=1, position_updates={"targets_hit": 2})
+        rb._on_bar_str("CRUDEOILM", day, atrs, 7910.0, clock["now"])
+        now_pos = rb.positions("str", "CRUDEOILM")
+        self.assertEqual((now_pos[0].side, now_pos[0].lots), ("LONG", 3))           # runner closed, new LONG taken
+        self.assertIn("REVERSE", [e.get("exit_reason") for e in events if e.get("event") == "PAPER_CLOSED"])
 
 if __name__ == "__main__":
     unittest.main()

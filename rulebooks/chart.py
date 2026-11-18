@@ -122,6 +122,10 @@ def day_chart(bars: Sequence[Bar], day: date) -> dict[str, Any]:
                 continue
             signals_out.append({"t": b.start.isoformat(), "fill_t": b.end.isoformat(), "rule": "REJ", "side": s.side,
                                 "price": b.c, "stop": s.stop, "why": s.why})
+        for s in sg.structure_signals(prefix, patr):
+            if not any(x["rule"] == "STR" and x.get("key") == f"{s.key:%H%M}" for x in signals_out):
+                signals_out.append({"t": b.start.isoformat(), "fill_t": b.end.isoformat(), "rule": "STR", "side": s.side,
+                                    "price": b.c, "stop": round(s.stop, 1), "key": f"{s.key:%H%M}", "why": s.why})
         for s in sg.session_signals(prefix):
             if not any(x["rule"] == "SES" and x["side"] == s.side for x in signals_out):
                 tg = [round(s.level + (1 if s.side == "LONG" else -1) * n * s.range_h, 1) for n in (1, 2, 3)]

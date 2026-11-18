@@ -36,7 +36,7 @@ from ver.live import VerRunner
 from ai.gem_engine import GemEngine
 from ai.shadow import AiShadow
 from rulebooks.live import RuleBooks
-from core import paper_trader, risk_limits
+from core import book_exit, paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
 from core.freshness import IST_TZ, parse_timestamp
@@ -323,8 +323,12 @@ class LiveEngineRunner:
                 c = paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp,
                                                 exit_reason="TRAILING_STOP" if moved else "STOP_LOSS", detail=why)
                 out.append(c.trade_id)
-            elif new_stop is not None:
-                paper_trader.move_stop(redis_client=rc, journal=self.journal, pos=p, new_stop=new_stop, ltp=ltp, reason=why)
+            else:
+                lk = book_exit.lock_stop(p.side, ot.entry, ot.best, ot.stop, ot.atr, book_exit.profit_lock())
+                if lk is not None:  # PROFIT_LOCK (default off): keep a share of the best open profit
+                    new_stop, why = lk, f"profit lock: best {ot.best:.1f} -> stop {lk:.1f}"
+                if new_stop is not None:
+                    paper_trader.move_stop(redis_client=rc, journal=self.journal, pos=p, new_stop=new_stop, ltp=ltp, reason=why)
         return out
 
     def _decide_bar(self, sym: str, pair: CurvePair, ltp: float, now: datetime, bar_end: datetime) -> dict[str, Any]:

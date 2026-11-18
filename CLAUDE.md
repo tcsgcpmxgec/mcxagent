@@ -29,6 +29,20 @@ Rs 40,000 each), rulebooks/chart.py (dashboard 'Rule books chart': ranges, level
 - ses: Europe breaks the India range (09:00-13:30) 13:30-18:30, stop day extreme, extended targets every 1x range,
   candle exit after 3 ATR. No filters between the rules (owner's choice). Parity: research/rulebooks_parity.py.
 - API: GET /api/rulebooks/status, GET /api/v1/rulebooks/chart?day=YYYY-MM-DD.
+- Shared exits (core/book_exit.py, 18 Nov, both default OFF): BOOKS_CMV_EXIT=true -> REJ and VER exit like CMV
+  (cmv.decision.on_price trail + on_target CMV_TARGETS_ATR split by target_lots; 1 lot = all out at T1; VER stores the
+  15m ATR as atr_at_entry). PROFIT_LOCK=A/K -> all books (CMV, REJ, SES, VER) lock K of the best open profit once it
+  reaches A x ATR. 72-session backtest was negative for both on REJ/VER; owner chose to compare live.
+- Chart shows VER trades (tag ver|...) from the CMV ledger as book VER.
+- str (owner 18 Nov, default book): structure break on 15m swings (k=2): after a lower low, the first close above the
+  lower high before it -> LONG (mirror SHORT); one trade per setup; entries 09:30-22:30. 3 lots (STR_LOTS): stop entry
+  -/+ 1.5 ATR; T1 1 ATR and T2 next swing level / day extreme beyond T1 (else 2 ATR), 1 lot each; last lot = runner on
+  CMV's 3 ATR trail; 23:15 flatten. Targets in the strategy tag str|SIDE|setup|T1|T2. Ledger mcx:paper:str:*.
+  Once T1+T2 are booked, an opposite structure break closes the runner (REVERSE) and takes the new trade (18 Nov:
+  short runner closed ~7825 at 15:45, long taken). Before T1/T2 an opposite break is ignored.
+  Backtest (72 sessions, 3 lots): about break-even after costs, positive before costs; costs unverified.
+- REJ_STOP_BUFFER_ATR (default 0.75, owner 18 Nov): rejection stop 0.75 ATR beyond the day extreme (was extreme -/+ 1).
+  18 Nov: survives the 7738 sweep. On stored history each extra bit of room lowers REJ's result a little.
 
 ## Gemini: DISABLED 2026-11-18 (owner: not useful). AI_SHADOW_ENABLED=false, GEM_ENGINE_ENABLED=false, panel removed
 from the dashboard. The code below is dormant; the notes are kept for history.

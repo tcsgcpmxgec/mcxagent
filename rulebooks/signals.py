@@ -6,7 +6,7 @@ stop, extended targets every 1x range) plus research/candle_exits.py ('lowc' aft
 REJECTION  price has moved >= 2 ATR (today's high - low); a candle makes a NEW day low with a lower wick >= 30% of its
            range (LONG setup; SHORT: new day high, upper wick); within the next 4 candles a candle CLOSES above that
            candle's high (SHORT: below its low) -> enter at that close. Entries on candles ending 11:00-22:30.
-           Stop: today's low - 1 (SHORT: high + 1). No target: exit at the stop or the 23:15 flatten.
+           Stop: today's low - 1 - REJ_STOP_BUFFER_ATR x ATR (SHORT mirrored). No target: the stop or the 23:15 flatten.
 SESSION    India range = high/low of the candles starting before 13:30. The first candle starting 13:30-18:29 that
            CLOSES above the range high -> LONG (below the low -> SHORT), one per side per day.
            Stop: today's low - 1 (SHORT: high + 1), the breakout candle included.
@@ -14,14 +14,25 @@ SESSION    India range = high/low of the candles starting before 13:30. The firs
            the stop goes to T(n-1) (T(0) = the entry). Exit at the stop or 23:15.
            Candle exit, once the trade has run >= 3 ATR: within 2 candles after a candle made a new day high (SHORT: low),
            a candle closes below the previous candle's low (SHORT: above its high) -> exit at that close.
+STRUCTURE  (owner, 18 Nov 2026; book "str") today's swings on 15m candles (a swing high/low = the highest/lowest of
+           the 2 candles either side, known 2 candles later). LONG setup: the latest LOWER LOW (a swing low below the
+           swing low before it, or the first swing low of the day) and the swing high before it (the lower high). The
+           first candle that CLOSES above that lower high (the previous close was not above it) -> LONG at that close.
+           SHORT mirrored (latest higher high, a close below the higher low before it). One trade per setup.
+           Entries on candles ending 09:30-22:30, not on the day's first candle. Exits (live.py): stop entry -/+ 1.5 ATR;
+           T1 = 1 ATR, T2 = the next swing level / day extreme beyond T1 (else 2 ATR), one lot each like CMV; the last
+           lot is the runner on CMV's 3 ATR trail; 23:15 flatten. Research: research scratch e1_fasttrail (18 Nov).
 ATR = the 14-candle average true range over the continuous 15m series (the same as the research code).
+REJ_STOP_BUFFER_ATR (env, default 0.75; owner 18 Nov: more room, REJ trades rarely): the rejection stop sits this many
+ATR beyond the day extreme (0 = the original backtested stop, day extreme -/+ 1). 18 Nov: 0.75 survives the 7738 sweep.
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import time
-from typing import Sequence
+from typing import Any, Sequence
 
 from cmv.bars import Bar
 
@@ -32,6 +43,17 @@ REJ_FIRST, REJ_LAST = time(11, 0), time(22, 30)
 SES_B1, SES_B2 = time(13, 30), time(18, 30)
 SES_LAST = time(22, 45)
 CANDLE_EXIT_ATR = 3.0
+STR_K = 2
+STR_FIRST, STR_LAST = time(9, 30), time(22, 30)
+STR_STOP_ATR = 1.5
+STR_TRAIL_ATR = 3.0
+
+
+def rej_buffer() -> float:
+    try:
+        return max(0.0, float(os.getenv("REJ_STOP_BUFFER_ATR", "0.75") or 0))
+    except ValueError:
+        return 0.0
 
 
 def atr_series(bars: Sequence[Bar], n: int = 14) -> list[float]:
@@ -51,6 +73,8 @@ class Signal:
     level: float       # the level the close went through
     why: str
     range_h: float = 0.0   # session breakout: the India range height (target step)
+    key: Any = None        # structure: start of the swing candle that made the setup (one trade per setup)
+    extreme: float = 0.0   # structure: the lower low (LONG) / higher high (SHORT) of the setup
 
 
 def _ist_time(b: Bar):
@@ -87,7 +111,8 @@ def rejection_signals(day: Sequence[Bar], atrs: Sequence[float]) -> list[Signal]
             if side in armed and 0 < i - armed[side][0] <= REJ_CONFIRM_BARS:
                 lvl = armed[side][1]
                 if (side == "SHORT" and b.c < lvl) or (side == "LONG" and b.c > lvl):
-                    stop = (dlo - 1) if side == "LONG" else (dhi + 1)
+                    buf = rej_buffer() * atrs[i]
+                    stop = (dlo - 1 - buf) if side == "LONG" else (dhi + 1 + buf)
                     out.append(Signal(side, stop, lvl, f"rejection: {armed[side][2]}; {b.start:%H:%M} closed {b.c:.0f} "
                                                        f"{'above' if side == 'LONG' else 'below'} {lvl:.0f}"))
     return out
@@ -190,3 +215,73 @@ def rejection_armed(day: Sequence[Bar], atrs: Sequence[float]) -> dict[str, dict
         if left > 0:
             out[side] = {"level": lvl, "candles_left": left, "why": why}
     return out
+
+
+# ---------------------------------------------------------------- structure break (book "str")
+def swings_k(day: Sequence[Bar], k: int = STR_K) -> tuple[list[tuple[int, float]], list[tuple[int, float]]]:
+    """Confirmed swing highs and lows of today's closed candles: (index, price), oldest first."""
+    hs, ls = [], []
+    for j in range(k, len(day) - k):
+        w = day[j - k:j + k + 1]
+        if day[j].h == max(x.h for x in w):
+            hs.append((j, day[j].h))
+        if day[j].l == min(x.l for x in w):
+            ls.append((j, day[j].l))
+    return hs, ls
+
+
+def structure_setups(day: Sequence[Bar]) -> dict[str, dict[str, Any]]:
+    """The setups waiting now: side -> {level (the close must cross it), extreme, key (swing candle start), why}."""
+    hs, ls = swings_k(day)
+    out: dict[str, dict[str, Any]] = {}
+    if ls:
+        j, low = ls[-1]
+        lh = [h for h in hs if h[0] < j]
+        if (len(ls) == 1 or low < ls[-2][1]) and lh:
+            out["LONG"] = {"level": lh[-1][1], "extreme": low, "key": day[j].start,
+                           "why": f"lower low {low:.0f} ({day[j].start:%H:%M}) after lower high {lh[-1][1]:.0f} "
+                                  f"({day[lh[-1][0]].start:%H:%M})"}
+    if hs:
+        j, high = hs[-1]
+        hl = [x for x in ls if x[0] < j]
+        if (len(hs) == 1 or high > hs[-2][1]) and hl:
+            out["SHORT"] = {"level": hl[-1][1], "extreme": high, "key": day[j].start,
+                            "why": f"higher high {high:.0f} ({day[j].start:%H:%M}) after higher low {hl[-1][1]:.0f} "
+                                   f"({day[hl[-1][0]].start:%H:%M})"}
+    return out
+
+
+def structure_signals(day: Sequence[Bar], atrs: Sequence[float]) -> list[Signal]:
+    """Entry signals on the LAST bar of `day`: LONG first, then SHORT (as the research code). Signal.stop is the
+    1.5 ATR stop from this close; live.py recomputes it from the fill."""
+    if len(day) < 2:
+        return []
+    b, pc, a = day[-1], day[-2].c, atrs[-1]
+    if not (STR_FIRST <= _ist_time(b) <= STR_LAST):
+        return []
+    out = []
+    for side, st in structure_setups(day).items():
+        lvl = st["level"]
+        if (side == "LONG" and b.c > lvl >= pc) or (side == "SHORT" and b.c < lvl <= pc):
+            sg = 1 if side == "LONG" else -1
+            out.append(Signal(side, b.c - sg * STR_STOP_ATR * a, lvl,
+                              f"structure break: {st['why']}; {b.start:%H:%M} closed {b.c:.0f} "
+                              f"{'above' if sg > 0 else 'below'} {lvl:.0f}", key=st["key"], extreme=st["extreme"]))
+    return sorted(out, key=lambda x: 0 if x.side == "LONG" else 1)
+
+
+def structure_targets(day: Sequence[Bar], side: str, entry: float, atr: float) -> tuple[float, float]:
+    """T1 = entry +/- 1 ATR; T2 = the nearest of today's swing highs (LONG) / lows (SHORT) or the day extreme beyond T1,
+    else entry +/- 2 ATR (CMV's T2)."""
+    sg = 1 if side == "LONG" else -1
+    hs, ls = swings_k(day)
+    t1 = entry + sg * atr
+    if sg > 0:
+        lv = sorted({h for _, h in hs} | {max(x.h for x in day)})
+        beyond = [x for x in lv if x > t1]
+        t2 = beyond[0] if beyond else entry + 2 * atr
+    else:
+        lv = sorted({x for _, x in ls} | {min(x.l for x in day)}, reverse=True)
+        beyond = [x for x in lv if x < t1]
+        t2 = beyond[0] if beyond else entry - 2 * atr
+    return round(t1, 1), round(t2, 1)

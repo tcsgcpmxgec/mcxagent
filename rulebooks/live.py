@@ -22,7 +22,7 @@ import os
 from typing import Any, Final
 
 from cmv.bars import Bar, closed, from_rows
-from core import paper_trader, risk_limits
+from core import book_exit, paper_trader, risk_limits
 from core.freshness import IST_TZ, parse_timestamp
 from rulebooks import signals as sg_mod
 
@@ -33,7 +33,7 @@ TF: Final[int] = 15
 SETTLE_S: Final[float] = 5.0
 GIVE_UP_S: Final[float] = 120.0
 CANDLE_DAYS: Final[int] = 5
-NAMES: Final[dict[str, str]] = {"rej": "Rejection", "ses": "Session breakout"}
+NAMES: Final[dict[str, str]] = {"rej": "Rejection", "ses": "Session breakout", "str": "Structure break"}
 
 
 def _on(name: str, default: str = "false") -> bool:
@@ -46,14 +46,27 @@ def bar_floor(t: datetime) -> datetime:
     return anchor + timedelta(minutes=TF * int((ist - anchor) // timedelta(minutes=TF)))
 
 
+def _cmv_or_ver(book: str, tag: str) -> str | None:
+    """Chart book name of a trade: the CMV ledger also holds VER's trades (tag 'ver|5m|SIDE|SESSION'); other tags are
+    skipped. Trades from the rule books' own ledgers keep their book name."""
+    if book != "CMV":
+        return book
+    if tag.startswith(paper_trader.STRATEGY_TAG):
+        return "CMV"
+    if tag.startswith("ver"):
+        return "VER"
+    return None
+
+
 class RuleBooks:
     def __init__(self, owner: Any, *, enabled: bool | None = None) -> None:
         self.o = owner                      # the LiveEngineRunner: journal, redis_client, _candles, _clock
         self.enabled = _on("RULEBOOKS_ENABLED") if enabled is None else enabled
         self.capital = float(os.getenv(CAPITAL_ENV, "40000"))
         self.lots = max(1, int(os.getenv("RULEBOOKS_LOTS", "1")))
+        self.str_lots = max(1, int(os.getenv("STR_LOTS", "3")))   # T1, T2, runner (1 lot each, like CMV)
         self.flatten_min = int(os.getenv("FLATTEN_AT_IST_MINUTES", str(23 * 60 + 15)))
-        names = [s.strip() for s in os.getenv("RULEBOOKS_BOOKS", "rej,ses").split(",") if s.strip() in NAMES]
+        names = [s.strip() for s in os.getenv("RULEBOOKS_BOOKS", "rej,ses,str").split(",") if s.strip() in NAMES]
         self.books: dict[str, Any] = {}
         self._last_bar: dict[str, datetime] = {}
         self._entry_bar: dict[str, datetime] = {}          # trade_id -> end of the signal bar (ledger opened_at after a restart)
@@ -155,6 +168,23 @@ class RuleBooks:
         for book in self.books:
             pos = self.positions(book, sym)
             taken = set() if _on("RULEBOOKS_REENTRY") else self._sides_today(book, sym, today)
+            if book == "str":
+                if pos:
+                    p = pos[0]
+                    tag = self._str_tag(p)
+                    tps = tag[3:5] if len(tag) >= 5 else []
+                    nxt = [f"T{k + 1} {float(tps[k]):.0f}" for k in range(int(p.targets_hit or 0), len(tps))] if p.lots > 1 else []
+                    look = (f"holding {p.side} {p.lots} lot(s) from {float(p.entry_price):.0f}, stop {float(p.stop_loss):.0f}"
+                            + (", next " + " / ".join(nxt) if nxt else "") + f"; runner trails {sg_mod.STR_TRAIL_ATR:g} ATR")
+                elif end > "22:30":
+                    look = "no new entries after 22:30"
+                else:
+                    st = sg_mod.structure_setups(day)
+                    look = " | ".join(f"{'BUY' if k == 'LONG' else 'SELL'} on a 15m close {'above' if k == 'LONG' else 'below'} "
+                                      f"{v['level']:.0f} ({v['why']})" for k, v in st.items()) or \
+                        "waiting for a lower low then a lower high to break (or a higher high then a higher low)"
+                self.report.setdefault(book, {})["looking"] = look
+                continue
             if pos:
                 p = pos[0]
                 look = f"holding {p.side} from {float(p.entry_price):.0f}, stop {float(p.stop_loss):.0f}"
@@ -238,13 +268,123 @@ class RuleBooks:
                 self._close(book, p, ltp, "DAILY_LOSS_LIMIT", loss, now)
             elif ist.hour * 60 + ist.minute >= self.flatten_min:
                 self._close(book, p, ltp, "END_OF_DAY_FLATTEN", "end-of-day flatten 23:15", now)
+            elif book == "str":
+                self._manage_str(p, ltp, now)
+            elif book_exit.cmv_exit_on() and book == "rej" or book_exit.profit_lock():
+                closed_all, why = book_exit.manage(
+                    redis_client=rc, journal=self.o.journal, pos=p, ltp=ltp, cfg=book_exit.cfg_of(self.o), label=f"{NAMES[book]} book",
+                    cmv_exit=book_exit.cmv_exit_on() and book == "rej", lock=book_exit.profit_lock())
+                if why:
+                    self.report.setdefault(book, {})["last_decision"] = {
+                        "action": "EXIT" if closed_all else "MANAGE", "side": p.side, "reason": why,
+                        "time": ist.strftime("%H:%M:%S")}
             elif sg * (ltp - stop) <= 0:
                 moved = stop != float(p.initial_stop or stop)
                 self._close(book, p, ltp, "TRAILING_STOP" if moved else "STOP_LOSS",
                             f"stop {stop:.1f} hit at {ltp:.1f}", now)
 
+    # ------------------------------------------------------------------ structure break (book "str")
+    @staticmethod
+    def _str_tag(p: Any) -> list[str]:
+        """strategy tag str|SIDE|setup key|T1|T2"""
+        return str(getattr(p, "strategy_tag", "") or "").split("|")
+
+    def _manage_str(self, p: Any, ltp: float, now: datetime) -> None:
+        """Stop (1.5 ATR, then trailed) first; T1 / T2 close one lot each while more than one lot is open; the last lot
+        is the runner on CMV's 3 ATR trail behind the best price (never loosens)."""
+        rc = self.books["str"]
+        sg = 1.0 if p.side == "LONG" else -1.0
+        stop = float(p.stop_loss)
+        if sg * (ltp - stop) <= 0:
+            moved = stop != float(p.initial_stop or stop)
+            self._close("str", p, ltp, "TRAILING_STOP" if moved else "STOP_LOSS", f"stop {stop:.1f} hit at {ltp:.1f}", now)
+            return
+        tag = self._str_tag(p)
+        try:
+            tps = [float(tag[3]), float(tag[4])]
+        except (IndexError, ValueError):
+            tps = []
+        hit = int(p.targets_hit or 0)
+        if hit < len(tps) and p.lots > 1 and sg * (ltp - tps[hit]) >= 0:
+            paper_trader.take_target(redis_client=rc, journal=self.o.journal, pos=p, ltp=ltp, lots=1, targets_hit=hit + 1,
+                                     detail=f"Structure break book: T{hit + 1} {tps[hit]:.1f} reached at {ltp:.1f}: close 1 lot")
+            self.report.setdefault("str", {})["last_decision"] = {"action": f"T{hit + 1}", "side": p.side,
+                                                                  "reason": f"T{hit + 1} {tps[hit]:.1f} booked 1 lot",
+                                                                  "time": now.astimezone(IST_TZ).strftime("%H:%M:%S")}
+            p = next((q for q in rc.list_open_positions(symbol=p.symbol) if q.trade_id == p.trade_id), None)
+            if p is None:
+                return
+        atr = float(p.atr_at_entry or 0.0)
+        if atr <= 0:
+            return
+        best = float(p.peak_price or p.entry_price)
+        best = max(best, ltp) if sg > 0 else min(best, ltp)
+        trail = round(best - sg * sg_mod.STR_TRAIL_ATR * atr, 2)
+        if sg * (trail - float(p.stop_loss)) > 0 and sg * (ltp - trail) > 0:
+            paper_trader.move_stop(redis_client=rc, journal=self.o.journal, pos=p, new_stop=trail, ltp=ltp,
+                                   reason=f"Structure break book: trail {sg_mod.STR_TRAIL_ATR:g} ATR behind best {best:.1f}")
+
+    def _str_used(self, sym: str, today) -> set[str]:
+        """Setup keys already traded today (one trade per setup)."""
+        rc = self.books["str"]
+        out = {k[3] for k in self._taken if k[:3] == ("str", sym, today)}
+        for t in list(rc.list_closed_trades(limit=50)) + [{"setup": q.strategy_tag, "opened_at": str(q.opened_at)}
+                                                           for q in rc.list_open_positions(symbol=sym)]:
+            o = parse_timestamp(t.get("opened_at"))
+            parts = str(t.get("setup") or "").split("|")
+            if o and o.astimezone(IST_TZ).date() == today and len(parts) > 2:
+                out.add(parts[2])
+        return out
+
+    def _on_bar_str(self, sym: str, day: list[Bar], atrs: list[float], ltp: float, now: datetime) -> None:
+        bar = day[-1]
+        today = bar.start.astimezone(IST_TZ).date()
+        used = self._str_used(sym, today)
+        sigs = [s for s in sg_mod.structure_signals(day, atrs) if f"{s.key:%H%M}" not in used]
+        pos = self.positions("str", sym)
+        if pos:
+            # owner 18 Nov: once T1 and T2 are booked, an opposite structure break (a 15m close through the level = the
+            # confirmation) closes the runner and takes the new trade; before that the stop and targets manage it
+            p = pos[0]
+            opp = [s for s in sigs if s.side != p.side]
+            if not opp or int(p.targets_hit or 0) < 2 or p.lots > 1:
+                return
+            self._close("str", p, ltp, "REVERSE", f"runner closed: opposite structure break ({opp[0].why})", now)
+            self._decision("str", sym, bar, "EXIT", f"runner closed on the opposite structure break", side=p.side, ltp=ltp)
+            sigs = opp
+        if not sigs:
+            return
+        s = sigs[0]
+        rc = self.books["str"]
+        summary = rc.get_portfolio_summary()
+        block = risk_limits.entry_block(closed_trades=rc.list_closed_trades(limit=200), open_positions=0, unrealized_inr=0.0,
+                                        baseline_capital_inr=float(summary.get("baseline_capital_inr", self.capital)), now=now)
+        if block:
+            self._decision("str", sym, bar, "BLOCK", f"{s.why} | blocked: {block}", side=s.side)
+            return
+        sg = 1.0 if s.side == "LONG" else -1.0
+        atr = atrs[-1]
+        entry = ltp + sg * paper_trader.PAPER_SLIPPAGE_POINTS
+        t1, t2 = sg_mod.structure_targets(day, s.side, entry, atr)
+        key = f"{s.key:%H%M}"
+        p = paper_trader.open_position(
+            redis_client=rc, journal=self.o.journal, symbol=sym, side=s.side, ltp=ltp,
+            stop_points=sg_mod.STR_STOP_ATR * atr, lots=self.str_lots, atr=atr, bar_ts=bar.start.isoformat(),
+            reason=f"Structure break: {s.why} | stop {sg_mod.STR_STOP_ATR:g} ATR, T1 {t1:.0f}, T2 {t2:.0f}, runner on a "
+                   f"{sg_mod.STR_TRAIL_ATR:g} ATR trail",
+            context={"engine": "STR", "signal_level": s.level, "extreme": s.extreme, "atr": atr, "t1": t1, "t2": t2},
+            strategy_tag=f"str|{s.side}|{key}|{t1:.1f}|{t2:.1f}")
+        self._entry_bar[str(p.trade_id)] = bar.end
+        self._taken.add(("str", sym, today, key))
+        self._decision("str", sym, bar, "ENTER", f"{s.why} | {s.side} {self.str_lots} lot(s) at ~{ltp:.1f}, stop "
+                       f"{float(p.stop_loss):.1f}, T1 {t1:.0f}, T2 {t2:.0f}, runner trails {sg_mod.STR_TRAIL_ATR:g} ATR",
+                       side=s.side, trade_id=p.trade_id, stop=float(p.stop_loss), ltp=ltp)
+
     def _on_bar(self, book: str, sym: str, day: list[Bar], atrs: list[float], ltp: float, now: datetime) -> None:
         if not day:
+            return
+        if book == "str":
+            self._on_bar_str(sym, day, atrs, ltp, now)
             return
         bar = day[-1]
         pos = self.positions(book, sym)
@@ -314,7 +454,9 @@ class RuleBooks:
             strategy_tag=f"{book}|{s.side}")
         self._entry_bar[str(p.trade_id)] = bar.end
         self._taken.add((book, sym, bar.start.astimezone(IST_TZ).date(), s.side))
-        tgt = f", target T1 {s.level + sg * s.range_h:.0f}" if book == "ses" else ", no target (hold to 23:15)"
+        tgt = (f", target T1 {s.level + sg * s.range_h:.0f}" if book == "ses"
+               else f", CMV exit: targets {book_exit.cfg_of(self.o).targets_atr} ATR, trail {book_exit.cfg_of(self.o).trail_atr:g} ATR"
+               if book_exit.cmv_exit_on() else ", no target (hold to 23:15)")
         self._decision(book, sym, bar, "ENTER", f"{s.why} | {s.side} {self.lots} lot(s) at ~{ltp:.1f}, stop {s.stop:.1f}{tgt}",
                        side=s.side, trade_id=p.trade_id, stop=s.stop, ltp=ltp)
 
@@ -410,7 +552,7 @@ class RuleBooks:
             return None
 
     def chart(self, sym: str, day: str | None = None, use_backup: bool = True) -> dict[str, Any]:
-        """The day's candles, levels, ranges, swings, signals and every book's trades (CMV, REJ, SES). Days that are
+        """The day's candles, levels, ranges, swings, signals and every book's trades (CMV, VER, REJ, SES). Days that are
         no longer in memory come from the daily backup."""
         from datetime import date as _date
         from rulebooks.chart import day_chart
@@ -443,10 +585,11 @@ class RuleBooks:
                 o = parse_timestamp(t.get("opened_at"))
                 if not o or o.astimezone(IST_TZ).date() != d:
                     continue
-                if name == "CMV" and not str(t.get("setup") or "").startswith(paper_trader.STRATEGY_TAG):
+                bk = _cmv_or_ver(name, str(t.get("setup") or ""))
+                if bk is None:
                     continue
                 c = parse_timestamp(t.get("closed_at"))
-                trades.append({"book": name, "side": t.get("side"), "lots": t.get("lots"), "entry": float(t.get("entry_price") or 0),
+                trades.append({"book": bk, "side": t.get("side"), "lots": t.get("lots"), "entry": float(t.get("entry_price") or 0),
                                "exit": float(t.get("exit_price") or 0), "stop": float(t.get("stop_loss") or 0),
                                "opened_at": o.isoformat(), "closed_at": c.isoformat() if c else None,
                                "reason": t.get("exit_reason"), "pts": float(t.get("realized_points") or 0),
@@ -455,9 +598,10 @@ class RuleBooks:
                 o = parse_timestamp(str(p.opened_at))
                 if not o or o.astimezone(IST_TZ).date() != d:
                     continue
-                if name == "CMV" and not str(p.strategy_tag or "").startswith(paper_trader.STRATEGY_TAG):
+                bk = _cmv_or_ver(name, str(p.strategy_tag or ""))
+                if bk is None:
                     continue
-                trades.append({"book": name, "side": p.side, "lots": p.lots, "entry": float(p.entry_price),
+                trades.append({"book": bk, "side": p.side, "lots": p.lots, "entry": float(p.entry_price),
                                "stop": float(p.stop_loss), "initial_stop": float(p.initial_stop or p.stop_loss),
                                "opened_at": o.isoformat(), "open": True, "pnl_inr": float(p.unrealized_pnl_inr),
                                "log": str(p.management_log or "")[-300:]})

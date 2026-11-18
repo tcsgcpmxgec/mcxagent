@@ -15,7 +15,7 @@ import logging
 from typing import Any, Final
 
 from cmv import sizing as sizing_mod
-from core import paper_trader, risk_limits
+from core import book_exit, paper_trader, risk_limits
 from core.contracts import get_multiplier
 from core.costs import MARGIN_FRACTION, MAX_MARGIN_UTILISATION
 from core.freshness import IST_TZ
@@ -89,6 +89,20 @@ class VerRunner:
         for p in pos:
             why = loss
             sg = 1.0 if p.side == "LONG" else -1.0
+            cmv_x, lock = book_exit.cmv_exit_on(), book_exit.profit_lock()
+            if not why and (cmv_x or lock):
+                closed_all, mwhy = book_exit.manage(redis_client=rc, journal=self.o.journal, pos=p, ltp=ltp,
+                                                    cfg=book_exit.cfg_of(self.o), label="VER", cmv_exit=cmv_x, lock=lock)
+                if mwhy:
+                    rep["last_decision"] = {"action": "EXIT" if closed_all else "MANAGE", "side": p.side, "reason": mwhy,
+                                            "time": now.astimezone(IST_TZ).strftime("%H:%M:%S")}
+                if closed_all:
+                    self.o.journal.record({"event": "VER_DECISION", "symbol": sym, "action": "EXIT", "side": p.side,
+                                           "reason": mwhy, "ltp": ltp, "engine": "VER"})
+                    continue
+                p = next((q for q in rc.list_open_positions(symbol=sym) if q.trade_id == p.trade_id), None)
+                if p is None:
+                    continue
             if not why and sg * (ltp - float(p.stop_loss)) <= 0:
                 why = f"ATR stop {float(p.stop_loss):.0f} hit at {ltp:.0f}"
             if not why and bars:
@@ -102,6 +116,16 @@ class VerRunner:
                 self.o.journal.record({"event": "VER_DECISION", "symbol": sym, "action": "EXIT", "side": p.side,
                                        "reason": why, "ltp": ltp, "engine": "VER"})
                 rep["last_decision"] = {"action": "EXIT", "side": p.side, "reason": why, "time": now.astimezone(IST_TZ).strftime("%H:%M:%S")}
+
+    def _atr15(self, sym: str, pair: Any) -> float | None:
+        """CMV's ATR (14 x 15m candles) for the shared exits; None if the candles are not available."""
+        try:
+            from cmv.bars import atr as atr_fn, closed, from_rows
+            bars = closed(from_rows(self.o._candles(sym, pair.m1.instrument_token, "15minute", CANDLE_DAYS), 15), self.o._clock())
+            v = atr_fn(bars, book_exit.cfg_of(self.o).atr_len) if bars else None
+            return float(v) if v else None
+        except Exception:  # noqa: BLE001 - fall back to VER's own 5m ATR
+            return None
 
     def _trend(self, sym: str, pair: Any, now: datetime) -> tuple[str, str]:
         """4H MACD/EMA50 trend, recomputed only when a new 4H bar has completed."""
@@ -154,9 +178,10 @@ class VerRunner:
             elif lots < 1:
                 action, why = "SKIP", (f"no lot fits: ATR size {sz.lots} ({sz.reason}), free-margin lots {free_lots}")
             else:
+                atr_x = self._atr15(sym, pair) if book_exit.cmv_exit_on() or book_exit.profit_lock() else None
                 pos = paper_trader.open_position(
                     redis_client=rc, journal=self.o.journal, symbol=sym, side=side, ltp=ltp, stop_points=sz.stop_points,
-                    lots=lots, atr=atr, bar_ts=bars[-1].t.isoformat(),
+                    lots=lots, atr=atr_x or atr, bar_ts=bars[-1].t.isoformat(),
                     reason=f"VER: {why}; stop {self.cfg.stop_atr:g} x ATR {atr:.1f} = {sz.stop_points:.0f} pts; "
                            f"{lots} lot(s) (ATR size {sz.lots}, free margin {free_lots}, cap {self.cfg.max_lots})",
                     context={**ctx, "engine": "VER"}, strategy_tag=f"{TAG}|5m|{side}|{ctx.get('session')}")
