@@ -49,7 +49,7 @@ class TodayTests(unittest.TestCase):
     def test_eia_window_is_no_longer_a_trading_rule(self):
         r = call(now=datetime(2026, 11, 18, 15, 29, tzinfo=timezone.utc))  # 20:59 IST, 1 min before the EIA print
         self.assertNotIn("event", r)
-        self.assertEqual(r["state"], "TRADING")
+        self.assertEqual(r["state"], "READY")
 
     def test_today_totals_net_of_costs_and_limit_reason(self):
         closed = [{"closed_at": datetime(2026, 11, 16, 5, 0, tzinfo=IST_TZ).isoformat(), "symbol": "CRUDEOILM", "side": "LONG",
@@ -84,7 +84,7 @@ class TodayTests(unittest.TestCase):
         self.assertIsNone(syms["CRUDEOIL"]["ltp"])
 
     def test_state_is_exactly_one_of_four_and_gates_explain_it(self):
-        self.assertEqual(call()["state"], "TRADING")
+        self.assertEqual(call()["state"], "READY")
         self.assertEqual(call(open_positions=[pos()])["state"], "IN A TRADE")
         self.assertEqual(call(kite={"session_state": "EXPIRED"})["state"], "NOT OBSERVING")
         self.assertEqual(call(market_open=False)["state"], "NOT OBSERVING")

@@ -164,7 +164,7 @@ def build_today(
     elif block:
         headline = {"level": "wait", "text": f"Paused: {block}."}
     else:
-        headline = {"level": "go", "text": "Live and trading (paper). Waiting for a valid setup."}
+        headline = {"level": "go", "text": "Ready (paper): all gates open, waiting for a valid setup. No trade is open."}
 
     ticks = [float((v or {}).get("tick_age_s")) for v in (connection or {}).get("symbols", {}).values() if (v or {}).get("tick_age_s") is not None]
     fresh = bool(ticks) and max(ticks) <= 90
@@ -185,7 +185,7 @@ def build_today(
     elif permission_closed:
         state = "OBSERVING ONLY"
     else:
-        state = "TRADING"
+        state = "READY"
 
     return {
         "as_of": ist.isoformat(),
