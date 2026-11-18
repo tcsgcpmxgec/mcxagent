@@ -46,6 +46,7 @@ MA_SLOW 40, targets 1/1.5/3); VER start 18:00 instead of 12:30 (12:30 lost -9,38
 continuous daily series for the daily trend (blocker for the 20/60 daily setting and for E7).
 
 ## Next Cloud Shell session: order of work
+0. Review the 19 Nov live paper session first (all books, untouched engine) and add its findings to this list.
 1. Setup (top of this file), then run the ready tests: #2 t1_protect, #3 eia_exits, #15 candidate stretch 4/5/6/none.
 2. Claude builds the remaining tests: #1 STR T1 protection, #4 REJ exits, #5 VER intraday filter, #7 combined exposure,
    #9 flatten, #13 verdict fix; run them.
