@@ -40,6 +40,10 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "tf10+brk6": v(timeframe_min=10, breakout_n=6), "tf5+ma20/60": v(timeframe_min=5, ma_slow=60),
     # both
     "ma15/40+t0.9": v(ma_fast=15, targets_atr="0.9/1.5/3"),
+    # owner 19 Nov 2026: keep the stretch filter only for the most extreme chases (crude is volatile, do not miss entries)
+    "stretch5": {"stretch": 5.0, "set": dict(CAND["set"])},
+    "stretch6": {"stretch": 6.0, "set": dict(CAND["set"])},
+    "no stretch": {"set": dict(CAND["set"])},
 }
 
 

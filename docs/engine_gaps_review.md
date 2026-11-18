@@ -27,6 +27,7 @@ mkdir -p ~/hist && gsutil -m cp "gs://mcx01-514711-mcx-history/history/CRUDEOILM
 | 12 | Dashboard | Ledger panel shows -587 while CMV made +3,121 on 18 Nov | find which ledger the panel reads | to check |
 | 13 | Research | research/cmv_backtest.py verdict(): the drawdown test is reversed (never flags a deeper drawdown) | fix + re-read past CONVINCING verdicts | to fix |
 | 14 | CMV | Daily trend (5/20) lags: misses V-shaped rebounds for days | review later with more history | note |
+| 15 | CMV | Candidate settings (MA_SLOW 40 + targets 1/1.5/3); owner 19 Nov: stretch filter only for the most extreme chases. Compare stretch 4 / 5 / 6 / none, include the sessions since 17 Nov | `python3 -m research.lookback_variants --hist ~/hist --out research/results/candidate_stretch.json --only "stretch5,stretch6,no stretch"` (the candidate with stretch 4 always runs as the reference) | ready |
 
 ## New books still to build (docs/edge_catalog.md build order; status 19 Nov 2026)
 
