@@ -48,6 +48,9 @@ Rs 40,000 each), rulebooks/chart.py (dashboard 'Rule books chart': ranges, level
   18 Nov: sells the 7936 top at the 18:45 candle's close (~7860). Backtest: 5m trades +5,700 over 72 sessions.
   Trend filter (owner 18 Nov, failure audit): a 15m str entry only with CMV's 15m trend (MA20 vs MA60); 5m add-on not
   filtered; a counter-trend break may close a runner but opens nothing. 72 sessions -2,854 -> +17,519, both halves +.
+  5m trades book differently (owner 18 Nov, option B): T1 = the immediate level (2h low/high of 5m candles) if >= 0.3
+  ATR5 away else 1 ATR5, T2 = next 15m level beyond T1, stop 1 pt beyond the 5m swing (signals.structure_5m_booking).
+  History: 5m trades +7,052 -> +6,569 (15 trades, too few to judge); chosen for faster booking in fast-reversal zones.
 - Rule books chart (18 Nov): today's 5m str signals (chart "5m"), the real stop of taken signals, and each signal's best
   price / points after it fired (best, best_pts, best_t).
   Backtest (72 sessions, 3 lots): about break-even after costs, positive before costs; costs unverified.

@@ -361,3 +361,19 @@ def structure_trend(bars: Sequence[Bar], fast: int = STR_TREND_FAST, slow: int =
     cl = [b.c for b in bars[-slow:]]
     f, s_ = sum(cl[-fast:]) / fast, sum(cl) / slow
     return "UP" if f > s_ else "DOWN" if f < s_ else None
+
+
+def structure_5m_booking(day5: Sequence[Bar], day15: Sequence[Bar], side: str, entry: float, extreme: float,
+                         atr15: float) -> tuple[float, float, float]:
+    """(T1, T2, stop) for a 5-minute str trade (owner 18 Nov: moves in this zone are short and reverse fast).
+    T1 = the immediate level in the trade's direction (lowest low / highest high of the last 2 hours of 5m candles,
+    the signal candle excluded) when it is >= 0.3 x ATR5 away, else entry -/+ 1 ATR5. T2 = the next 15m level beyond
+    T1 (structure_targets), else T1 -/+ 1 ATR5. Stop = 1 pt beyond the 5m swing that made the setup."""
+    sg = 1 if side == "LONG" else -1
+    a5 = atr_series(list(day5))[-1] if len(day5) > 1 else atr15 / 2
+    w = list(day5[-25:-1])
+    imm = (max(b.h for b in w) if sg > 0 else min(b.l for b in w)) if w else None
+    t1 = imm if imm is not None and sg * (imm - entry) >= 0.3 * a5 else entry + sg * a5
+    t2c = [v for v in structure_targets(day15, side, entry, atr15)[1:] if sg * (v - t1) > 0]
+    t2 = t2c[0] if t2c else t1 + sg * a5
+    return round(t1, 1), round(t2, 1), round(extreme - sg * 1, 1)

@@ -460,6 +460,17 @@ class StructureBookTests(unittest.TestCase):
         up = [b for b in BARS]
         self.assertIn(signals.structure_trend(up), ("UP", "DOWN"))
 
+    def test_18_nov_5m_short_books_at_the_immediate_level_stop_above_the_swing(self):
+        data = json.load(open(os.path.join(HERE, "data_crude_2026-11-18_5m_15m.json")))
+        b5, b15 = from_rows(data["5m"], 5), from_rows(data["15m"], 15)
+        day5 = [b for b in b5 if f"{b.start:%H:%M}" <= "18:45"]
+        day15 = [b for b in b15 if b.end <= day5[-1].end]
+        sig = signals.structure_signals_5m(day5, day15, 30.0)[0]
+        t1, t2, stop = signals.structure_5m_booking(day5, day15, "SHORT", 7860.0, sig.extreme, 30.0)
+        self.assertEqual(stop, 7937.0)                         # 1 pt above the 7936 5m swing high
+        self.assertEqual(t1, 7848.0)                           # the 2-hour low (16:50 candle), 12 pts below
+        self.assertLess(t2, t1)
+
 
 if __name__ == "__main__":
     unittest.main()

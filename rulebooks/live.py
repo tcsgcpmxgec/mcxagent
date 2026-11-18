@@ -396,10 +396,10 @@ class RuleBooks:
         day15 = [bars15[i] for i in idx]
         atr = atrs_all[idx[-1]]
         sigs = [(s, f"5m{s.key:%H%M}") for s in sg_mod.structure_signals_5m(day5, day15, atr)]
-        self._str_act(sym, day5[-1], day15, atr, sigs, ltp, now)
+        self._str_act(sym, day5[-1], day15, atr, sigs, ltp, now, day5=day5)
 
     def _str_act(self, sym: str, bar: Bar, day15: list[Bar], atr: float, sigs: list[tuple[Any, str]], ltp: float,
-                 now: datetime, trend: str | None = "ANY") -> None:
+                 now: datetime, trend: str | None = "ANY", day5: list[Bar] | None = None) -> None:
         """Shared by the 15m and 5m signals: one trade per setup key; with a position open, an opposite signal closes the
         runner (only after T1 and T2 are booked) and takes the new trade."""
         if not sigs or atr <= 0:
@@ -437,10 +437,15 @@ class RuleBooks:
         sg = 1.0 if s.side == "LONG" else -1.0
         entry = ltp + sg * paper_trader.PAPER_SLIPPAGE_POINTS
         t1, t2 = sg_mod.structure_targets(day15, s.side, entry, atr)
+        stop_pts, stop_txt = sg_mod.STR_STOP_ATR * atr, f"{sg_mod.STR_STOP_ATR:g} ATR"
+        if day5 and key.startswith("5m"):   # 5m trades book at the immediate level, stop beyond the 5m swing (owner 18 Nov)
+            t1, t2, st5 = sg_mod.structure_5m_booking(day5, day15, s.side, entry, s.extreme, atr)
+            if sg * (entry - st5) > 0:
+                stop_pts, stop_txt = sg * (entry - st5), f"beyond the 5m swing {s.extreme:.0f}"
         p = paper_trader.open_position(
             redis_client=rc, journal=self.o.journal, symbol=sym, side=s.side, ltp=ltp,
-            stop_points=sg_mod.STR_STOP_ATR * atr, lots=self.str_lots, atr=atr, bar_ts=bar.start.isoformat(),
-            reason=f"Structure break: {s.why} | stop {sg_mod.STR_STOP_ATR:g} ATR, T1 {t1:.0f}, T2 {t2:.0f}, runner on a "
+            stop_points=stop_pts, lots=self.str_lots, atr=atr, bar_ts=bar.start.isoformat(),
+            reason=f"Structure break: {s.why} | stop {stop_txt}, T1 {t1:.0f}, T2 {t2:.0f}, runner on a "
                    f"{sg_mod.STR_TRAIL_ATR:g} ATR trail",
             context={"engine": "STR", "signal_level": s.level, "extreme": s.extreme, "atr": atr, "t1": t1, "t2": t2,
                      "chart": "5m" if key.startswith("5m") else "15m"},
