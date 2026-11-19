@@ -87,3 +87,4 @@ whole account). Stop filled ~2 pts worse (REST polling).
 | # | Item | Status |
 |---|---|---|
 | L1 | Lot cap per trade (e.g. max 2-3 lots) so a quiet-day tight stop does not put nearly all margin in one trade; check against E1 (volatility filter) which would also have blocked this entry; L1 and E1 are discussed together (cap, filter, or both) | **to discuss** |
+| L2 | Opposite trades across books: 19 Nov SES LONG 7757 (14:45, India-range breakout) and REJ SHORT 7730 (16:30, failed new high 7770) open together = about flat net exposure, costs paid twice. Coordinator (D1/D2) to decide: block opposite trades in the same window, allow as a deliberate hedge, or net them | **to discuss** (with L1/E1) |
