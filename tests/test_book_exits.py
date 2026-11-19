@@ -11,7 +11,7 @@ class BookExitsTest(unittest.TestCase):
         self.d = min(self.days)
 
     def run_(self, book, name):
-        return bx.run_book(book, bx.VARIANTS.get(name) or bx.STR_ONLY.get(name), self.days, self.atr, self.pb, self.cl,
+        return bx.run_book(book, {**bx.VARIANTS, **bx.STR_ONLY}[name], self.days, self.atr, self.pb, self.cl,
                            self.d, self.d)
 
     def test_live_matches_the_live_trades(self):
