@@ -77,3 +77,13 @@ short at once: on a reversal they all lose together, which is one bet placed fou
 | D1 | Daily P&L correlation between every pair of books in every combined result (backtest and live paper); books that move together count as one edge | to build |
 | D2 | Combined exposure cap across books, e.g. at most 2 books in the same direction at once (extends item 7); backtest the cap at 1 / 2 / 3 | to build |
 | D3 | All books keep running on paper; real money starts with the 1-2 books that pass the bar, then one book at a time, each only if its daily P&L does not move with the books already live | owner |
+
+## From the 19 Nov live session (TO DISCUSS with the owner before building)
+19 Nov 13:30: CMV SHORT 4 lots at 7686 (13:15 close broke the 8-candle low 7697), stop 7731 (2 ATR = 45 pts), stopped
+at 7733 at 14:14, -47 pts, -Rs 1,984; best only +5 pts. A range day: India range 7659-7735 (76 pts), the "breakout"
+was mid-box; ATR fell from ~40 to ~22, so the stop was tight and risk sizing gave 4 lots (~Rs 37k margin, nearly the
+whole account). Stop filled ~2 pts worse (REST polling).
+
+| # | Item | Status |
+|---|---|---|
+| L1 | Lot cap per trade (e.g. max 2-3 lots) so a quiet-day tight stop does not put nearly all margin in one trade; check against E1 (volatility filter) which would also have blocked this entry | **to discuss** |
