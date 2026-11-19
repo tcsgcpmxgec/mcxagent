@@ -33,7 +33,7 @@ mkdir -p ~/hist && gsutil -m cp "gs://mcx01-514711-mcx-history/history/CRUDEOILM
 
 | # | Item | Day type it covers | Status |
 |---|---|---|---|
-| E1 | Volatility-state filter on ses and rej (trade only when range/ATR >= 20-session median) | trend / breakout days | to build (research only) |
+| E1 | Volatility-state filter on ses and rej, and on CMV after the 19 Nov loss (trade only when range/ATR >= 20-session median) | trend / breakout days | **to discuss** (with L1) |
 | E2 | Overnight-gap direction filter on ses (09:00 open vs previous close) | trend days | to build (research only) |
 | E3 | Range book `rng`: failed-breakout fade back into the India range + quiet-day range fade | **range days: no book covers them** (13 of 72 days, the known weak spot) | to build: highest value |
 | E4 | US-open opening range breakout (first 30 min after 19:30 IST winter) | US-session trend | the existing grid "US breaks the Europe range" lost in 35 of 36 variants, so it needs the true 30-minute US-open range, not a rerun |
@@ -86,4 +86,4 @@ whole account). Stop filled ~2 pts worse (REST polling).
 
 | # | Item | Status |
 |---|---|---|
-| L1 | Lot cap per trade (e.g. max 2-3 lots) so a quiet-day tight stop does not put nearly all margin in one trade; check against E1 (volatility filter) which would also have blocked this entry | **to discuss** |
+| L1 | Lot cap per trade (e.g. max 2-3 lots) so a quiet-day tight stop does not put nearly all margin in one trade; check against E1 (volatility filter) which would also have blocked this entry; L1 and E1 are discussed together (cap, filter, or both) | **to discuss** |
