@@ -88,3 +88,12 @@ whole account). Stop filled ~2 pts worse (REST polling).
 |---|---|---|
 | L1 | Lot cap per trade (e.g. max 2-3 lots) so a quiet-day tight stop does not put nearly all margin in one trade; check against E1 (volatility filter) which would also have blocked this entry; L1 and E1 are discussed together (cap, filter, or both) | **to discuss** |
 | L2 | Opposite trades across books: 19 Nov SES LONG 7757 (14:45, India-range breakout) and REJ SHORT 7730 (16:30, failed new high 7770) open together = about flat net exposure, costs paid twice. Coordinator (D1/D2) to decide: block opposite trades in the same window, allow as a deliberate hedge, or net them | **to discuss** (with L1/E1) |
+
+## Book exit study (owner 19 Nov: entries right, stop/target not configured): research/book_exits.py
+Ready. One-day check on 19 Nov (15m candles): REJ best with PROFIT_LOCK 1/0.5 (+1,088 vs -768 live), reversal (+798),
+trail 2 ATR (+488), BE +1 ATR (+408); fixed targets lost (re-entry after the target). SES only a stop 0.5-1 ATR beyond
+the day low survived the 7644 sweep (+379 open at 18:15 vs -1,061). STR with no filter lost (-1,438 on 3 lots then +480
+open): the filter was right on the 14:30 long. One day only.
+Runs: `python3 -m research.book_exits --hist ~/hist --out research/results/book_exits.json` (MCX, ~72 sessions) and
+`python3 -m research.book_exits --proxy ~/hist/PROXY_WTI_INR_5minute.parquet --start 2026-05-19 --out research/results/book_exits_proxy6m.json`
+(6 months on the PROXY). | ready |
