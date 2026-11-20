@@ -18,15 +18,17 @@ The record lives in process memory: a restart forgets earlier signals (at most 2
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 from datetime import datetime, timedelta
 from typing import Any
 
-from core.freshness import IST_TZ
+from core.freshness import IST_TZ, parse_timestamp
 
 CONFIRM_BOOKS = frozenset({"CMV", "STR", "VER"})
 SHADOW_BOOKS = frozenset({"SES"})
+REDIS_KEY = "mcx:d5:signals"
 
 
 def enabled() -> bool:
@@ -42,18 +44,58 @@ def window() -> timedelta:
 
 
 class Registry:
-    """Entry signals per symbol: (engine, side, time)."""
+    """Entry signals per symbol: (engine, side, time), optionally persisted in Redis across restarts."""
 
     def __init__(self) -> None:
         self._sig: dict[str, list[tuple[str, str, datetime]]] = {}
         self._lock = threading.Lock()
+        self._redis: Any | None = None
+
+    def bind_redis(self, redis_client: Any | None) -> None:
+        """Attach a MemorystoreRedisClient so 2-hour D5 confirmations survive Cloud Run restarts."""
+        with self._lock:
+            self._redis = redis_client
+            if redis_client is None:
+                return
+            try:
+                raw = redis_client.client.get(REDIS_KEY)
+                if raw:
+                    data = json.loads(raw)
+                    for sym, rows in data.items():
+                        lst = self._sig.setdefault(sym, [])
+                        seen = {(e, s, ti.isoformat()) for e, s, ti in lst}
+                        for r in rows:
+                            ti = parse_timestamp(r.get("t"))
+                            if ti is None:
+                                continue
+                            key = (str(r["e"]).upper(), str(r["s"]).upper(), ti.isoformat())
+                            if key not in seen:
+                                lst.append((key[0], key[1], ti))
+                                seen.add(key)
+            except Exception:  # noqa: BLE001 - Redis restore best-effort
+                pass
+
+    def _save_locked(self) -> None:
+        if self._redis is None:
+            return
+        try:
+            payload = {
+                sym: [{"e": e, "s": s, "t": ti.isoformat()} for e, s, ti in lst[-200:]]
+                for sym, lst in self._sig.items()
+            }
+            self._redis.client.set(REDIS_KEY, json.dumps(payload, separators=(",", ":")), ex=86400)
+        except Exception:  # noqa: BLE001 - persistence never blocks a signal
+            pass
 
     def record(self, engine: str, symbol: str, side: str, t: datetime) -> None:
+        eng, sd = engine.upper(), side.upper()
         with self._lock:
             lst = self._sig.setdefault(symbol, [])
-            lst.append((engine.upper(), side.upper(), t))
+            if not any(e == eng and s == sd and ti == t for e, s, ti in lst):
+                lst.append((eng, sd, t))
             cut = t - timedelta(days=1)
             self._sig[symbol] = [x for x in lst if x[2] >= cut]
+            self._save_locked()
 
     def group(self, engine: str, symbol: str, side: str, t: datetime,
               win: timedelta | None = None) -> tuple[str, list[str], list[str]]:
@@ -73,9 +115,15 @@ class Registry:
     def clear(self) -> None:
         with self._lock:
             self._sig.clear()
+            self._save_locked()
 
 
 REGISTRY = Registry()
+
+
+def pre_record(engine: str, symbol: str, side: str, t: datetime) -> None:
+    """Phase-1 signal registration so engines evaluating the same bar see each other without order bias."""
+    REGISTRY.record(engine, symbol, side, t)
 
 
 def gate(engine: str, symbol: str, side: str, t: datetime, journal: Any = None) -> tuple[bool, str]:

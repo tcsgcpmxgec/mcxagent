@@ -134,6 +134,7 @@ class LiveEngineRunner:
         self.data_feed = data_feed or KiteDataFeed(project_id=self.project_id)
         self.redis_client = redis_client or MemorystoreRedisClient()
         self.redis_client.initialize_paper_ledger(force_reset=False)
+        d5.REGISTRY.bind_redis(self.redis_client)
         self.state = EngineRunnerState(poll_interval_seconds=self.poll_interval_seconds, monitored_symbols=list(self.symbols))
         self.news_feed = NewsFeed()  # display only: news never opens, sizes or closes a trade
         self.feed = LiveFeed(clock=lambda: self._clock().astimezone(IST_TZ))
@@ -279,6 +280,15 @@ class LiveEngineRunner:
             except Exception as exc:  # noqa: BLE001 - the Gemini book must never stop CMV
                 logger.warning("Gemini book error for %s: %s", sym, exc)
                 gem_rep = {"error": f"{type(exc).__name__}: {exc}"[:200]}
+        bar_end = last_bar_end(now, self.cfg.timeframe_min)
+        due = self._last_bar.get(sym) != bar_end and (now - bar_end).total_seconds() >= BAR_SETTLE_S
+        # Phase-1 D5 pre-registration (#4): register CMV's 15m momentum signal BEFORE RuleBooks runs so
+        # simultaneous same-bar CMV + STR/SES breakouts see each other without execution-order bias.
+        if due and d5.enabled() and bar_end.astimezone(IST_TZ).hour * 60 + bar_end.astimezone(IST_TZ).minute > 9 * 60:
+            try:
+                await asyncio.to_thread(self._pre_record_d5, sym, pair, now, bar_end)
+            except Exception as exc:  # noqa: BLE001 - best-effort pre-record
+                logger.debug("D5 pre-record skipped for %s: %s", sym, exc)
         rules_rep: dict[str, Any] = {}
         if self.rules.enabled:
             try:
@@ -293,15 +303,12 @@ class LiveEngineRunner:
             except Exception as exc:  # noqa: BLE001 - the CTB book must never stop CMV
                 logger.warning("CTB engine error for %s: %s", sym, exc)
                 ctb_rep = {"error": f"{type(exc).__name__}: {exc}"[:200]}
-        if self.live_orders.live_env_enabled:
-            try:
-                await asyncio.to_thread(self.live_orders.check_eod_flatten, now)
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Live order EOD flatten check error: %s", exc)
+        try:
+            await asyncio.to_thread(self.live_orders.on_tick, sym, ltp, now)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Live/paper mirror on_tick error: %s", exc)
 
         rep = self.state.last_reports.get(sym, {})
-        bar_end = last_bar_end(now, self.cfg.timeframe_min)
-        due = self._last_bar.get(sym) != bar_end and (now - bar_end).total_seconds() >= BAR_SETTLE_S
         if due and bar_end.astimezone(IST_TZ).hour * 60 + bar_end.astimezone(IST_TZ).minute > 9 * 60:
             try:
                 rep = await asyncio.to_thread(self._decide_bar, sym, pair, ltp, now, bar_end)
@@ -321,6 +328,20 @@ class LiveEngineRunner:
         except Exception as exc:  # noqa: BLE001 - the feed must never stop trading
             logger.warning("feed observe failed: %s", exc)
         return rep
+
+    def _pre_record_d5(self, sym: str, pair: CurvePair, now: datetime, bar_end: datetime) -> None:
+        """Register CMV's momentum breakout in D5 before RuleBooks runs on the same closed 15m bar."""
+        from cmv import momentum as cmv_mom
+
+        interval = f"{self.cfg.timeframe_min}minute"
+        rows = self._candles(sym, pair.m1.instrument_token, interval, CANDLE_DAYS)
+        bars = closed(from_rows(rows, self.cfg.timeframe_min), now)
+        if not bars or bars[-1].end != bar_end:
+            return
+        days = self._daily_bars(sym, pair.m1.instrument_token, now.astimezone(IST_TZ).date())
+        m = cmv_mom.evaluate(bars, days, self.cfg)
+        if m.trend in ("UP", "DOWN") and m.breakout:
+            d5.pre_record("CMV", sym, "LONG" if m.trend == "UP" else "SHORT", bar_end)
 
     def _cmv_positions(self, sym: str) -> list[Any]:
         """CMV manages and counts only its own positions (VER positions belong to the VER engine)."""
@@ -373,6 +394,11 @@ class LiveEngineRunner:
                     new_stop, why = lk, f"profit lock: best {ot.best:.1f} -> stop {lk:.1f}"
                 if new_stop is not None:
                     paper_trader.move_stop(redis_client=rc, journal=self.journal, pos=p, new_stop=new_stop, ltp=ltp, reason=why)
+                    if self.live_orders.auto_engine == "CMV":
+                        try:
+                            self.live_orders.modify_stop(new_stop, reason="CMV_TRAIL")
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning("Live/paper mirror SL modify (CMV) failed: %s", exc)
         return out
 
     def _body_swing_exit(self, sym: str, bars: list[Bar], ltp: float) -> None:
@@ -389,6 +415,11 @@ class LiveEngineRunner:
                 paper_trader.close_position(redis_client=self.redis_client, journal=self.journal, pos=p, ltp=ltp,
                                             exit_reason="BODY_SWING_EXIT",
                                             detail=f"15m close {bars[-1].c:.1f} through the body swing {lvl:.1f}")
+                if self.live_orders.auto_engine == "CMV":
+                    try:
+                        self.live_orders.close_position(reason="AUTO_CMV_BODY_SWING", ltp_hint=ltp)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Live/paper mirror close (CMV body_swing) failed: %s", exc)
 
     def _decide_bar(self, sym: str, pair: CurvePair, ltp: float, now: datetime, bar_end: datetime) -> dict[str, Any]:
         cfg = self.cfg
@@ -448,36 +479,61 @@ class LiveEngineRunner:
                              "spread_method": cfg.spread_method})
         note = ""
         if dec.action == "ENTER":
-            allowed, d5_why = d5.gate("CMV", sym, dec.side, bar_end, self.journal)
-            lots = min(dec.lots, CMV_MAX_LOTS) if CMV_MAX_LOTS > 0 else dec.lots
-            if allowed:
-                stop_points = abs(bars[-1].c - dec.stop)
-                pos_ = paper_trader.open_position(redis_client=rc, journal=self.journal, symbol=sym, side=dec.side, ltp=ltp,
-                                                  stop_points=stop_points, lots=lots, atr=float(dec.context["atr"]),
-                                                  bar_ts=bar_ts, reason=dec.reason, context=dec.context,
-                                                  target_atr=[] if body else cfg.target_levels())
-                note = f"opened {pos_.trade_id}" + (f" ({lots} of {dec.lots} lots: CMV_MAX_LOTS)" if lots < dec.lots else "")
-                if self.live_orders.live_env_enabled and self.live_orders.auto_engine == "CMV":
-                    try:
-                        self.live_orders.place_order(
-                            side=dec.side, lots=None, stop_loss=dec.stop, source="AUTO_CMV",
-                            tag=f"cmv_{bar_end:%H%M}",
-                        )
-                    except Exception as exc:  # noqa: BLE001 - live order error never stops paper book
-                        logger.warning("Live auto-order (CMV) failed: %s", exc)
+            ctb_block = ""
+            if os.getenv("CMV_NO_CHOP_WICK", "false").strip().lower() in ("1", "true", "yes", "on"):
+                from ctb.config import CtbConfig
+                from ctb.levels import build_levels, opposing_cluster_ahead
+                from ctb.structure import analyze_structure, htf_bias
+
+                atr_v = float(dec.context.get("atr") or 0.0)
+                if atr_v > 0 and len(bars) >= 30:
+                    ctb_cfg = CtbConfig()
+                    st = analyze_structure(bars[-140:], atr_v, ctb_cfg)
+                    htf = htf_bias(bars[-140:], days, atr_v)
+                    lvls = build_levels(bars[-140:], atr_v, htf, st, ctb_cfg)
+                    risk_pts = abs(bars[-1].c - dec.stop)
+                    wall = opposing_cluster_ahead(dec.side, bars[-1].c, risk_pts, lvls)
+                    if st.regime == "CHOP":
+                        ctb_block = f"CMV_NO_CHOP_WICK: market in CHOP ({st.detail})"
+                    elif st.stage == "EXHAUSTION" and (
+                        (st.regime == "TREND_UP" and dec.side == "LONG") or (st.regime == "TREND_DOWN" and dec.side == "SHORT")
+                    ):
+                        ctb_block = f"CMV_NO_CHOP_WICK: exhaustion in {dec.side} direction"
+                    elif wall is not None:
+                        ctb_block = f"CMV_NO_CHOP_WICK: opposing {wall.source} ({wall.touches} touches) at {wall.price:.1f}"
+            if ctb_block:
+                note = ctb_block
             else:
-                note = d5_why
+                allowed, d5_why = d5.gate("CMV", sym, dec.side, bar_end, self.journal)
+                lots = min(dec.lots, CMV_MAX_LOTS) if CMV_MAX_LOTS > 0 else dec.lots
+                if allowed:
+                    stop_points = abs(bars[-1].c - dec.stop)
+                    pos_ = paper_trader.open_position(redis_client=rc, journal=self.journal, symbol=sym, side=dec.side, ltp=ltp,
+                                                      stop_points=stop_points, lots=lots, atr=float(dec.context["atr"]),
+                                                      bar_ts=bar_ts, reason=dec.reason, context=dec.context,
+                                                      target_atr=[] if body else cfg.target_levels())
+                    note = f"opened {pos_.trade_id}" + (f" ({lots} of {dec.lots} lots: CMV_MAX_LOTS)" if lots < dec.lots else "")
+                    if self.live_orders.auto_engine == "CMV":
+                        try:
+                            self.live_orders.place_order(
+                                side=dec.side, lots=None, stop_loss=dec.stop, source="AUTO_CMV",
+                                tag=f"cmv_{bar_end:%H%M}", ltp_hint=ltp,
+                            )
+                        except Exception as exc:  # noqa: BLE001 - live/paper mirror error never stops paper book
+                            logger.warning("Live/paper mirror auto-order (CMV) failed: %s", exc)
+                else:
+                    note = d5_why
         elif dec.action == "EXIT" and body:
             note = f"signal exit ignored (CMV_EXIT=body_swing): {dec.reason}"
         elif dec.action == "EXIT":
             for p in positions:
                 paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp, exit_reason="SIGNAL_EXIT",
                                             detail=dec.reason)
-            if self.live_orders.live_env_enabled and self.live_orders.auto_engine == "CMV":
+            if self.live_orders.auto_engine == "CMV":
                 try:
-                    self.live_orders.close_position(reason="AUTO_CMV_EXIT")
+                    self.live_orders.close_position(reason="AUTO_CMV_EXIT", ltp_hint=ltp)
                 except Exception as exc:  # noqa: BLE001
-                    logger.warning("Live auto-close (CMV) failed: %s", exc)
+                    logger.warning("Live/paper mirror auto-close (CMV) failed: %s", exc)
             note = "closed"
         watch = dec.context.get("watch") or {}
         rec = {"event": "CMV_DECISION", "symbol": sym, "bar_start": bar_ts, "bar_end": bar_end.isoformat(),

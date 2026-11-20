@@ -366,6 +366,12 @@ class RuleBooks:
         if sg * (trail - float(p.stop_loss)) > 0 and sg * (ltp - trail) > 0:
             paper_trader.move_stop(redis_client=rc, journal=self.o.journal, pos=p, new_stop=trail, ltp=ltp,
                                    reason=f"Structure break book: trail {sg_mod.STR_TRAIL_ATR:g} ATR behind best {best:.1f}")
+            lo = getattr(self.o, "live_orders", None)
+            if lo is not None and lo.auto_engine == "STR":
+                try:
+                    lo.modify_stop(trail, reason="STR_TRAIL")
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Live/paper mirror SL modify (STR) failed: %s", exc)
 
     def _str_used(self, sym: str, today) -> set[str]:
         """Setup keys already traded today (one trade per setup)."""
@@ -393,6 +399,12 @@ class RuleBooks:
                     self._close("str", p, ltp, "BODY_SWING_EXIT",
                                 f"15m close {bars15[-1].c:.1f} through the body swing {lvl:.1f}", now)
                     self._decision("str", sym, day[-1], "EXIT", f"body-swing exit: close through {lvl:.1f}", side=p.side, ltp=ltp)
+                    lo = getattr(self.o, "live_orders", None)
+                    if lo is not None and lo.auto_engine == "STR":
+                        try:
+                            lo.close_position(reason="AUTO_STR_BODY_SWING", ltp_hint=ltp)
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning("Live/paper mirror close (STR body_swing) failed: %s", exc)
         sigs = [(s, f"{s.key:%H%M}") for s in sg_mod.structure_signals(day, atrs)]
         trend = sg_mod.structure_trend(self._bars.get(sym) or day)
         self._str_act(sym, day[-1], day, atrs[-1], sigs, ltp, now, trend=trend)
@@ -431,6 +443,12 @@ class RuleBooks:
                 return
             self._close("str", p, ltp, "REVERSE", f"runner closed: opposite structure break ({opp[0][0].why})", now)
             self._decision("str", sym, bar, "EXIT", "runner closed on the opposite structure break", side=p.side, ltp=ltp)
+            lo = getattr(self.o, "live_orders", None)
+            if lo is not None and lo.auto_engine == "STR":
+                try:
+                    lo.close_position(reason="AUTO_STR_REVERSE", ltp_hint=ltp)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Live/paper mirror close (STR reverse) failed: %s", exc)
             sigs = opp
         if trend != "ANY":   # 15m entries only with CMV's 15m trend (the runner may still close on a counter-trend break)
             skipped = [s for s, _ in sigs if trend != ("UP" if s.side == "LONG" else "DOWN")]
@@ -475,14 +493,14 @@ class RuleBooks:
                        f"{float(p.stop_loss):.1f}, T1 {t1:.0f}, T2 {t2:.0f}, runner trails {sg_mod.STR_TRAIL_ATR:g} ATR",
                        side=s.side, trade_id=p.trade_id, stop=float(p.stop_loss), ltp=ltp)
         lo = getattr(self.o, "live_orders", None)
-        if lo is not None and lo.live_env_enabled and lo.auto_engine == "STR":
+        if lo is not None and lo.auto_engine == "STR":
             try:
                 lo.place_order(
                     side=s.side, lots=None, stop_loss=float(p.stop_loss), source="AUTO_STR",
-                    tag=f"str_{bar.end:%H%M}",
+                    tag=f"str_{bar.end:%H%M}", ltp_hint=ltp,
                 )
             except Exception as exc:  # noqa: BLE001
-                logger.warning("Live auto-order (STR) failed: %s", exc)
+                logger.warning("Live/paper mirror auto-order (STR) failed: %s", exc)
 
     def _on_bar(self, book: str, sym: str, day: list[Bar], atrs: list[float], ltp: float, now: datetime) -> None:
         if not day:
@@ -501,29 +519,47 @@ class RuleBooks:
             if why:
                 self._close(book, p, ltp, "CANDLE_EXIT", why, now)
                 self._decision(book, sym, bar, "EXIT", why, side=p.side, ltp=ltp)
+                lo = getattr(self.o, "live_orders", None)
+                if lo is not None and lo.auto_engine == "SES":
+                    try:
+                        lo.close_position(reason="AUTO_SES_CANDLE_EXIT", ltp_hint=ltp)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Live/paper mirror close (SES) failed: %s", exc)
                 pos = []
             else:
                 r = sg_mod.india_range(day)
                 if r:
-                    hi, lo = r
+                    hi, lo_r = r
                     sg = 1 if p.side == "LONG" else -1
                     seg = [b for b in day if b.start >= ob]
                     best = max([entry] + [b.h for b in seg]) if sg > 0 else min([entry] + [b.l for b in seg])
-                    new, n = sg_mod.ladder_stop(p.side, entry, hi if sg > 0 else lo, hi - lo, best, float(p.stop_loss))
+                    new, n = sg_mod.ladder_stop(p.side, entry, hi if sg > 0 else lo_r, hi - lo_r, best, float(p.stop_loss))
                     if sg * (new - float(p.stop_loss)) > 0:
                         if sg * (ltp - new) <= 0:
                             self._close(book, p, ltp, "TRAILING_STOP", f"target T{n} reached; new stop {new:.1f} already "
                                                                        f"crossed at {ltp:.1f}", now)
+                            lo_mgr = getattr(self.o, "live_orders", None)
+                            if lo_mgr is not None and lo_mgr.auto_engine == "SES":
+                                try:
+                                    lo_mgr.close_position(reason="AUTO_SES_TRAIL", ltp_hint=ltp)
+                                except Exception as exc:  # noqa: BLE001
+                                    logger.warning("Live/paper mirror close (SES trail) failed: %s", exc)
                             pos = []
                         else:
-                            step = hi - lo
-                            lvl = hi if sg > 0 else lo
+                            step = hi - lo_r
+                            lvl = hi if sg > 0 else lo_r
                             paper_trader.move_stop(redis_client=self.books[book], journal=self.o.journal, pos=p,
                                                    new_stop=round(new, 2), ltp=ltp,
                                                    reason=f"Session breakout: target T{n} {lvl + sg * n * step:.0f} reached -> "
                                                           f"stop {float(p.stop_loss):.1f} -> {new:.1f}, next target "
                                                           f"T{n + 1} {lvl + sg * (n + 1) * step:.0f}")
                             self._decision(book, sym, bar, "TARGET", f"T{n} reached, stop -> {new:.1f}", side=p.side)
+                            lo_mgr = getattr(self.o, "live_orders", None)
+                            if lo_mgr is not None and lo_mgr.auto_engine == "SES":
+                                try:
+                                    lo_mgr.modify_stop(round(new, 2), reason=f"SES_T{n}")
+                                except Exception as exc:  # noqa: BLE001
+                                    logger.warning("Live/paper mirror SL modify (SES) failed: %s", exc)
         if pos:
             return
         sigs = (sg_mod.rejection_signals(day, atrs) if book == "rej" else sg_mod.eia_signals(day) if book == "eia"
@@ -551,6 +587,25 @@ class RuleBooks:
                            side=s.side)
             return
         atr = atrs[-1]
+        if book == "ses" and _on("SES_NO_OPP_WICK") and atr > 0:
+            from ctb.config import CtbConfig
+            from ctb.levels import build_levels, opposing_cluster_ahead
+            from ctb.structure import analyze_structure, htf_bias
+
+            bars_all = self._bars.get(sym) or day
+            if len(bars_all) >= 30:
+                ctb_cfg = CtbConfig()
+                sl = bars_all[-140:]
+                st = analyze_structure(sl, atr, ctb_cfg)
+                htf = htf_bias(sl, [], atr)
+                lvls = build_levels(sl, atr, htf, st, ctb_cfg)
+                wall = opposing_cluster_ahead(s.side, ltp, dist + paper_trader.PAPER_SLIPPAGE_POINTS, lvls)
+                if wall is not None:
+                    self._taken.add((book, sym, bar.start.astimezone(IST_TZ).date(), s.side))
+                    self._decision(book, sym, bar, "SKIP",
+                                   f"{s.why} | SES_NO_OPP_WICK: opposing {wall.source} ({wall.touches} touches) at {wall.price:.1f}",
+                                   side=s.side, ltp=ltp)
+                    return
         allowed, d5_why = d5.gate(book.upper(), sym, s.side, bar.end, self.o.journal)
         if not allowed:   # SES as a D5 shadow: the signal is recorded (it confirms the others), no trade; once per side
             self._taken.add((book, sym, bar.start.astimezone(IST_TZ).date(), s.side))
@@ -571,14 +626,14 @@ class RuleBooks:
         self._decision(book, sym, bar, "ENTER", f"{s.why} | {s.side} {self.lots} lot(s) at ~{ltp:.1f}, stop {s.stop:.1f}{tgt}",
                        side=s.side, trade_id=p.trade_id, stop=s.stop, ltp=ltp)
         lo = getattr(self.o, "live_orders", None)
-        if lo is not None and lo.live_env_enabled and lo.auto_engine == book.upper():
+        if lo is not None and lo.auto_engine == book.upper():
             try:
                 lo.place_order(
                     side=s.side, lots=None, stop_loss=s.stop, source=f"AUTO_{book.upper()}",
-                    tag=f"{book}_{bar.end:%H%M}",
+                    tag=f"{book}_{bar.end:%H%M}", ltp_hint=ltp,
                 )
-            except Exception as exc:  # noqa: BLE001 - live order error never stops paper book
-                logger.warning("Live auto-order (%s) failed: %s", book.upper(), exc)
+            except Exception as exc:  # noqa: BLE001 - live/paper mirror error never stops paper book
+                logger.warning("Live/paper mirror auto-order (%s) failed: %s", book.upper(), exc)
 
     # ------------------------------------------------------------------ dashboard / API
     @staticmethod
@@ -742,6 +797,9 @@ class RuleBooks:
         out["days"] = sorted(set(out.get("days") or []) | set(saved))
         trades = []
         books = [("CMV", self.o.redis_client)] + [(b.upper(), rc) for b, rc in self.books.items()]
+        ctb_runner = getattr(self.o, "ctb", None)
+        if ctb_runner is not None and getattr(ctb_runner, "enabled", False) and getattr(ctb_runner, "book", None) is not None:
+            books.append(("CTB", ctb_runner.book))
         for name, rc in books:
             for t in rc.list_closed_trades(limit=200):
                 o = parse_timestamp(t.get("opened_at"))
@@ -809,4 +867,21 @@ class RuleBooks:
             out["books"][book] = {"rule": NAMES[book], "looking": self.report.get(book, {}).get("looking"), "equity_inr": s.get("current_equity_inr"),
                                   "open_pnl_inr": s.get("unrealized_pnl_inr"), "all": book_stats(closed_t),
                                   "today": book_stats(td), "last": self.report.get(book, {})}
+        ctb_runner = getattr(self.o, "ctb", None)
+        if ctb_runner is not None and getattr(ctb_runner, "enabled", False) and getattr(ctb_runner, "book", None) is not None:
+            crc = ctb_runner.book
+            closed_c = sorted(crc.list_closed_trades(limit=2000), key=lambda t: str(t.get("closed_at") or ""))
+            td_c = [t for t in closed_c if (parse_timestamp(t.get("closed_at")) or datetime.min.replace(tzinfo=IST_TZ))
+                    .astimezone(IST_TZ).date() == today]
+            sc = crc.get_portfolio_summary()
+            crep = next(iter(ctb_runner.report.values()), {})
+            out["books"]["ctb"] = {
+                "rule": "Candlestick Bible (CTB)",
+                "looking": f"{crep.get('regime', '')}/{crep.get('stage', '')} ({crep.get('reason', 'watching closed 15m bars')})".strip("/ "),
+                "equity_inr": sc.get("current_equity_inr"),
+                "open_pnl_inr": sc.get("unrealized_pnl_inr"),
+                "all": book_stats(closed_c),
+                "today": book_stats(td_c),
+                "last": crep,
+            }
         return out

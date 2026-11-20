@@ -78,6 +78,12 @@ class FakeKite:
                 o["status"] = "CANCELLED"
         return order_id
 
+    def modify_order(self, variety: str, order_id: str, trigger_price: float = 0.0, **kwargs):
+        for o in self.orders_list:
+            if o["order_id"] == order_id:
+                o["trigger_price"] = trigger_price
+        return order_id
+
 
 def _make_feed(kite: FakeKite, active: bool = True):
     sess = KiteSession()
@@ -91,25 +97,75 @@ def _make_feed(kite: FakeKite, active: bool = True):
 
 
 class LiveOrderManagerTests(unittest.TestCase):
-    def test_paper_mode_blocks_live_orders_by_default(self) -> None:
+    def test_paper_mirror_mode_never_calls_real_kite_and_mirrors_full_lifecycle(self) -> None:
         kite = FakeKite()
-        with mock.patch.dict(os.environ, {"LIVE_TRADING_ENABLED": "false", "TRADING_MODE": "PAPER"}, clear=False):
+        with mock.patch.dict(os.environ, {"LIVE_TRADING_ENABLED": "false", "TRADING_MODE": "PAPER", "LIVE_SYMBOL": "CRUDEOILM"}, clear=False):
             mgr = KiteLiveOrderManager(data_feed=_make_feed(kite), journal=DecisionJournal(), ip_fetcher=lambda: "1.2.3.4")
             self.assertFalse(mgr.live_env_enabled)
-            with self.assertRaises(RuntimeError) as ctx:
-                mgr.place_order(side="LONG", lots=1)
-            self.assertIn("PAPER", str(ctx.exception))
+            self.assertEqual(mgr.status()["mode"], "PAPER_MIRROR")
+
+            # Feed a live tick so Paper Mirror has LTP, place 2-lot CRUDEOILM MARKET + SL-M + Target
+            t0 = datetime(2026, 11, 20, 14, 0, tzinfo=IST_TZ)
+            mgr.on_tick("CRUDEOILM", 7800.0, t0)
+            rec = mgr.place_order(side="LONG", symbol="CRUDEOILM", lots=2, stop_loss=7750.0, target=7900.0)
+            self.assertEqual(rec["mode"], "PAPER_MIRROR")
+            self.assertEqual(rec["action"], "OPENED")
+            self.assertTrue(rec["order_id"].startswith("PAPER-"))
+            self.assertEqual(kite.placed, [])  # ZERO real Kite API calls!
+
+            # Tighten SL-M to breakeven (allowed), attempt to loosen (ignored)
+            mod = mgr.modify_stop(7801.0, reason="BE_1R")
+            self.assertIsNotNone(mod)
+            self.assertEqual(mod["new_stop"], 7801)
+            self.assertIsNone(mgr.modify_stop(7700.0, reason="LOOSEN_IGNORED"))
+
+            # Price hits tightened SL-M -> simulated close!
+            mgr.on_tick("CRUDEOILM", 7800.0, datetime(2026, 11, 20, 14, 30, tzinfo=IST_TZ))
+            st = mgr.status()
+            self.assertEqual(st["positions"], [])
+            self.assertEqual(st["open_orders"], [])
             self.assertEqual(kite.placed, [])
+
+    def test_live_modify_stop_tightens_broker_slm_and_d5_redis_persists(self) -> None:
+        from core import d5
+        from services.redis_client import MemorystoreRedisClient
+
+        kite = FakeKite()
+        with mock.patch.dict(os.environ, {"LIVE_TRADING_ENABLED": "true", "LIVE_SYMBOL": "CRUDEOIL"}, clear=False):
+            mgr = KiteLiveOrderManager(data_feed=_make_feed(kite), journal=DecisionJournal(), ip_fetcher=lambda: "1.2.3.4")
+            rec = mgr.place_order(side="LONG", symbol="CRUDEOIL", lots=1, stop_loss=7740.0)
+            self.assertIsNotNone(rec["sl_order_id"])
+            mod = mgr.modify_stop(7800.0, reason="BE_1R")
+            self.assertIsNotNone(mod)
+            self.assertEqual(mod["new_stop"], 7800)
+            sl_row = next(o for o in kite.orders_list if o["order_id"] == rec["sl_order_id"])
+            self.assertEqual(sl_row["trigger_price"], 7800)
+            # Refuses to loosen below 7800
+            self.assertIsNone(mgr.modify_stop(7720.0, reason="LOOSEN"))
+
+        # Verify D5 Redis persistence + same-bar pre_record across simulated restart
+        rc = MemorystoreRedisClient()
+        reg1 = d5.Registry()
+        reg1.bind_redis(rc)
+        t_bar = datetime(2026, 11, 20, 14, 15, tzinfo=IST_TZ)
+        reg1.record("CMV", "CRUDEOILM", "SHORT", t_bar)
+        # Simulate restart with fresh Registry bound to same Redis
+        reg2 = d5.Registry()
+        reg2.bind_redis(rc)
+        grp, same, opp = reg2.group("STR", "CRUDEOILM", "SHORT", t_bar)
+        self.assertEqual(grp, "CONFIRMED")
+        self.assertEqual(same, ["CMV"])
+        self.assertEqual(opp, [])
 
     def test_hard_1_lot_cap_enforced(self) -> None:
         kite = FakeKite()
-        with mock.patch.dict(os.environ, {"LIVE_TRADING_ENABLED": "true"}, clear=False):
+        with mock.patch.dict(os.environ, {"LIVE_TRADING_ENABLED": "true", "LIVE_SYMBOL": "CRUDEOIL"}, clear=False):
             mgr = KiteLiveOrderManager(data_feed=_make_feed(kite), journal=DecisionJournal(), ip_fetcher=lambda: "1.2.3.4")
             self.assertEqual(MAX_LIVE_LOTS, 1)
             with self.assertRaises(ValueError):
-                mgr.place_order(side="LONG", lots=2)
+                mgr.place_order(side="LONG", symbol="CRUDEOIL", lots=2)
             with self.assertRaises(ValueError):
-                mgr.place_order(side="LONG", lots=0)
+                mgr.place_order(side="LONG", symbol="CRUDEOIL", lots=0)
             self.assertEqual(kite.placed, [])
 
     def test_static_ip_mismatch_blocks_order(self) -> None:

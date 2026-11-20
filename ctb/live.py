@@ -181,6 +181,12 @@ class CtbRunner:
                         ltp=ltp,
                         reason=tag,
                     )
+                    lo = getattr(self.o, "live_orders", None)
+                    if lo is not None and lo.auto_engine == "CTB":
+                        try:
+                            lo.modify_stop(new_stop, reason=f"CTB_{tag}")
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning("Live/paper mirror SL modify (CTB) failed: %s", exc)
             if why:
                 paper_trader.close_position(
                     redis_client=self.book,
@@ -190,6 +196,12 @@ class CtbRunner:
                     exit_reason=exit_reason,
                     detail=f"CTB book: {why}",
                 )
+                lo = getattr(self.o, "live_orders", None)
+                if lo is not None and lo.auto_engine == "CTB":
+                    try:
+                        lo.close_position(reason=f"AUTO_CTB_{exit_reason}", ltp_hint=ltp)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Live/paper mirror close (CTB) failed: %s", exc)
                 self._last_exit_bar[sym] = _bar_end(now, self.cfg.timeframe_min)
                 self.o.journal.record({
                     "event": "CTB_DECISION",
@@ -311,14 +323,14 @@ class CtbRunner:
                 "time": ist.strftime("%H:%M:%S"),
             }
             lo = getattr(self.o, "live_orders", None)
-            if lo is not None and lo.live_env_enabled and lo.auto_engine == "CTB":
+            if lo is not None and lo.auto_engine == "CTB":
                 try:
                     lo.place_order(
                         side=dec.side, lots=None, stop_loss=dec.stop, target=dec.target,
-                        source="AUTO_CTB", tag=f"ctb_{bars[-1].end:%H%M}",
+                        source="AUTO_CTB", tag=f"ctb_{bars[-1].end:%H%M}", ltp_hint=ltp,
                     )
                 except Exception as exc:  # noqa: BLE001 - never stop CTB paper book
-                    logger.warning("Live auto-order (CTB) failed: %s", exc)
+                    logger.warning("Live/paper mirror auto-order (CTB) failed: %s", exc)
 
     def status(self) -> dict[str, Any]:
         if not self.enabled or self.book is None:

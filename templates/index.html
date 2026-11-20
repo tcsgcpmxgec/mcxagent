@@ -945,6 +945,7 @@
     window.addEventListener('focus', () => { if (Date.now() - lastFresh > 6000) refreshAll(); });
 
     let liveMaxBySym = { CRUDEOIL: 1, CRUDEOILM: 10 };
+    let liveModeIsReal = false;
 
     function syncLiveLotUi() {
       const sym = document.getElementById('live-symbol').value || 'CRUDEOIL';
@@ -985,13 +986,15 @@
       try {
         const d = await (await fetch('/api/live/status')).json();
         if (d.max_lots_by_symbol) liveMaxBySym = d.max_lots_by_symbol;
+        liveModeIsReal = Boolean(d.live_env_enabled);
         const badge = document.getElementById('live-mode-badge');
         if (d.live_env_enabled) {
-          badge.textContent = d.auto_engine && d.auto_engine !== 'NONE' ? ('LIVE ARMED: ' + d.auto_engine) : 'LIVE MANUAL READY';
+          badge.textContent = d.auto_engine && d.auto_engine !== 'NONE' ? ('LIVE REAL KITE: ' + d.auto_engine) : 'LIVE REAL KITE (MANUAL)';
           badge.className = 'px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
         } else {
-          badge.textContent = 'PAPER ONLY (LIVE OFF)';
-          badge.className = 'px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-800 text-slate-300 border border-slate-600';
+          const pr = d.paper_realized_inr != null ? (' · Realized ' + money(d.paper_realized_inr)) : '';
+          badge.textContent = (d.auto_engine && d.auto_engine !== 'NONE' ? ('PAPER MIRROR (' + d.auto_engine + ')') : 'PAPER MIRROR (NO REAL ORDERS)') + pr;
+          badge.className = 'px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/40';
         }
         document.getElementById('live-contract-badge').textContent = d.tradingsymbol ? ('Contract: ' + d.tradingsymbol + ' • Flatten ' + (d.flatten_at || '22:50')) : ('Symbol: ' + (d.symbol || 'CRUDEOIL'));
         const symEl = document.getElementById('live-symbol');
@@ -1104,8 +1107,9 @@
         return;
       }
       const desc = side + ' ' + lots + ' LOT(S) ' + symbol + ' (' + product + ', ' + order_type + (limit_price ? ' @ ' + limit_price : '') + ')' + (stop_loss ? ' | SL-M @ ' + stop_loss : ' | NO SL') + (target ? ' | TGT @ ' + target : '');
-      if (!window.confirm('PLACE REAL KITE ORDER?\n' + desc)) return;
-      m.textContent = 'Sending ' + desc + ' to Zerodha Kite...';
+      const hdr = liveModeIsReal ? 'PLACE REAL KITE ORDER?' : 'PLACE PAPER MIRROR ORDER? (Simulated — no real Kite order)';
+      if (!window.confirm(hdr + '\n' + desc)) return;
+      m.textContent = 'Sending ' + desc + (liveModeIsReal ? ' to Zerodha Kite...' : ' to Paper Mirror...');
       m.className = 'text-xs font-mono text-sky-300';
       try {
         const res = await fetch('/api/live/order', {

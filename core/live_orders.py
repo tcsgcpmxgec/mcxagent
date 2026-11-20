@@ -1,16 +1,19 @@
-"""Safe 1-lot Zerodha Kite Live Order Manager for MCX Crude Oil (`CRUDEOIL` / `CRUDEOILM`).
+"""Zerodha Kite Order Manager for MCX Crude Oil (`CRUDEOIL` / `CRUDEOILM`) with 1-to-1 Paper Mirror.
 
-Built for real-money execution with strict fail-closed guardrails:
-  1. Hard 1-lot cap (`MAX_LIVE_LOTS = 1`): refuses any request for > 1 lot.
-  2. Double-lock arming: requires BOTH env `LIVE_TRADING_ENABLED=true` (or `TRADING_MODE=LIVE`)
-     AND an active Zerodha Kite session. Defaults strictly to OFF (paper only).
-  3. Static IP verification: if `KITE_STATIC_IP` is configured (required by Zerodha/SEBI for API orders),
-     verifies the instance's actual outbound IP matches before sending any order.
-  4. Real exchange state reconciliation: queries `kite.positions()` and `kite.orders()` before entry
-     and on close — never opens a second lot if a position is already open, and never relies on
-     hardcoded `COMPLETE` status (polls `kite.order_history` for exchange confirmation or rejection).
-  5. Automatic broker-side protective stop (`SL-M` / `SL`) placed immediately after entry fill,
-     and cancelled before market-closing on Manual Close or 22:50 IST EOD flatten.
+Two explicit execution modes controlled ONLY by deployment environment variables:
+  * **PAPER_MIRROR (default: `LIVE_TRADING_ENABLED=false`)**:
+    Runs the EXACT same order lifecycle, contract/lot validation (`CRUDEOIL` max 1 lot; `CRUDEOILM`
+    1..10 lots), `MARKET` / `LIMIT` orders, `SL-M` protective stops, `LIMIT` targets, mid-trade stop
+    tightening (`modify_stop`), manual `CLOSE LIVE ORDER NOW`, 22:50 IST EOD flatten, and Order Status
+    table against a simulated paper broker state using live Kite LTP ticks — **zero real broker orders**.
+  * **LIVE (`LIVE_TRADING_ENABLED=true` or `TRADING_MODE=LIVE`)**:
+    Executes real MCX orders via Zerodha KiteConnect with strict fail-closed guardrails:
+      1. Per-contract lot caps (`CRUDEOIL` = 1 lot max; `CRUDEOILM` = 1..`LIVE_MAX_MINI_LOTS`).
+      2. Static IP verification against `KITE_STATIC_IP` before submitting any order.
+      3. Broker reconciliation via `kite.positions()` & `kite.orders()` (never doubles a position).
+      4. Polls `kite.order_history()` for real `COMPLETE` / `REJECTED` status (no phantom fills).
+      5. Automatic broker-side `SL-M` protective stop + mid-trade `kite.modify_order()` tightening
+         + cancel-SL-before-flatten on Manual Close or 22:50 IST EOD flatten.
 """
 
 from __future__ import annotations
@@ -25,7 +28,8 @@ from typing import Any, Final
 import urllib.request
 
 from core import risk_limits
-from core.contracts import normalize_base_symbol
+from core.contracts import get_multiplier, normalize_base_symbol
+from core.costs import round_trip_cost_inr
 from core.freshness import IST_TZ
 
 logger = logging.getLogger("mcxagent.live_orders")
@@ -47,6 +51,7 @@ OPEN_ORDER_STATUSES: Final[frozenset[str]] = frozenset({
 })
 TERMINAL_FAIL_STATUSES: Final[frozenset[str]] = frozenset({"REJECTED", "CANCELLED"})
 EGRESS_IP_URL: Final[str] = "https://api.ipify.org?format=json"
+PAPER_SLIPPAGE_PTS: Final[float] = 1.0
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
@@ -75,7 +80,7 @@ def fetch_outbound_ip(timeout_s: float = 3.0) -> str | None:
 
 
 class KiteLiveOrderManager:
-    """Manages 1-lot live MCX crude orders (manual + optional single-engine auto) on Zerodha Kite."""
+    """Manages MCX crude orders in LIVE (Zerodha Kite) or PAPER_MIRROR (1-to-1 simulated broker) mode."""
 
     def __init__(
         self,
@@ -91,11 +96,11 @@ class KiteLiveOrderManager:
         self._clock = clock or (lambda: datetime.now(IST_TZ))
         self._lock = threading.Lock()
 
-        # Double-lock env check: defaults OFF unless explicitly enabled in deployment env
+        # Double-lock env check: defaults to PAPER_MIRROR unless explicitly enabled in deployment env
         trading_mode = os.getenv("TRADING_MODE", "PAPER").strip().upper()
         self.live_env_enabled: bool = _env_bool("LIVE_TRADING_ENABLED", False) or trading_mode == "LIVE"
-        raw_sym = normalize_base_symbol(os.getenv("LIVE_SYMBOL", "CRUDEOIL"))
-        self.symbol: str = raw_sym if raw_sym in ALLOWED_SYMBOLS else "CRUDEOIL"
+        raw_sym = normalize_base_symbol(os.getenv("LIVE_SYMBOL", "CRUDEOILM"))
+        self.symbol: str = raw_sym if raw_sym in ALLOWED_SYMBOLS else "CRUDEOILM"
         self.max_mini_lots: int = max(1, min(50, int(os.getenv("LIVE_MAX_MINI_LOTS", str(DEFAULT_MAX_MINI_LOTS)) or DEFAULT_MAX_MINI_LOTS)))
         raw_lots = max(1, int(os.getenv("LIVE_LOTS", "1") or 1))
         self.lots: int = min(raw_lots, self.max_lots_for(self.symbol))
@@ -111,6 +116,14 @@ class KiteLiveOrderManager:
         self._cached_ip: tuple[float, str | None] = (0.0, None)
         self._last_action: dict[str, Any] | None = None
         self._recent_actions: list[dict[str, Any]] = []
+
+        # Paper Mirror broker state (used ONLY when live_env_enabled is False)
+        self._sim_seq: int = 0
+        self._sim_ltp: dict[str, float] = {}
+        self._sim_pos: dict[str, Any] | None = None
+        self._sim_orders: list[dict[str, Any]] = []
+        self._sim_realized_inr: float = 0.0
+        self._sim_day: Any = None
 
     def max_lots_for(self, symbol: str) -> int:
         """Hard cap per contract: CRUDEOIL (100 bbl) = 1 lot max; CRUDEOILM (10 bbl) = up to max_mini_lots."""
@@ -133,7 +146,7 @@ class KiteLiveOrderManager:
             "note": (
                 "Matches whitelisted KITE_STATIC_IP."
                 if verified is True
-                else f"MISMATCH: outbound IP {ip} != KITE_STATIC_IP {expected} (orders blocked)"
+                else f"MISMATCH: outbound IP {ip} != KITE_STATIC_IP {expected} (live orders blocked)"
                 if verified is False
                 else "Set KITE_STATIC_IP env var after whitelisting this IP in Zerodha Kite Developer Console."
             ),
@@ -178,6 +191,7 @@ class KiteLiveOrderManager:
             self.lots = target_lots
         self.journal.record({
             "event": "LIVE_CONFIG_UPDATED",
+            "mode": "LIVE" if self.live_env_enabled else "PAPER_MIRROR",
             "symbol": self.symbol,
             "lots": self.lots,
             "product": self.product,
@@ -186,6 +200,7 @@ class KiteLiveOrderManager:
         })
         return {
             "live_env_enabled": self.live_env_enabled,
+            "mode": "LIVE" if self.live_env_enabled else "PAPER_MIRROR",
             "auto_engine": self.auto_engine,
             "symbol": self.symbol,
             "lots": self.lots,
@@ -205,11 +220,33 @@ class KiteLiveOrderManager:
 
     def _active_tradingsymbol(self, symbol: str | None = None) -> str:
         sym = normalize_base_symbol(symbol or self.symbol)
-        contract = self.data_feed.resolve_active_mcx_contract(sym)
-        tsym = str(contract.get("tradingsymbol") or "").strip().upper()
-        if not tsym:
-            raise RuntimeError(f"Could not resolve active MCX tradingsymbol for {sym}")
-        return tsym
+        try:
+            contract = self.data_feed.resolve_active_mcx_contract(sym)
+            tsym = str(contract.get("tradingsymbol") or "").strip().upper()
+            if tsym:
+                return tsym
+        except Exception:
+            if self.live_env_enabled:
+                raise
+        return f"{sym}-PAPER"
+
+    def _live_ltp_for(self, sym: str) -> float:
+        base = normalize_base_symbol(sym)
+        if base in self._sim_ltp and self._sim_ltp[base] > 0:
+            return self._sim_ltp[base]
+        # CRUDEOIL and CRUDEOILM track the same MCX crude price closely for paper fallback
+        for k in ("CRUDEOILM", "CRUDEOIL"):
+            if k in self._sim_ltp and self._sim_ltp[k] > 0:
+                return self._sim_ltp[k]
+        try:
+            tick = self.data_feed.fetch_live_tick(base)
+            px = float(getattr(tick, "ltp", 0.0) or 0.0)
+            if px > 0:
+                self._sim_ltp[base] = px
+                return px
+        except Exception:
+            pass
+        return 0.0
 
     def _broker_positions(self, kite: Any, tradingsymbol: str | None = None) -> list[dict[str, Any]]:
         raw = kite.positions() or {}
@@ -223,7 +260,7 @@ class KiteLiveOrderManager:
                 continue
             if tradingsymbol and tsym != tradingsymbol:
                 continue
-            if not tradingsymbol and not (tsym.startswith("CRUDEOIL")):
+            if not tradingsymbol and not tsym.startswith("CRUDEOIL"):
                 continue
             out.append({
                 "tradingsymbol": tsym,
@@ -300,22 +337,179 @@ class KiteLiveOrderManager:
         self._recent_actions.insert(0, rec)
         self._recent_actions = self._recent_actions[:20]
 
+    # ------------------------------------------------------------------ paper mirror helpers
+    def _next_sim_id(self) -> str:
+        self._sim_seq += 1
+        return f"PAPER-{self._clock().strftime('%H%M%S')}-{self._sim_seq:03d}"
+
+    def _sim_reset_if_new_day(self, now: datetime) -> None:
+        d = now.astimezone(IST_TZ).date()
+        if self._sim_day is not None and d != self._sim_day and self._sim_pos is None:
+            self._sim_orders = [o for o in self._sim_orders if o["status"] in OPEN_ORDER_STATUSES]
+            self._sim_realized_inr = 0.0
+        self._sim_day = d
+
+    def _sim_open_orders(self) -> list[dict[str, Any]]:
+        return [o for o in self._sim_orders if o["status"] in OPEN_ORDER_STATUSES]
+
+    def _sim_place_brackets(self, pos: dict[str, Any], stop_loss: float | None, target: float | None, order_tag: str) -> tuple[str | None, str | None, str | None]:
+        opp_txn = "SELL" if pos["side"] == "LONG" else "BUY"
+        avg_px = float(pos["average_price"])
+        sl_id = tgt_id = sl_err = None
+        if stop_loss is not None and stop_loss > 0:
+            valid_sl = (pos["side"] == "LONG" and stop_loss < avg_px) or (pos["side"] == "SHORT" and stop_loss > avg_px)
+            if valid_sl:
+                sl_id = self._next_sim_id()
+                self._sim_orders.insert(0, {
+                    "order_id": sl_id, "variety": "regular", "tradingsymbol": pos["tradingsymbol"],
+                    "transaction_type": opp_txn, "order_type": "SL-M", "product": pos["product"],
+                    "quantity": abs(pos["quantity"]), "filled_quantity": 0, "price": 0.0,
+                    "average_price": 0.0, "trigger_price": round(float(stop_loss)),
+                    "status": "TRIGGER PENDING", "status_message": "Paper mirror protective SL-M",
+                    "order_timestamp": self._clock().isoformat(), "tag": f"sl_{order_tag}"[:20],
+                })
+            else:
+                sl_err = f"Stop {stop_loss} is on wrong side of fill {avg_px}"
+        if target is not None and target > 0:
+            valid_tgt = (pos["side"] == "LONG" and target > avg_px) or (pos["side"] == "SHORT" and target < avg_px)
+            if valid_tgt:
+                tgt_id = self._next_sim_id()
+                self._sim_orders.insert(0, {
+                    "order_id": tgt_id, "variety": "regular", "tradingsymbol": pos["tradingsymbol"],
+                    "transaction_type": opp_txn, "order_type": "LIMIT", "product": pos["product"],
+                    "quantity": abs(pos["quantity"]), "filled_quantity": 0, "price": round(float(target)),
+                    "average_price": 0.0, "trigger_price": 0.0,
+                    "status": "OPEN", "status_message": "Paper mirror target LIMIT",
+                    "order_timestamp": self._clock().isoformat(), "tag": f"tp_{order_tag}"[:20],
+                })
+        return sl_id, tgt_id, sl_err
+
+    def _sim_close_locked(self, exit_px: float, reason: str, triggered_order_id: str | None = None) -> dict[str, Any]:
+        cancelled: list[str] = []
+        for o in self._sim_orders:
+            if o["status"] in OPEN_ORDER_STATUSES and o["order_id"] != triggered_order_id:
+                o["status"] = "CANCELLED"
+                o["status_message"] = f"Cancelled on {reason}"
+                cancelled.append(o["order_id"])
+        closed: list[dict[str, Any]] = []
+        if self._sim_pos is not None and self._sim_pos["quantity"] != 0:
+            p = self._sim_pos
+            sg = 1.0 if p["side"] == "LONG" else -1.0
+            fill = round(float(exit_px) - sg * PAPER_SLIPPAGE_PTS, 2)
+            lots = abs(int(p["quantity"]))
+            mult = float(get_multiplier(p["symbol"]))
+            pts = sg * (fill - float(p["average_price"]))
+            net = round(pts * mult * lots - round_trip_cost_inr(side=p["side"], entry=p["average_price"], exit=fill, multiplier=mult, lots=lots), 2)
+            self._sim_realized_inr = round(self._sim_realized_inr + net, 2)
+            if triggered_order_id:
+                exit_id = triggered_order_id
+                for o in self._sim_orders:
+                    if o["order_id"] == triggered_order_id:
+                        o["status"] = "COMPLETE"
+                        o["average_price"] = fill
+                        o["filled_quantity"] = lots
+                        o["status_message"] = f"Paper mirror {reason} (net Rs {net:+.0f})"
+            else:
+                exit_id = self._next_sim_id()
+                self._sim_orders.insert(0, {
+                    "order_id": exit_id, "variety": "regular", "tradingsymbol": p["tradingsymbol"],
+                    "transaction_type": "SELL" if p["side"] == "LONG" else "BUY", "order_type": "MARKET",
+                    "product": p["product"], "quantity": lots, "filled_quantity": lots, "price": 0.0,
+                    "average_price": fill, "trigger_price": 0.0, "status": "COMPLETE",
+                    "status_message": f"Paper mirror {reason} (net Rs {net:+.0f})",
+                    "order_timestamp": self._clock().isoformat(), "tag": f"cls_{reason[:10].lower()}"[:20],
+                })
+            closed.append({
+                "tradingsymbol": p["tradingsymbol"], "closed_side": p["side"], "quantity": lots,
+                "order_id": exit_id, "status": "COMPLETE", "average_price": fill,
+                "net_inr": net, "message": f"Paper mirror {reason}",
+            })
+            self._sim_pos = None
+        self._sim_orders = self._sim_orders[:30]
+        rec = {
+            "time": self._clock().isoformat(),
+            "mode": "PAPER_MIRROR",
+            "action": "CLOSED" if closed else ("ORDERS_CANCELLED" if cancelled else "ALREADY_FLAT"),
+            "reason": reason,
+            "cancelled_order_ids": cancelled,
+            "cancel_errors": [],
+            "closed_positions": closed,
+        }
+        self._record_action(rec)
+        self.journal.record({"event": "LIVE_ORDER_CLOSED", **rec})
+        return rec
+
+    def on_tick(self, symbol: str, ltp: float, now: datetime) -> None:
+        """Observe every 5s live price: simulate fills/SL-M/targets in PAPER_MIRROR and enforce 22:50 flatten."""
+        if ltp <= 0:
+            return
+        base = normalize_base_symbol(symbol)
+        with self._lock:
+            self._sim_ltp[base] = float(ltp)
+            if not self.live_env_enabled:
+                self._sim_reset_if_new_day(now)
+                # 1. Fill resting PAPER LIMIT entry orders when LTP reaches limit price
+                if self._sim_pos is None:
+                    for o in list(self._sim_orders):
+                        if o["status"] == "OPEN" and o["order_type"] == "LIMIT" and not o["tag"].startswith("tp_"):
+                            side = "LONG" if o["transaction_type"] == "BUY" else "SHORT"
+                            lim = float(o["price"])
+                            hit = (side == "LONG" and ltp <= lim) or (side == "SHORT" and ltp >= lim)
+                            if hit:
+                                o["status"] = "COMPLETE"
+                                o["average_price"] = lim
+                                o["filled_quantity"] = o["quantity"]
+                                o["status_message"] = "Paper mirror LIMIT filled"
+                                qty_s = o["quantity"] if side == "LONG" else -o["quantity"]
+                                self._sim_pos = {
+                                    "symbol": o.get("_symbol", self.symbol), "tradingsymbol": o["tradingsymbol"],
+                                    "exchange": "MCX", "product": o["product"], "quantity": qty_s,
+                                    "side": side, "average_price": lim, "last_price": ltp, "pnl": 0.0,
+                                }
+                                self._sim_place_brackets(self._sim_pos, o.get("_stop_loss"), o.get("_target"), o["tag"])
+                                break
+                # 2. Update live MTM and trigger simulated SL-M / Target LIMIT
+                if self._sim_pos is not None:
+                    p = self._sim_pos
+                    sg = 1.0 if p["side"] == "LONG" else -1.0
+                    mult = float(get_multiplier(p["symbol"]))
+                    p["last_price"] = float(ltp)
+                    p["pnl"] = round(sg * (ltp - float(p["average_price"])) * mult * abs(int(p["quantity"])), 2)
+                    # Check SL-M first (conservative)
+                    sl_hit = next(
+                        (o for o in self._sim_orders if o["status"] == "TRIGGER PENDING" and o["order_type"] == "SL-M"
+                         and ((p["side"] == "LONG" and ltp <= o["trigger_price"]) or (p["side"] == "SHORT" and ltp >= o["trigger_price"]))),
+                        None,
+                    )
+                    if sl_hit is not None:
+                        self._sim_close_locked(float(sl_hit["trigger_price"]), "SLM_STOP", triggered_order_id=sl_hit["order_id"])
+                        return
+                    tp_hit = next(
+                        (o for o in self._sim_orders if o["status"] == "OPEN" and o["order_type"] == "LIMIT" and o["tag"].startswith("tp_")
+                         and ((p["side"] == "LONG" and ltp >= o["price"]) or (p["side"] == "SHORT" and ltp <= o["price"]))),
+                        None,
+                    )
+                    if tp_hit is not None:
+                        self._sim_close_locked(float(tp_hit["price"]), "TARGET_LIMIT", triggered_order_id=tp_hit["order_id"])
+                        return
+                    if now.astimezone(IST_TZ).time() >= _hm(self.flatten_at):
+                        self._sim_close_locked(float(ltp), "EOD_FLATTEN")
+                        return
+        if self.live_env_enabled:
+            self.check_eod_flatten(now)
+
     # ------------------------------------------------------------------ safety gates
     def _ensure_live_armed(self) -> None:
-        if not self.live_env_enabled:
-            raise RuntimeError(
-                "Live Kite orders are disabled (PAPER mode). Set LIVE_TRADING_ENABLED=true on Cloud Run to arm."
-            )
         if risk_limits.kill_switch_on():
-            raise RuntimeError("TRADING_KILL_SWITCH is active; live orders are blocked.")
-        if self.expected_static_ip:
+            raise RuntimeError("TRADING_KILL_SWITCH is active; orders are blocked.")
+        if self.live_env_enabled and self.expected_static_ip:
             ip_info = self.check_outbound_ip()
             if ip_info["static_ip_verified"] is not True:
                 raise RuntimeError(
                     f"Static IP check failed: outbound={ip_info['outbound_ip']} expected={self.expected_static_ip}"
                 )
 
-    # ------------------------------------------------------------------ place order (1 lot CRUDEOIL, 1..N CRUDEOILM)
+    # ------------------------------------------------------------------ place order
     def place_order(
         self,
         *,
@@ -329,8 +523,9 @@ class KiteLiveOrderManager:
         product: str | None = None,
         source: str = "MANUAL",
         tag: str | None = None,
+        ltp_hint: float | None = None,
     ) -> dict[str, Any]:
-        """Place a live MCX crude order (CRUDEOIL max 1 lot; CRUDEOILM 1..max_mini_lots) + protective SL-M."""
+        """Place a live Kite MCX order (when LIVE) or 1-to-1 simulated broker order (when PAPER_MIRROR)."""
         sym = normalize_base_symbol(symbol or self.symbol)
         if sym not in ALLOWED_SYMBOLS:
             raise ValueError(f"Only {sorted(ALLOWED_SYMBOLS)} allowed for live orders.")
@@ -358,10 +553,74 @@ class KiteLiveOrderManager:
 
         with self._lock:
             self._ensure_live_armed()
+            order_tag = (tag or f"mcx_{source[:6].lower()}_{self._clock().strftime('%H%M%S')}")[:20]
+
+            # -------------------- PAPER MIRROR PATH (zero real broker calls!)
+            if not self.live_env_enabled:
+                self._sim_reset_if_new_day(self._clock())
+                if self._sim_pos is not None and self._sim_pos["quantity"] != 0:
+                    raise RuntimeError(
+                        f"Refusing new entry: paper mirror position already open ({self._sim_pos['tradingsymbol']} "
+                        f"qty={self._sim_pos['quantity']}). Close it first."
+                    )
+                if tag and any(o["tag"] == order_tag and o["status"] not in TERMINAL_FAIL_STATUSES for o in self._sim_orders):
+                    raise RuntimeError(f"Duplicate order prevented: tag {order_tag!r} already exists today.")
+                tsym = self._active_tradingsymbol(sym)
+                ref_ltp = float(ltp_hint or 0.0) or self._live_ltp_for(sym)
+                if otype == "MARKET" and ref_ltp <= 0:
+                    raise RuntimeError("No live LTP available yet for paper market fill (use LIMIT or wait for Kite tick).")
+                entry_id = self._next_sim_id()
+                sg = 1.0 if norm_side == "LONG" else -1.0
+                if otype == "MARKET":
+                    avg_px = round(ref_ltp + sg * PAPER_SLIPPAGE_PTS, 2)
+                    self._sim_orders.insert(0, {
+                        "order_id": entry_id, "variety": "regular", "tradingsymbol": tsym,
+                        "transaction_type": txn, "order_type": "MARKET", "product": prod,
+                        "quantity": qty_lots, "filled_quantity": qty_lots, "price": 0.0,
+                        "average_price": avg_px, "trigger_price": 0.0, "status": "COMPLETE",
+                        "status_message": f"Paper mirror {source}",
+                        "order_timestamp": self._clock().isoformat(), "tag": order_tag,
+                    })
+                    self._sim_pos = {
+                        "symbol": sym, "tradingsymbol": tsym, "exchange": "MCX", "product": prod,
+                        "quantity": qty_lots if norm_side == "LONG" else -qty_lots,
+                        "side": norm_side, "average_price": avg_px, "last_price": ref_ltp, "pnl": 0.0,
+                    }
+                    sl_id, tgt_id, sl_err = self._sim_place_brackets(self._sim_pos, stop_loss, target, order_tag)
+                    st_val, act_val = "COMPLETE", "OPENED"
+                else:
+                    lim = round(float(limit_price), 2)
+                    self._sim_orders.insert(0, {
+                        "order_id": entry_id, "variety": "regular", "tradingsymbol": tsym,
+                        "transaction_type": txn, "order_type": "LIMIT", "product": prod,
+                        "quantity": qty_lots, "filled_quantity": 0, "price": lim,
+                        "average_price": 0.0, "trigger_price": 0.0, "status": "OPEN",
+                        "status_message": f"Paper mirror LIMIT resting @ {lim}",
+                        "order_timestamp": self._clock().isoformat(), "tag": order_tag,
+                        "_symbol": sym, "_stop_loss": stop_loss, "_target": target,
+                    })
+                    avg_px, sl_id, tgt_id = 0.0, None, None
+                    sl_err = "LIMIT entry OPEN; SL-M arms automatically on fill" if stop_loss else None
+                    st_val, act_val = "OPEN", "PLACED_OPEN"
+
+                self._sim_orders = self._sim_orders[:30]
+                rec = {
+                    "time": self._clock().isoformat(), "mode": "PAPER_MIRROR", "action": act_val, "status": st_val,
+                    "source": source, "symbol": sym, "tradingsymbol": tsym, "side": norm_side, "lots": qty_lots,
+                    "order_type": otype, "limit_price": round(float(limit_price), 2) if limit_price else None,
+                    "product": prod, "order_id": entry_id, "average_price": avg_px,
+                    "stop_loss": round(float(stop_loss), 2) if stop_loss else None,
+                    "target": round(float(target), 2) if target else None,
+                    "sl_order_id": sl_id, "target_order_id": tgt_id, "sl_error": sl_err, "tag": order_tag,
+                }
+                self._record_action(rec)
+                self.journal.record({"event": "LIVE_ORDER_OPENED", **rec})
+                return rec
+
+            # -------------------- REAL ZERODHA KITE LIVE PATH
             kite = self._kite()
             tsym = self._active_tradingsymbol(sym)
 
-            # 1. Broker reconciliation: refuse if any live MCX crude position is already open
             positions = self._broker_positions(kite)
             open_pos = [p for p in positions if p["quantity"] != 0]
             if open_pos:
@@ -370,15 +629,12 @@ class KiteLiveOrderManager:
                     f"qty={open_pos[0]['quantity']}). Close it first."
                 )
 
-            # 2. Daily loss guard from actual broker P&L
             day_pnl = sum(float(p["pnl"]) for p in positions)
             if self.max_daily_loss_inr > 0 and day_pnl <= -self.max_daily_loss_inr:
                 raise RuntimeError(
                     f"Live daily loss cap hit: broker P&L Rs {day_pnl:,.0f} <= -Rs {self.max_daily_loss_inr:,.0f}"
                 )
 
-            # 3. Idempotency: block duplicate tag already submitted today
-            order_tag = (tag or f"mcx_{source[:6].lower()}_{self._clock().strftime('%H%M%S')}")[:20]
             existing = kite.orders() or []
             if tag and any(
                 str(o.get("tag") or "") == order_tag
@@ -387,7 +643,6 @@ class KiteLiveOrderManager:
             ):
                 raise RuntimeError(f"Duplicate order prevented: tag {order_tag!r} already exists today.")
 
-            # 4. Submit entry order on MCX
             order_kwargs: dict[str, Any] = {
                 "variety": getattr(kite, "VARIETY_REGULAR", "regular"),
                 "exchange": getattr(kite, "EXCHANGE_MCX", "MCX"),
@@ -407,20 +662,12 @@ class KiteLiveOrderManager:
                 order_kwargs["price"] = round(float(limit_price))
             entry_id = str(kite.place_order(**order_kwargs))
 
-            # 5. Verify actual exchange fill status via order_history
             fill = self._poll_order(kite, entry_id, timeout_s=2.0 if otype == "LIMIT" else 6.0)
             if fill["status"] in TERMINAL_FAIL_STATUSES or (otype == "MARKET" and fill["status"] != "COMPLETE"):
                 rec = {
-                    "time": self._clock().isoformat(),
-                    "action": "PLACE_FAILED",
-                    "source": source,
-                    "symbol": sym,
-                    "tradingsymbol": tsym,
-                    "side": norm_side,
-                    "lots": qty_lots,
-                    "order_type": otype,
-                    "order_id": entry_id,
-                    "status": fill["status"],
+                    "time": self._clock().isoformat(), "mode": "LIVE", "action": "PLACE_FAILED",
+                    "source": source, "symbol": sym, "tradingsymbol": tsym, "side": norm_side, "lots": qty_lots,
+                    "order_type": otype, "order_id": entry_id, "status": fill["status"],
                     "message": fill.get("status_message") or "Order did not complete",
                 }
                 self._record_action(rec)
@@ -428,8 +675,6 @@ class KiteLiveOrderManager:
                 raise RuntimeError(f"Kite order {entry_id} status={fill['status']}: {rec['message']}")
 
             avg_px = float(fill["average_price"])
-
-            # 6. Place immediate broker-side protective stop (SL-M) once filled (for LIMIT resting OPEN, note pending)
             sl_order_id: str | None = None
             sl_error: str | None = None
             target_order_id: str | None = None
@@ -438,7 +683,6 @@ class KiteLiveOrderManager:
                     valid_sl = (norm_side == "LONG" and stop_loss < avg_px) or (norm_side == "SHORT" and stop_loss > avg_px)
                     if valid_sl:
                         try:
-                            sl_trigger = round(float(stop_loss))
                             sl_order_id = str(kite.place_order(
                                 variety=getattr(kite, "VARIETY_REGULAR", "regular"),
                                 exchange=getattr(kite, "EXCHANGE_MCX", "MCX"),
@@ -447,7 +691,7 @@ class KiteLiveOrderManager:
                                 quantity=qty_lots,
                                 product=prod,
                                 order_type=getattr(kite, "ORDER_TYPE_SLM", "SL-M"),
-                                trigger_price=sl_trigger,
+                                trigger_price=round(float(stop_loss)),
                                 validity=getattr(kite, "VALIDITY_DAY", "DAY"),
                                 tag=f"sl_{order_tag}"[:20],
                             ))
@@ -478,41 +722,87 @@ class KiteLiveOrderManager:
                 sl_error = "LIMIT entry still OPEN; place/confirm SL-M after fill"
 
             rec = {
-                "time": self._clock().isoformat(),
+                "time": self._clock().isoformat(), "mode": "LIVE",
                 "action": "OPENED" if fill["status"] == "COMPLETE" else "PLACED_OPEN",
-                "status": fill["status"],
-                "source": source,
-                "symbol": sym,
-                "tradingsymbol": tsym,
-                "side": norm_side,
-                "lots": qty_lots,
-                "order_type": otype,
+                "status": fill["status"], "source": source, "symbol": sym, "tradingsymbol": tsym,
+                "side": norm_side, "lots": qty_lots, "order_type": otype,
                 "limit_price": round(float(limit_price), 2) if limit_price else None,
-                "product": prod,
-                "order_id": entry_id,
-                "average_price": avg_px,
+                "product": prod, "order_id": entry_id, "average_price": avg_px,
                 "stop_loss": round(float(stop_loss), 2) if stop_loss else None,
                 "target": round(float(target), 2) if target else None,
-                "sl_order_id": sl_order_id,
-                "target_order_id": target_order_id,
-                "sl_error": sl_error,
-                "tag": order_tag,
+                "sl_order_id": sl_order_id, "target_order_id": target_order_id,
+                "sl_error": sl_error, "tag": order_tag,
             }
             self._record_action(rec)
             self.journal.record({"event": "LIVE_ORDER_OPENED", **rec})
             return rec
 
-    # ------------------------------------------------------------------ manual & auto close
-    def close_position(self, *, symbol: str | None = None, reason: str = "MANUAL_CLOSE") -> dict[str, Any]:
-        """Cancel all pending MCX orders (including SL-M) and close any live open position at market."""
+    # ------------------------------------------------------------------ mid-trade SL tighten (#1)
+    def modify_stop(self, new_stop: float, *, reason: str = "TRAIL") -> dict[str, Any] | None:
+        """Tighten the active protective SL-M stop (never loosens) in LIVE or PAPER_MIRROR mode."""
+        trig = round(float(new_stop))
+        if trig <= 0:
+            return None
         with self._lock:
             if not self.live_env_enabled:
-                raise RuntimeError("Live Kite orders are disabled (PAPER mode).")
+                if self._sim_pos is None:
+                    return None
+                side = self._sim_pos["side"]
+                sl = next((o for o in self._sim_orders if o["status"] == "TRIGGER PENDING" and o["order_type"] == "SL-M"), None)
+                if sl is None:
+                    return None
+                old = float(sl["trigger_price"])
+                tighter = (side == "LONG" and trig > old) or (side == "SHORT" and trig < old)
+                if not tighter:
+                    return None
+                sl["trigger_price"] = trig
+                sl["status_message"] = f"Paper SL-M tightened {old:.0f} -> {trig:.0f} ({reason})"
+                rec = {"time": self._clock().isoformat(), "mode": "PAPER_MIRROR", "action": "SL_MODIFIED",
+                       "order_id": sl["order_id"], "old_stop": old, "new_stop": trig, "reason": reason}
+                self._record_action(rec)
+                self.journal.record({"event": "LIVE_SL_MODIFIED", **rec})
+                return rec
+
+            if not self.data_feed.session.is_active:
+                return None
+            kite = self._kite()
+            positions = [p for p in self._broker_positions(kite) if p["quantity"] != 0]
+            if not positions:
+                return None
+            pos = positions[0]
+            sl = next(
+                (o for o in self._open_broker_orders(kite, pos["tradingsymbol"]) if o["order_type"] in ("SL-M", "SL")),
+                None,
+            )
+            if sl is None:
+                return None
+            old = float(sl["trigger_price"])
+            tighter = (pos["side"] == "LONG" and trig > old) or (pos["side"] == "SHORT" and trig < old)
+            if not tighter:
+                return None
+            kite.modify_order(variety=sl["variety"] or "regular", order_id=sl["order_id"], trigger_price=trig)
+            rec = {"time": self._clock().isoformat(), "mode": "LIVE", "action": "SL_MODIFIED",
+                   "order_id": sl["order_id"], "old_stop": old, "new_stop": trig, "reason": reason}
+            self._record_action(rec)
+            self.journal.record({"event": "LIVE_SL_MODIFIED", **rec})
+            return rec
+
+    # ------------------------------------------------------------------ manual & auto close
+    def close_position(self, *, symbol: str | None = None, reason: str = "MANUAL_CLOSE", ltp_hint: float | None = None) -> dict[str, Any]:
+        """Cancel all pending orders (including SL-M) and close any open position at market."""
+        with self._lock:
+            if not self.live_env_enabled:
+                ref_ltp = float(ltp_hint or 0.0) or (
+                    self._live_ltp_for(self._sim_pos["symbol"]) if self._sim_pos else self._live_ltp_for(self.symbol)
+                )
+                if self._sim_pos is not None and ref_ltp <= 0:
+                    ref_ltp = float(self._sim_pos["average_price"])
+                return self._sim_close_locked(ref_ltp, reason)
+
             kite = self._kite()
             sym = normalize_base_symbol(symbol) if symbol else None
             tsym_filter = self._active_tradingsymbol(sym) if sym else None
 
-            # 1. Cancel all pending open orders (SL-M / SL / LIMIT) FIRST so no stray order can flip us
             cancelled: list[str] = []
             cancel_errors: list[str] = []
             for o in self._open_broker_orders(kite, tsym_filter):
@@ -522,7 +812,6 @@ class KiteLiveOrderManager:
                 except Exception as exc:  # noqa: BLE001
                     cancel_errors.append(f"{o['order_id']}: {exc}")
 
-            # 2. Query actual net live position from Zerodha and flatten every non-zero crude position
             closed: list[dict[str, Any]] = []
             for p in self._broker_positions(kite, tsym_filter):
                 qty = int(p["quantity"])
@@ -553,6 +842,7 @@ class KiteLiveOrderManager:
 
             rec = {
                 "time": self._clock().isoformat(),
+                "mode": "LIVE",
                 "action": "CLOSED" if closed else ("ORDERS_CANCELLED" if cancelled else "ALREADY_FLAT"),
                 "reason": reason,
                 "cancelled_order_ids": cancelled,
@@ -564,10 +854,18 @@ class KiteLiveOrderManager:
             return rec
 
     def check_eod_flatten(self, now: datetime) -> dict[str, Any] | None:
-        """Auto-flatten any live broker position at/after `flatten_at` (default 22:50 IST)."""
-        if not self.live_env_enabled or not self.data_feed.session.is_active:
-            return None
+        """Auto-flatten any open position at/after `flatten_at` (default 22:50 IST)."""
         if now.astimezone(IST_TZ).time() < _hm(self.flatten_at):
+            return None
+        if not self.live_env_enabled:
+            with self._lock:
+                if self._sim_pos is not None or self._sim_open_orders():
+                    px = self._live_ltp_for(self._sim_pos["symbol"]) if self._sim_pos else 0.0
+                    if self._sim_pos and px <= 0:
+                        px = float(self._sim_pos["average_price"])
+                    return self._sim_close_locked(px, "EOD_FLATTEN")
+            return None
+        if not self.data_feed.session.is_active:
             return None
         try:
             kite = self._kite()
@@ -584,7 +882,7 @@ class KiteLiveOrderManager:
         ip_info = self.check_outbound_ip(force=refresh_ip)
         out: dict[str, Any] = {
             "live_env_enabled": self.live_env_enabled,
-            "mode": "LIVE" if self.live_env_enabled else "PAPER_ONLY",
+            "mode": "LIVE" if self.live_env_enabled else "PAPER_MIRROR",
             "lots": self.lots,
             "max_lots": self.max_lots_for(self.symbol),
             "max_lots_by_symbol": {"CRUDEOIL": MAX_LIVE_LOTS, "CRUDEOILM": self.max_mini_lots},
@@ -599,16 +897,26 @@ class KiteLiveOrderManager:
             "positions": [],
             "open_orders": [],
             "broker_orders": [],
+            "paper_realized_inr": self._sim_realized_inr if not self.live_env_enabled else None,
             "broker_error": None,
             "last_action": self._last_action,
             "recent_actions": self._recent_actions[:10],
             **ip_info,
         }
+        try:
+            out["tradingsymbol"] = self._active_tradingsymbol(self.symbol)
+        except Exception as exc:  # noqa: BLE001
+            out["broker_error"] = f"contract: {exc}"
+
+        if not self.live_env_enabled:
+            with self._lock:
+                out["positions"] = [dict(self._sim_pos)] if self._sim_pos is not None else []
+                clean_orders = [{k: v for k, v in o.items() if not k.startswith("_")} for o in self._sim_orders]
+                out["broker_orders"] = clean_orders
+                out["open_orders"] = [o for o in clean_orders if o["status"] in OPEN_ORDER_STATUSES]
+            return out
+
         if self.data_feed.session.is_active and self.data_feed.kite is not None:
-            try:
-                out["tradingsymbol"] = self._active_tradingsymbol(self.symbol)
-            except Exception as exc:  # noqa: BLE001
-                out["broker_error"] = f"contract: {exc}"
             try:
                 kite = self.data_feed.kite
                 out["positions"] = self._broker_positions(kite)
