@@ -190,8 +190,14 @@ class FeedIntegrationTests(unittest.TestCase):
         future = str(int((now + timedelta(hours=10)).timestamp()))
         sm = FakeSM(labels={EXPIRY_LABEL: past}, token="old_tok")
         sess = KiteSession(store=SecretManagerTokenStore("p", client=sm), clock=lambda: now)
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {}, clear=False):
-            feed = KiteDataFeed(api_key="k", api_secret="s", access_token="", cache_dir=tmp, session=sess)
+        empty_loader = SimpleNamespace(
+            load=lambda: SimpleNamespace(broker_api_key="k", broker_api_secret="s", broker_access_token="")
+        )
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"BROKER_ACCESS_TOKEN": ""}, clear=False):
+            feed = KiteDataFeed(
+                api_key="k", api_secret="s", access_token="", cache_dir=tmp,
+                session=sess, secret_loader=empty_loader,
+            )
             self.assertFalse(feed.session.is_active)
             # First reload finds expired token -> returns False
             self.assertFalse(feed.try_reload_session(min_interval_s=30.0))
