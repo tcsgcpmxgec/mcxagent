@@ -186,4 +186,31 @@ class CmvRunnerD5Tests(unittest.TestCase):
         self.assertAlmostEqual(float(pos.stop_loss), stop0)   # the stop did not trail; exits come from 15m closes
 
 
+
+class StrBodySwingTests(unittest.TestCase):
+    """STR_EXIT=body_swing inside the live rule-book runner: a 15m close through the body swing closes the trade."""
+
+    def test_close_through_the_swing_closes_the_str_trade(self) -> None:
+        from core import paper_trader
+        from rulebooks import signals as sg
+        from tests.test_rulebooks import make
+
+        rb, events, main, clock = make("str")
+        start = datetime.now(IST_TZ).replace(second=0, microsecond=0) - timedelta(hours=3)
+        bars = bars_from([(140, 130), (130, 110), (110, 100), (100, 105), (105, 145)], start)
+        with mock.patch.dict(os.environ, {"STR_EXIT": "body_swing", "BODY_SWING_ATR": "0.5", "D5_ENABLED": "false"}):
+            p = paper_trader.open_position(redis_client=rb.books["str"], journal=rb.o.journal, symbol="CRUDEOILM",
+                                           side="SHORT", ltp=100.0, stop_points=300.0, lots=3, atr=20.0,
+                                           bar_ts=bars[2].start.isoformat(), reason="test", context={"engine": "STR"},
+                                           strategy_tag="str|SHORT|test|90|80")
+            self.assertEqual(len(rb.positions("str", "CRUDEOILM")), 1)
+            rb._bars["CRUDEOILM"] = bars
+            rb._manage_str(p, 140.0, bars[-1].end)            # live price: no targets / trail, the far stop holds
+            self.assertEqual(len(rb.positions("str", "CRUDEOILM")), 1)
+            clock["now"] = bars[-1].end + timedelta(seconds=6)
+            rb._on_bar_str("CRUDEOILM", bars, sg.atr_series(bars), 145.0, clock["now"])
+        self.assertEqual(rb.positions("str", "CRUDEOILM"), [])
+        closed = rb.books["str"].list_closed_trades()
+        self.assertEqual(closed[-1]["exit_reason"], "BODY_SWING_EXIT")
+
 from datetime import timezone  # noqa: E402  (used by the runner tests above)
