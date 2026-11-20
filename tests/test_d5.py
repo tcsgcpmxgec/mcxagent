@@ -214,3 +214,37 @@ class StrBodySwingTests(unittest.TestCase):
         self.assertEqual(closed[-1]["exit_reason"], "BODY_SWING_EXIT")
 
 from datetime import timezone  # noqa: E402  (used by the runner tests above)
+
+
+class RejFilterTests(unittest.TestCase):
+    """REJ_FILTER: rejection only after a 2-4 ATR move against the trade from the open, stop >= 1 ATR away."""
+
+    def _day(self, open_, wick_bar, confirm_close):
+        from cmv.bars import Bar as B
+        t = datetime(2026, 11, 16, 11, 0, tzinfo=IST_TZ)
+        o, h, l, c = wick_bar
+        return [B(t, open_, open_ + 1, 95, 96, 15), B(t + timedelta(minutes=15), 96, 97, 85, 86, 15),
+                B(t + timedelta(minutes=30), o, h, l, c, 15),
+                B(t + timedelta(minutes=45), c, confirm_close + 2, c - 1, confirm_close, 15)]
+
+    def _sigs(self, day, env):
+        from rulebooks import signals as sg
+        with mock.patch.dict(os.environ, {"REJ_STOP_BUFFER_ATR": "0", **env}):
+            return [s.side for s in sg.rejection_signals(day, [10.0] * len(day))]
+
+    def test_off_keeps_the_live_rule(self) -> None:
+        day = self._day(125, (86, 87, 72, 80), 88)                        # 5.3 ATR fall from the open
+        self.assertEqual(self._sigs(day, {"REJ_FILTER": "false"}), ["LONG"])
+
+    def test_two_to_four_atr_against_passes(self) -> None:
+        day = self._day(100, (86, 87, 72, 80), 88)                        # 2.8 ATR fall, stop 71 -> 1.7 ATR risk
+        self.assertEqual(self._sigs(day, {"REJ_FILTER": "true"}), ["LONG"])
+
+    def test_runaway_move_is_skipped(self) -> None:
+        day = self._day(125, (86, 87, 72, 80), 88)                        # 5.3 ATR fall: a trend day
+        self.assertEqual(self._sigs(day, {"REJ_FILTER": "true"}), [])
+
+    def test_tight_stop_is_skipped(self) -> None:
+        day = self._day(100, (76, 78, 72, 77), 79)                        # stop 71 only 0.8 ATR from 79
+        self.assertEqual(self._sigs(day, {"REJ_FILTER": "false"}), ["LONG"])
+        self.assertEqual(self._sigs(day, {"REJ_FILTER": "true"}), [])

@@ -66,6 +66,27 @@ STR_5M_STRETCH_ATR = 3.0
 STR_TREND_FAST, STR_TREND_SLOW = 20, 60   # CMV's 15m trend (MA20 vs MA60 of the continuous 15m closes)
 
 
+def rej_filter_ok(side: str, day_open: float, dhi: float, dlo: float, close: float, stop: float, atr: float) -> bool:
+    """REJ_FILTER=true (owner 20 Nov 2026; default off): take a rejection only when the day has moved REJ_FILTER_MIN_ATR
+    (2) to REJ_FILTER_MAX_ATR (4) x ATR AGAINST the trade from today's open (a LONG after a fall of 2-4 ATR from the
+    open, a SHORT after a rise of 2-4 ATR) and the stop is at least REJ_FILTER_MIN_RISK_ATR (1) x ATR from the entry
+    close. Research scratch, 20 Nov: real MCX 74 sessions +982 -> +919 pts/lot on 38 instead of 72 trades (+24 vs +14
+    per trade); PROXY 6 months -65 -> +1,054; PROXY 2021-2026 -7,957 -> -199."""
+    if os.getenv("REJ_FILTER", "false").strip().lower() not in ("1", "true", "yes", "on"):
+        return True
+    if atr <= 0:
+        return False
+    try:
+        lo_k = float(os.getenv("REJ_FILTER_MIN_ATR", "2"))
+        hi_k = float(os.getenv("REJ_FILTER_MAX_ATR", "4"))
+        risk_k = float(os.getenv("REJ_FILTER_MIN_RISK_ATR", "1"))
+    except ValueError:
+        lo_k, hi_k, risk_k = 2.0, 4.0, 1.0
+    against = ((day_open - dlo) if side == "LONG" else (dhi - day_open)) / atr
+    risk = abs(close - stop) / atr
+    return lo_k <= against < hi_k and risk >= risk_k
+
+
 def rej_buffer() -> float:
     try:
         return max(0.0, float(os.getenv("REJ_STOP_BUFFER_ATR", "0.75") or 0))
@@ -130,6 +151,8 @@ def rejection_signals(day: Sequence[Bar], atrs: Sequence[float]) -> list[Signal]
                 if (side == "SHORT" and b.c < lvl) or (side == "LONG" and b.c > lvl):
                     buf = rej_buffer() * atrs[i]
                     stop = (dlo - 1 - buf) if side == "LONG" else (dhi + 1 + buf)
+                    if not rej_filter_ok(side, day[0].o, dhi, dlo, b.c, stop, atrs[i]):
+                        continue
                     out.append(Signal(side, stop, lvl, f"rejection: {armed[side][2]}; {b.start:%H:%M} closed {b.c:.0f} "
                                                        f"{'above' if side == 'LONG' else 'below'} {lvl:.0f}"))
     return out
