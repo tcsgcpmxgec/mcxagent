@@ -97,3 +97,29 @@ open): the filter was right on the 14:30 long. One day only.
 Runs: `python3 -m research.book_exits --hist ~/hist --out research/results/book_exits.json` (MCX, ~72 sessions) and
 `python3 -m research.book_exits --proxy ~/hist/PROXY_WTI_INR_5minute.parquet --start 2026-05-19 --out research/results/book_exits_proxy6m.json`
 (6 months on the PROXY). | ready |
+
+## 19 Nov full-session review (daily routine, 20 Nov; data from /api/v1/rulebooks/chart, untouched engine)
+Day: open 7659, high 7858 (19:30), low 7644 (17:00), close 7808; range 214 = ~5 ATR. India range 7659-7735 (76 pts,
+ATR fell to ~21) = quiet; Europe swept both sides (7644-7811) = whipsaw; US trended up to 7858 then chopped.
+Net: CMV -1,983.67 | SES -1,061.29 | REJ -851.41 | STR +212.66 | EIA no trade (Thursday) | VER no trade shown. Total -3,683.71.
+
+| Book | Side/lots | Entry | Stop | Exit | Pts | Rs | Best while open |
+|---|---|---|---|---|---|---|---|
+| CMV | S 4 | 7686 13:30 | 7730.9 | 7733 14:14 SL | -47 | -1,984 | +5 |
+| SES | L 1 | 7757 14:45 | 7658 | 7657 17:00 SL | -100 | -1,061 | +13 |
+| REJ | S 1 | 7730 16:30 | 7800.6 | 7809 18:24 SL | -79 | -851 | +86 (7644) |
+| STR 5m | S 1 / 2 | 7809 20:55 | 7858 | 7784 T1 / 7804 23:15 | +25 / +5 | +188 / +24 | +64 (7745) |
+
+Signals not taken: STR LONG 14:30 (+102 best) and 18:00 (+77): trend filter (MA20 < MA60); REJ LONG 17:15 (+139):
+REJ short still open (one position per book). book_exits one-day run (60 bars): REJ PROFIT_LOCK 1/0.5 +958/lot vs -920,
+reverse +586, trail 2 ATR +150; SES stop 0.5-1 ATR beyond the low -71 vs -1,061; STR without filter still -248 (filter
+right again). ONE DAY: not evidence.
+
+Supports: #4 / book exit study (REJ was +86 then a full stop), L1+E1 (CMV 4 lots on a quiet India range), #6 (SES stop
+at the day extreme, swept by 14 pts then +201 to the high), #10 (REJ stop filled 8 pts worse than 7800.6), #1 (STR
+stop stayed at 7858 after T1; 2 lots gave back +64 to +5), D1/D2 (SES long and REJ short open together 16:30-17:00).
+New, to discuss:
+- N1: REJ reverse on an opposite rejection while a REJ position is open (17:15 long blocked, +139 best). Already a
+  variant in research/book_exits.py; judge it on the --hist / --proxy runs, not this day.
+- N2: Data check: chart has no VER trades for 19 Nov and the watchdog still reads the CMV run (8 live trades); confirm
+  VER was off or idle on 19 Nov.
