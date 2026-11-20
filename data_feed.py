@@ -704,8 +704,13 @@ class KiteDataFeed:
         to_date: datetime | str | None = None,
         instrument_token: int | None = None,
         csv_path: str | Path | None = None,
+        continuous: bool | None = None,
     ) -> Any:
         """Fetch intraday 5-minute OHLCV+OI candles from Kite Connect with GCS/local CSV fallback.
+
+        For ``interval == "day"``, ``continuous`` defaults to ``True`` so MCX futures contract
+        rollovers preserve continuous multi-day history (falling back to ``continuous=False``
+        if Kite rejects continuous mode for the token).
 
         Returns a standardized DataFrame with columns:
             `["timestamp", "open", "high", "low", "close", "volume", "oi"]`
@@ -720,6 +725,7 @@ class KiteDataFeed:
         now_ist = datetime.now(IST_TZ)
         resolved_to = to_date or now_ist
         resolved_from = from_date or (now_ist - timedelta(days=5))
+        use_continuous = (str(interval).strip().lower() == "day") if continuous is None else bool(continuous)
 
         explicit_csv = csv_path is not None
         use_cache_fallback = explicit_csv or not live_only_mode()
@@ -735,15 +741,34 @@ class KiteDataFeed:
                     )
             else:
                 try:
-                    records = kite_retry.call(
-                        kite_client.historical_data,
-                        instrument_token=token,
-                        from_date=resolved_from,
-                        to_date=resolved_to,
-                        interval=interval,
-                        continuous=False,
-                        oi=True,
-                    )
+                    try:
+                        records = kite_retry.call(
+                            kite_client.historical_data,
+                            instrument_token=token,
+                            from_date=resolved_from,
+                            to_date=resolved_to,
+                            interval=interval,
+                            continuous=use_continuous,
+                            oi=True,
+                        )
+                    except Exception as cont_exc:
+                        if not use_continuous:
+                            raise
+                        logger.warning(
+                            "Kite historical_data continuous=True failed for %s (%s: %s); retrying continuous=False.",
+                            base_symbol,
+                            type(cont_exc).__name__,
+                            cont_exc,
+                        )
+                        records = kite_retry.call(
+                            kite_client.historical_data,
+                            instrument_token=token,
+                            from_date=resolved_from,
+                            to_date=resolved_to,
+                            interval=interval,
+                            continuous=False,
+                            oi=True,
+                        )
                     if records:
                         df = build_candle_dataframe(records)
                         if not live_only_mode():

@@ -81,6 +81,7 @@ class CtbConfig:
     allow_range_trades: bool = True
     require_htf_align: bool = True
     block_opposing_cluster: bool = True
+    block_counter_day: bool = False        # block entries opposing today's Day Trend (VWAP + 1H slope + PDC)
 
     # Session window (IST)
     entry_start: str = "09:30"
@@ -114,6 +115,7 @@ class CtbConfig:
             allow_range_trades=_bool("CTB_ALLOW_RANGE_TRADES", True),
             require_htf_align=_bool("CTB_REQUIRE_HTF_ALIGN", True),
             block_opposing_cluster=_bool("CTB_BLOCK_OPPOSING_CLUSTER", True),
+            block_counter_day=_bool("CTB_BLOCK_COUNTER_DAY", False),
             entry_start=os.getenv("CTB_ENTRY_START", "09:30").strip(),
             entry_end=os.getenv("CTB_ENTRY_END", "22:30").strip(),
             flatten_at=os.getenv("CTB_FLATTEN_AT", "23:15").strip(),

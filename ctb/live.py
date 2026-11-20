@@ -182,9 +182,9 @@ class CtbRunner:
                         reason=tag,
                     )
                     lo = getattr(self.o, "live_orders", None)
-                    if lo is not None and lo.auto_engine == "CTB":
+                    if lo is not None:
                         try:
-                            lo.modify_stop(new_stop, reason=f"CTB_{tag}")
+                            lo.try_auto_modify_stop("CTB", new_stop, reason=f"CTB_{tag}")
                         except Exception as exc:  # noqa: BLE001
                             logger.warning("Live/paper mirror SL modify (CTB) failed: %s", exc)
             if why:
@@ -197,9 +197,9 @@ class CtbRunner:
                     detail=f"CTB book: {why}",
                 )
                 lo = getattr(self.o, "live_orders", None)
-                if lo is not None and lo.auto_engine == "CTB":
+                if lo is not None:
                     try:
-                        lo.close_position(reason=f"AUTO_CTB_{exit_reason}", ltp_hint=ltp)
+                        lo.try_auto_close("CTB", reason=f"AUTO_CTB_{exit_reason}", ltp_hint=ltp)
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("Live/paper mirror close (CTB) failed: %s", exc)
                 self._last_exit_bar[sym] = _bar_end(now, self.cfg.timeframe_min)
@@ -323,11 +323,11 @@ class CtbRunner:
                 "time": ist.strftime("%H:%M:%S"),
             }
             lo = getattr(self.o, "live_orders", None)
-            if lo is not None and lo.auto_engine == "CTB":
+            if lo is not None:
                 try:
-                    lo.place_order(
-                        side=dec.side, lots=None, stop_loss=dec.stop, target=dec.target,
-                        source="AUTO_CTB", tag=f"ctb_{bars[-1].end:%H%M}", ltp_hint=ltp,
+                    lo.try_auto_entry(
+                        "CTB", side=dec.side, stop_loss=dec.stop, target=dec.target,
+                        tag=f"ctb_{bars[-1].end:%H%M}", ltp_hint=ltp,
                     )
                 except Exception as exc:  # noqa: BLE001 - never stop CTB paper book
                     logger.warning("Live/paper mirror auto-order (CTB) failed: %s", exc)

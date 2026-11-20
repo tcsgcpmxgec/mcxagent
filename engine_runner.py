@@ -394,11 +394,10 @@ class LiveEngineRunner:
                     new_stop, why = lk, f"profit lock: best {ot.best:.1f} -> stop {lk:.1f}"
                 if new_stop is not None:
                     paper_trader.move_stop(redis_client=rc, journal=self.journal, pos=p, new_stop=new_stop, ltp=ltp, reason=why)
-                    if self.live_orders.auto_engine == "CMV":
-                        try:
-                            self.live_orders.modify_stop(new_stop, reason="CMV_TRAIL")
-                        except Exception as exc:  # noqa: BLE001
-                            logger.warning("Live/paper mirror SL modify (CMV) failed: %s", exc)
+                    try:
+                        self.live_orders.try_auto_modify_stop("CMV", new_stop, reason="CMV_TRAIL")
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Live/paper mirror SL modify (CMV) failed: %s", exc)
         return out
 
     def _body_swing_exit(self, sym: str, bars: list[Bar], ltp: float) -> None:
@@ -415,11 +414,10 @@ class LiveEngineRunner:
                 paper_trader.close_position(redis_client=self.redis_client, journal=self.journal, pos=p, ltp=ltp,
                                             exit_reason="BODY_SWING_EXIT",
                                             detail=f"15m close {bars[-1].c:.1f} through the body swing {lvl:.1f}")
-                if self.live_orders.auto_engine == "CMV":
-                    try:
-                        self.live_orders.close_position(reason="AUTO_CMV_BODY_SWING", ltp_hint=ltp)
-                    except Exception as exc:  # noqa: BLE001
-                        logger.warning("Live/paper mirror close (CMV body_swing) failed: %s", exc)
+                try:
+                    self.live_orders.try_auto_close("CMV", reason="AUTO_CMV_BODY_SWING", ltp_hint=ltp)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Live/paper mirror close (CMV body_swing) failed: %s", exc)
 
     def _decide_bar(self, sym: str, pair: CurvePair, ltp: float, now: datetime, bar_end: datetime) -> dict[str, Any]:
         cfg = self.cfg
@@ -501,6 +499,14 @@ class LiveEngineRunner:
                         ctb_block = f"CMV_NO_CHOP_WICK: exhaustion in {dec.side} direction"
                     elif wall is not None:
                         ctb_block = f"CMV_NO_CHOP_WICK: opposing {wall.source} ({wall.touches} touches) at {wall.price:.1f}"
+            if not ctb_block and os.getenv("CMV_DAY_TREND", "false").strip().lower() in ("1", "true", "yes", "on"):
+                from core.day_trend import evaluate_day_trend
+
+                atr_v = float(dec.context.get("atr") or 0.0)
+                dt = evaluate_day_trend(bars, atr_v, days)
+                expected = "UP" if dec.side == "LONG" else "DOWN"
+                if dt.direction != expected:
+                    ctb_block = f"CMV_DAY_TREND: {dec.side} requires DAY={expected} ({dt.detail})"
             if ctb_block:
                 note = ctb_block
             else:
@@ -513,14 +519,13 @@ class LiveEngineRunner:
                                                       bar_ts=bar_ts, reason=dec.reason, context=dec.context,
                                                       target_atr=[] if body else cfg.target_levels())
                     note = f"opened {pos_.trade_id}" + (f" ({lots} of {dec.lots} lots: CMV_MAX_LOTS)" if lots < dec.lots else "")
-                    if self.live_orders.auto_engine == "CMV":
-                        try:
-                            self.live_orders.place_order(
-                                side=dec.side, lots=None, stop_loss=dec.stop, source="AUTO_CMV",
-                                tag=f"cmv_{bar_end:%H%M}", ltp_hint=ltp,
-                            )
-                        except Exception as exc:  # noqa: BLE001 - live/paper mirror error never stops paper book
-                            logger.warning("Live/paper mirror auto-order (CMV) failed: %s", exc)
+                    try:
+                        self.live_orders.try_auto_entry(
+                            "CMV", side=dec.side, stop_loss=dec.stop,
+                            tag=f"cmv_{bar_end:%H%M}", ltp_hint=ltp,
+                        )
+                    except Exception as exc:  # noqa: BLE001 - live/paper mirror error never stops paper book
+                        logger.warning("Live/paper mirror auto-order (CMV) failed: %s", exc)
                 else:
                     note = d5_why
         elif dec.action == "EXIT" and body:
@@ -529,11 +534,10 @@ class LiveEngineRunner:
             for p in positions:
                 paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp, exit_reason="SIGNAL_EXIT",
                                             detail=dec.reason)
-            if self.live_orders.auto_engine == "CMV":
-                try:
-                    self.live_orders.close_position(reason="AUTO_CMV_EXIT", ltp_hint=ltp)
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("Live/paper mirror auto-close (CMV) failed: %s", exc)
+            try:
+                self.live_orders.try_auto_close("CMV", reason="AUTO_CMV_EXIT", ltp_hint=ltp)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Live/paper mirror auto-close (CMV) failed: %s", exc)
             note = "closed"
         watch = dec.context.get("watch") or {}
         rec = {"event": "CMV_DECISION", "symbol": sym, "bar_start": bar_ts, "bar_end": bar_end.isoformat(),

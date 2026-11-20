@@ -377,12 +377,30 @@ def structure_signals_5m(day5: Sequence[Bar], day15: Sequence[Bar], atr15: float
     return out
 
 
-def structure_trend(bars: Sequence[Bar], fast: int = STR_TREND_FAST, slow: int = STR_TREND_SLOW) -> str | None:
-    """'UP' / 'DOWN' from MA fast vs MA slow of the continuous 15m closes (CMV's trend); None without enough history."""
+def structure_trend(
+    bars: Sequence[Bar],
+    fast: int = STR_TREND_FAST,
+    slow: int = STR_TREND_SLOW,
+    *,
+    close_align: bool | None = None,
+) -> str | None:
+    """'UP' / 'DOWN' from MA fast vs MA slow of the continuous 15m closes (CMV's trend); None without enough history.
+
+    When ``STR_CLOSE_ALIGN=true`` (or ``close_align=True``), also requires the latest close to sit on the trend side
+    of MA fast (``close > MA20 > MA60`` for UP, ``close < MA20 < MA60`` for DOWN), eliminating stale-crossover entries.
+    """
     if len(bars) < slow:
         return None
     cl = [b.c for b in bars[-slow:]]
     f, s_ = sum(cl[-fast:]) / fast, sum(cl) / slow
+    req_close = (
+        os.getenv("STR_CLOSE_ALIGN", "false").strip().lower() in ("1", "true", "yes", "on")
+        if close_align is None
+        else bool(close_align)
+    )
+    if req_close:
+        c = cl[-1]
+        return "UP" if c > f > s_ else "DOWN" if c < f < s_ else None
     return "UP" if f > s_ else "DOWN" if f < s_ else None
 
 

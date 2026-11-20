@@ -132,11 +132,13 @@
             </select>
             <select id="live-auto-engine" class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white">
               <option value="NONE">Auto: OFF (Manual)</option>
-              <option value="REJ">Auto: REJ</option>
-              <option value="SES">Auto: SES</option>
-              <option value="CMV">Auto: CMV</option>
-              <option value="STR">Auto: STR</option>
-              <option value="CTB">Auto: CTB</option>
+              <option value="AUTO_ALL">Auto: ALL (SES &gt; STR &gt; REJ &gt; CTB)</option>
+              <option value="AUTO_ALL_5">Auto: ALL 5 (+CMV)</option>
+              <option value="SES">Auto: SES only</option>
+              <option value="STR">Auto: STR only</option>
+              <option value="REJ">Auto: REJ only</option>
+              <option value="CTB">Auto: CTB only</option>
+              <option value="CMV">Auto: CMV only</option>
             </select>
             <button onclick="saveLiveConfig()" class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold">Save</button>
           </div>
@@ -1020,8 +1022,9 @@
         }
 
         const openPos = (d.positions || []).filter((p) => Number(p.quantity) !== 0);
+        const ownerTag = d.active_owner_engine ? (' <span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-[10px]">' + esc(d.active_owner_engine) + '</span>') : '';
         document.getElementById('live-broker-pos').innerHTML = openPos.length
-          ? openPos.map((p) => '<div class="flex justify-between"><span>' + esc(p.tradingsymbol) + ' <b>' + esc(p.side) + ' ' + Math.abs(p.quantity) + 'L</b> (' + esc(p.product) + ') @ ' + num(p.average_price, 1) + '</span><span class="' + tone(p.pnl) + '">P&amp;L ' + money(p.pnl) + '</span></div>').join('')
+          ? openPos.map((p) => '<div class="flex justify-between"><span>' + esc(p.tradingsymbol) + ' <b>' + esc(p.side) + ' ' + Math.abs(p.quantity) + 'L</b> (' + esc(p.product) + ') @ ' + num(p.average_price, 1) + ownerTag + '</span><span class="' + tone(p.pnl) + '">P&amp;L ' + money(p.pnl) + '</span></div>').join('')
           : '<span class="text-slate-500">Flat — no open live MCX crude position.</span>';
 
         const ords = d.open_orders || [];

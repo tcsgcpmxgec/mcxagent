@@ -138,7 +138,8 @@ class RuleBooks:
             idx = [i for i, b in enumerate(bars) if b.start.astimezone(IST_TZ).date() == today]
             day = [bars[i] for i in idx]
             atrs = [atrs_all[i] for i in idx]
-            for book in self.books:
+            _priority = {"ses": 0, "str": 1, "rej": 2, "eia": 3}
+            for book in sorted(self.books, key=lambda b: _priority.get(b, 99)):
                 try:
                     self._on_bar(book, sym, day, atrs, ltp, now)
                 except Exception as exc:  # noqa: BLE001 - one book must never stop the other or CMV
@@ -367,9 +368,9 @@ class RuleBooks:
             paper_trader.move_stop(redis_client=rc, journal=self.o.journal, pos=p, new_stop=trail, ltp=ltp,
                                    reason=f"Structure break book: trail {sg_mod.STR_TRAIL_ATR:g} ATR behind best {best:.1f}")
             lo = getattr(self.o, "live_orders", None)
-            if lo is not None and lo.auto_engine == "STR":
+            if lo is not None:
                 try:
-                    lo.modify_stop(trail, reason="STR_TRAIL")
+                    lo.try_auto_modify_stop("STR", trail, reason="STR_TRAIL")
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Live/paper mirror SL modify (STR) failed: %s", exc)
 
@@ -400,9 +401,9 @@ class RuleBooks:
                                 f"15m close {bars15[-1].c:.1f} through the body swing {lvl:.1f}", now)
                     self._decision("str", sym, day[-1], "EXIT", f"body-swing exit: close through {lvl:.1f}", side=p.side, ltp=ltp)
                     lo = getattr(self.o, "live_orders", None)
-                    if lo is not None and lo.auto_engine == "STR":
+                    if lo is not None:
                         try:
-                            lo.close_position(reason="AUTO_STR_BODY_SWING", ltp_hint=ltp)
+                            lo.try_auto_close("STR", reason="AUTO_STR_BODY_SWING", ltp_hint=ltp)
                         except Exception as exc:  # noqa: BLE001
                             logger.warning("Live/paper mirror close (STR body_swing) failed: %s", exc)
         sigs = [(s, f"{s.key:%H%M}") for s in sg_mod.structure_signals(day, atrs)]
@@ -444,9 +445,9 @@ class RuleBooks:
             self._close("str", p, ltp, "REVERSE", f"runner closed: opposite structure break ({opp[0][0].why})", now)
             self._decision("str", sym, bar, "EXIT", "runner closed on the opposite structure break", side=p.side, ltp=ltp)
             lo = getattr(self.o, "live_orders", None)
-            if lo is not None and lo.auto_engine == "STR":
+            if lo is not None:
                 try:
-                    lo.close_position(reason="AUTO_STR_REVERSE", ltp_hint=ltp)
+                    lo.try_auto_close("STR", reason="AUTO_STR_REVERSE", ltp_hint=ltp)
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Live/paper mirror close (STR reverse) failed: %s", exc)
             sigs = opp
@@ -493,10 +494,10 @@ class RuleBooks:
                        f"{float(p.stop_loss):.1f}, T1 {t1:.0f}, T2 {t2:.0f}, runner trails {sg_mod.STR_TRAIL_ATR:g} ATR",
                        side=s.side, trade_id=p.trade_id, stop=float(p.stop_loss), ltp=ltp)
         lo = getattr(self.o, "live_orders", None)
-        if lo is not None and lo.auto_engine == "STR":
+        if lo is not None:
             try:
-                lo.place_order(
-                    side=s.side, lots=None, stop_loss=float(p.stop_loss), source="AUTO_STR",
+                lo.try_auto_entry(
+                    "STR", side=s.side, stop_loss=float(p.stop_loss),
                     tag=f"str_{bar.end:%H%M}", ltp_hint=ltp,
                 )
             except Exception as exc:  # noqa: BLE001
@@ -520,9 +521,9 @@ class RuleBooks:
                 self._close(book, p, ltp, "CANDLE_EXIT", why, now)
                 self._decision(book, sym, bar, "EXIT", why, side=p.side, ltp=ltp)
                 lo = getattr(self.o, "live_orders", None)
-                if lo is not None and lo.auto_engine == "SES":
+                if lo is not None:
                     try:
-                        lo.close_position(reason="AUTO_SES_CANDLE_EXIT", ltp_hint=ltp)
+                        lo.try_auto_close("SES", reason="AUTO_SES_CANDLE_EXIT", ltp_hint=ltp)
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("Live/paper mirror close (SES) failed: %s", exc)
                 pos = []
@@ -539,9 +540,9 @@ class RuleBooks:
                             self._close(book, p, ltp, "TRAILING_STOP", f"target T{n} reached; new stop {new:.1f} already "
                                                                        f"crossed at {ltp:.1f}", now)
                             lo_mgr = getattr(self.o, "live_orders", None)
-                            if lo_mgr is not None and lo_mgr.auto_engine == "SES":
+                            if lo_mgr is not None:
                                 try:
-                                    lo_mgr.close_position(reason="AUTO_SES_TRAIL", ltp_hint=ltp)
+                                    lo_mgr.try_auto_close("SES", reason="AUTO_SES_TRAIL", ltp_hint=ltp)
                                 except Exception as exc:  # noqa: BLE001
                                     logger.warning("Live/paper mirror close (SES trail) failed: %s", exc)
                             pos = []
@@ -555,9 +556,9 @@ class RuleBooks:
                                                           f"T{n + 1} {lvl + sg * (n + 1) * step:.0f}")
                             self._decision(book, sym, bar, "TARGET", f"T{n} reached, stop -> {new:.1f}", side=p.side)
                             lo_mgr = getattr(self.o, "live_orders", None)
-                            if lo_mgr is not None and lo_mgr.auto_engine == "SES":
+                            if lo_mgr is not None:
                                 try:
-                                    lo_mgr.modify_stop(round(new, 2), reason=f"SES_T{n}")
+                                    lo_mgr.try_auto_modify_stop("SES", round(new, 2), reason=f"SES_T{n}")
                                 except Exception as exc:  # noqa: BLE001
                                     logger.warning("Live/paper mirror SL modify (SES) failed: %s", exc)
         if pos:
@@ -626,10 +627,10 @@ class RuleBooks:
         self._decision(book, sym, bar, "ENTER", f"{s.why} | {s.side} {self.lots} lot(s) at ~{ltp:.1f}, stop {s.stop:.1f}{tgt}",
                        side=s.side, trade_id=p.trade_id, stop=s.stop, ltp=ltp)
         lo = getattr(self.o, "live_orders", None)
-        if lo is not None and lo.auto_engine == book.upper():
+        if lo is not None:
             try:
-                lo.place_order(
-                    side=s.side, lots=None, stop_loss=s.stop, source=f"AUTO_{book.upper()}",
+                lo.try_auto_entry(
+                    book.upper(), side=s.side, stop_loss=s.stop,
                     tag=f"{book}_{bar.end:%H%M}", ltp_hint=ltp,
                 )
             except Exception as exc:  # noqa: BLE001 - live/paper mirror error never stops paper book

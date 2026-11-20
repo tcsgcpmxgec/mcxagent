@@ -319,6 +319,11 @@ def on_bar(
         return CtbDecision("NONE", "", "", f"no candlestick signal ({struct.detail})", **common)
 
     levels = build_levels(bars15, atr_val, htf, struct, cfg)
+    day_tr = None
+    if cfg.block_counter_day:
+        from core.day_trend import evaluate_day_trend
+
+        day_tr = evaluate_day_trend(bars15, atr_val, daily_bars)
     bar = bars15[-1]
     side_counts = trades_today_by_side or {}
     cap = cfg.capital_inr if capital is None else capital
@@ -331,6 +336,17 @@ def on_bar(
             last_skip = CtbDecision(
                 "SKIP", sig.side, sig.pattern,
                 f"max {cfg.max_trades_per_side_per_day} {sig.side} trades/day reached",
+                **common,
+            )
+            continue
+
+        if day_tr is not None and (
+            (sig.side == "LONG" and day_tr.direction == "DOWN")
+            or (sig.side == "SHORT" and day_tr.direction == "UP")
+        ):
+            last_skip = CtbDecision(
+                "SKIP", sig.side, sig.pattern,
+                f"CTB_BLOCK_COUNTER_DAY: {sig.side} opposes {day_tr.detail}",
                 **common,
             )
             continue

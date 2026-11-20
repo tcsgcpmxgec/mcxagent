@@ -37,7 +37,9 @@ logger = logging.getLogger("mcxagent.live_orders")
 MAX_LIVE_LOTS: Final[int] = 1          # hard cap for standard CRUDEOIL (100 bbl = Rs 100/pt)
 DEFAULT_MAX_MINI_LOTS: Final[int] = 10  # default cap for CRUDEOILM (10 bbl = Rs 10/pt; 10 mini = 1 standard)
 ALLOWED_SYMBOLS: Final[frozenset[str]] = frozenset({"CRUDEOIL", "CRUDEOILM"})
-ALLOWED_AUTO_ENGINES: Final[frozenset[str]] = frozenset({"NONE", "CMV", "REJ", "SES", "STR", "CTB"})
+AUTO_ALL_ENGINES: Final[tuple[str, ...]] = ("SES", "STR", "REJ", "CTB")
+AUTO_ALL_5_ENGINES: Final[tuple[str, ...]] = ("SES", "STR", "REJ", "CTB", "CMV")
+ALLOWED_AUTO_ENGINES: Final[frozenset[str]] = frozenset({"NONE", "AUTO_ALL", "AUTO_ALL_5", "CMV", "REJ", "SES", "STR", "CTB"})
 ALLOWED_PRODUCTS: Final[frozenset[str]] = frozenset({"MIS", "NRML"})
 ALLOWED_ORDER_TYPES: Final[frozenset[str]] = frozenset({"MARKET", "LIMIT"})
 OPEN_ORDER_STATUSES: Final[frozenset[str]] = frozenset({
@@ -116,6 +118,7 @@ class KiteLiveOrderManager:
         self._cached_ip: tuple[float, str | None] = (0.0, None)
         self._last_action: dict[str, Any] | None = None
         self._recent_actions: list[dict[str, Any]] = []
+        self._active_owner_engine: str | None = None
 
         # Paper Mirror broker state (used ONLY when live_env_enabled is False)
         self._sim_seq: int = 0
@@ -129,6 +132,103 @@ class KiteLiveOrderManager:
         """Hard cap per contract: CRUDEOIL (100 bbl) = 1 lot max; CRUDEOILM (10 bbl) = up to max_mini_lots."""
         sym = normalize_base_symbol(symbol)
         return MAX_LIVE_LOTS if sym == "CRUDEOIL" else self.max_mini_lots
+
+    @staticmethod
+    def _owner_from_source(source: str) -> str:
+        s = (source or "MANUAL").strip().upper()
+        if s.startswith("AUTO_"):
+            return s[5:] or "MANUAL"
+        return s or "MANUAL"
+
+    def accepts_entry(self, engine: str) -> bool:
+        """Return True if `engine` is allowed to open a live/paper-mirror trade under `auto_engine`."""
+        eng = (engine or "").strip().upper()
+        if not eng or self.auto_engine == "NONE":
+            return False
+        if self.auto_engine == "AUTO_ALL":
+            return eng in AUTO_ALL_ENGINES
+        if self.auto_engine == "AUTO_ALL_5":
+            return eng in AUTO_ALL_5_ENGINES
+        return self.auto_engine == eng
+
+    def owns_active_position(self, engine: str) -> bool:
+        """Return True iff `engine` owns the active 1-slot trade (so other engines never alter its SL/exit)."""
+        eng = (engine or "").strip().upper()
+        if not self.accepts_entry(eng):
+            return False
+        owner = self._active_owner_engine
+        if owner is not None:
+            return owner == eng
+        # Single-engine mode fallback across restarts before owner tag is re-synced
+        return self.auto_engine == eng
+
+    def _has_active_position_or_entry(self) -> bool:
+        if not self.live_env_enabled:
+            with self._lock:
+                if self._sim_pos is not None and self._sim_pos.get("quantity", 0) != 0:
+                    return True
+                return any(
+                    o["status"] in OPEN_ORDER_STATUSES and o["order_type"] == "LIMIT" and not str(o.get("tag", "")).startswith("tp_")
+                    for o in self._sim_orders
+                )
+        if not self.data_feed.session.is_active or self.data_feed.kite is None:
+            return False
+        try:
+            kite = self._kite()
+            has_open = any(p["quantity"] != 0 for p in self._broker_positions(kite))
+            if not has_open:
+                self._active_owner_engine = None
+            return has_open
+        except Exception:  # noqa: BLE001
+            return False
+
+    def try_auto_entry(
+        self,
+        engine: str,
+        *,
+        side: str,
+        stop_loss: float | None = None,
+        target: float | None = None,
+        tag: str | None = None,
+        ltp_hint: float | None = None,
+    ) -> dict[str, Any] | None:
+        """1-slot auto-entry router: opens if accepted & flat, else logs LIVE_SLOT_BUSY cleanly."""
+        eng = (engine or "").strip().upper()
+        if not self.accepts_entry(eng):
+            return None
+        if self._has_active_position_or_entry():
+            self.journal.record({
+                "event": "LIVE_SLOT_BUSY",
+                "mode": "LIVE" if self.live_env_enabled else "PAPER_MIRROR",
+                "auto_engine": self.auto_engine,
+                "requesting_engine": eng,
+                "owner_engine": self._active_owner_engine,
+                "side": side,
+                "symbol": self.symbol,
+                "tag": tag,
+            })
+            return None
+        return self.place_order(
+            side=side,
+            lots=None,
+            stop_loss=stop_loss,
+            target=target,
+            source=f"AUTO_{eng}",
+            tag=tag,
+            ltp_hint=ltp_hint,
+        )
+
+    def try_auto_modify_stop(self, engine: str, new_stop: float, *, reason: str = "TRAIL") -> dict[str, Any] | None:
+        """Tighten SL-M only if `engine` owns the currently active 1-slot trade."""
+        if not self.owns_active_position(engine):
+            return None
+        return self.modify_stop(new_stop, reason=reason)
+
+    def try_auto_close(self, engine: str, *, reason: str, ltp_hint: float | None = None) -> dict[str, Any] | None:
+        """Close the active 1-slot trade only if `engine` opened it."""
+        if not self.owns_active_position(engine):
+            return None
+        return self.close_position(reason=reason, ltp_hint=ltp_hint)
 
     # ------------------------------------------------------------------ config & IP
     def check_outbound_ip(self, *, force: bool = False) -> dict[str, Any]:
@@ -422,9 +522,10 @@ class KiteLiveOrderManager:
             closed.append({
                 "tradingsymbol": p["tradingsymbol"], "closed_side": p["side"], "quantity": lots,
                 "order_id": exit_id, "status": "COMPLETE", "average_price": fill,
-                "net_inr": net, "message": f"Paper mirror {reason}",
+                "net_inr": net, "owner_engine": p.get("owner_engine"), "message": f"Paper mirror {reason}",
             })
             self._sim_pos = None
+        self._active_owner_engine = None
         self._sim_orders = self._sim_orders[:30]
         rec = {
             "time": self._clock().isoformat(),
@@ -461,10 +562,13 @@ class KiteLiveOrderManager:
                                 o["filled_quantity"] = o["quantity"]
                                 o["status_message"] = "Paper mirror LIMIT filled"
                                 qty_s = o["quantity"] if side == "LONG" else -o["quantity"]
+                                owner_eng = o.get("_owner_engine", "MANUAL")
+                                self._active_owner_engine = owner_eng
                                 self._sim_pos = {
                                     "symbol": o.get("_symbol", self.symbol), "tradingsymbol": o["tradingsymbol"],
                                     "exchange": "MCX", "product": o["product"], "quantity": qty_s,
                                     "side": side, "average_price": lim, "last_price": ltp, "pnl": 0.0,
+                                    "owner_engine": owner_eng,
                                 }
                                 self._sim_place_brackets(self._sim_pos, o.get("_stop_loss"), o.get("_target"), o["tag"])
                                 break
@@ -571,6 +675,7 @@ class KiteLiveOrderManager:
                     raise RuntimeError("No live LTP available yet for paper market fill (use LIMIT or wait for Kite tick).")
                 entry_id = self._next_sim_id()
                 sg = 1.0 if norm_side == "LONG" else -1.0
+                owner_eng = self._owner_from_source(source)
                 if otype == "MARKET":
                     avg_px = round(ref_ltp + sg * PAPER_SLIPPAGE_PTS, 2)
                     self._sim_orders.insert(0, {
@@ -581,10 +686,12 @@ class KiteLiveOrderManager:
                         "status_message": f"Paper mirror {source}",
                         "order_timestamp": self._clock().isoformat(), "tag": order_tag,
                     })
+                    self._active_owner_engine = owner_eng
                     self._sim_pos = {
                         "symbol": sym, "tradingsymbol": tsym, "exchange": "MCX", "product": prod,
                         "quantity": qty_lots if norm_side == "LONG" else -qty_lots,
                         "side": norm_side, "average_price": avg_px, "last_price": ref_ltp, "pnl": 0.0,
+                        "owner_engine": owner_eng,
                     }
                     sl_id, tgt_id, sl_err = self._sim_place_brackets(self._sim_pos, stop_loss, target, order_tag)
                     st_val, act_val = "COMPLETE", "OPENED"
@@ -598,6 +705,7 @@ class KiteLiveOrderManager:
                         "status_message": f"Paper mirror LIMIT resting @ {lim}",
                         "order_timestamp": self._clock().isoformat(), "tag": order_tag,
                         "_symbol": sym, "_stop_loss": stop_loss, "_target": target,
+                        "_owner_engine": owner_eng,
                     })
                     avg_px, sl_id, tgt_id = 0.0, None, None
                     sl_err = "LIMIT entry OPEN; SL-M arms automatically on fill" if stop_loss else None
@@ -721,10 +829,12 @@ class KiteLiveOrderManager:
             elif stop_loss is not None and stop_loss > 0:
                 sl_error = "LIMIT entry still OPEN; place/confirm SL-M after fill"
 
+            self._active_owner_engine = self._owner_from_source(source)
             rec = {
                 "time": self._clock().isoformat(), "mode": "LIVE",
                 "action": "OPENED" if fill["status"] == "COMPLETE" else "PLACED_OPEN",
-                "status": fill["status"], "source": source, "symbol": sym, "tradingsymbol": tsym,
+                "status": fill["status"], "source": source, "owner_engine": self._active_owner_engine,
+                "symbol": sym, "tradingsymbol": tsym,
                 "side": norm_side, "lots": qty_lots, "order_type": otype,
                 "limit_price": round(float(limit_price), 2) if limit_price else None,
                 "product": prod, "order_id": entry_id, "average_price": avg_px,
@@ -840,6 +950,7 @@ class KiteLiveOrderManager:
                     "message": fill.get("status_message", ""),
                 })
 
+            self._active_owner_engine = None
             rec = {
                 "time": self._clock().isoformat(),
                 "mode": "LIVE",
@@ -889,6 +1000,7 @@ class KiteLiveOrderManager:
             "symbol": self.symbol,
             "product": self.product,
             "auto_engine": self.auto_engine,
+            "active_owner_engine": self._active_owner_engine,
             "flatten_at": self.flatten_at,
             "max_daily_loss_inr": self.max_daily_loss_inr,
             "kill_switch": risk_limits.kill_switch_on(),
@@ -920,6 +1032,9 @@ class KiteLiveOrderManager:
             try:
                 kite = self.data_feed.kite
                 out["positions"] = self._broker_positions(kite)
+                if not any(p["quantity"] != 0 for p in out["positions"]):
+                    self._active_owner_engine = None
+                    out["active_owner_engine"] = None
                 all_orders = self._all_broker_orders(kite)
                 out["broker_orders"] = all_orders
                 out["open_orders"] = [o for o in all_orders if o["status"] in OPEN_ORDER_STATUSES]
