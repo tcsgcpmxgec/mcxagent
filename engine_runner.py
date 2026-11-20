@@ -35,12 +35,14 @@ from cmv.ticks import PriceStream
 from ver.live import VerRunner
 from ai.gem_engine import GemEngine
 from ai.shadow import AiShadow
+from ctb.live import CtbRunner
 from rulebooks.live import RuleBooks
 from core import body_swing, book_exit, d5, paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
 from core.freshness import IST_TZ, parse_timestamp
 from core.journal import DecisionJournal
+from core.live_orders import KiteLiveOrderManager
 from core.news import NewsFeed
 from data_feed import KiteDataFeed, NoLiveDataError
 from services.redis_client import INITIAL_PAPER_CAPITAL_INR, MemorystoreRedisClient
@@ -156,6 +158,12 @@ class LiveEngineRunner:
         if self.gem.enabled:
             self.journal.add_listener(self.gem.on_journal)
         self.rules = RuleBooks(self)  # rejection + session breakout paper books; RULEBOOKS_ENABLED turns them on
+        self.ctb = CtbRunner(self)    # Candlestick Trading Bible paper book; CTB_ENABLED=true turns it on
+        self.live_orders = KiteLiveOrderManager(
+            data_feed=self.data_feed,
+            journal=self.journal,
+            clock=lambda: self._clock().astimezone(IST_TZ),
+        )
 
     # ------------------------------------------------------------------ helpers
     def _blocked(self, sym: str, status: str, reason: str) -> dict[str, Any]:
@@ -203,12 +211,34 @@ class LiveEngineRunner:
             self.journal.flush()
             self._last_flush = time.monotonic()
 
+    def on_session_activated(self) -> None:
+        """Clear stale contract/daily caches and reset WebSocket stream after a fresh Kite login."""
+        self._pairs.clear()
+        self._daily.clear()
+        self._last_blocked.clear()
+        self.stream.reset_for_new_session()
+
     # ------------------------------------------------------------------ one symbol
     async def evaluate_symbol(self, sym: str) -> dict[str, Any]:
         now = self._clock()
         ist = now.astimezone(IST_TZ)
         if self.respect_market_hours and not is_mcx_market_open(now):
+            # Pre-market login check (Mon-Fri 08:15-09:00 IST): attempt Secret Manager reload
+            # and trigger the one-time expiry alert 45 min before MCX opens so 09:00-09:30 bars are not missed.
+            if ist.weekday() < 5 and (8 * 60 + 15) <= (ist.hour * 60 + ist.minute) < 9 * 60:
+                if not self.data_feed.session.is_active:
+                    reload_fn = getattr(self.data_feed, "try_reload_session", None)
+                    reloaded = await asyncio.to_thread(reload_fn) if callable(reload_fn) else False
+                    if reloaded:
+                        self.on_session_activated()
+                    else:
+                        self.data_feed.session.check_expiry()
             return self._blocked(sym, STATUS_MARKET_CLOSED, "outside MCX trading hours")
+        if not self.data_feed.session.is_active:
+            reload_fn = getattr(self.data_feed, "try_reload_session", None)
+            reloaded = await asyncio.to_thread(reload_fn) if callable(reload_fn) else False
+            if reloaded:
+                self.on_session_activated()
         if not self.data_feed.session.is_active:
             return self._blocked(sym, STATUS_SESSION_EXPIRED,
                                  f"Kite session is {self.data_feed.session.state.value}; log in to resume")
@@ -256,6 +286,18 @@ class LiveEngineRunner:
             except Exception as exc:  # noqa: BLE001 - the rule books must never stop CMV
                 logger.warning("rule books error for %s: %s", sym, exc)
                 rules_rep = {"error": f"{type(exc).__name__}: {exc}"[:200]}
+        ctb_rep: dict[str, Any] = {}
+        if self.ctb.enabled:
+            try:
+                ctb_rep = await asyncio.to_thread(self.ctb.on_cycle, sym, pair, ltp, now)
+            except Exception as exc:  # noqa: BLE001 - the CTB book must never stop CMV
+                logger.warning("CTB engine error for %s: %s", sym, exc)
+                ctb_rep = {"error": f"{type(exc).__name__}: {exc}"[:200]}
+        if self.live_orders.live_env_enabled:
+            try:
+                await asyncio.to_thread(self.live_orders.check_eod_flatten, now)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Live order EOD flatten check error: %s", exc)
 
         rep = self.state.last_reports.get(sym, {})
         bar_end = last_bar_end(now, self.cfg.timeframe_min)
@@ -272,7 +314,7 @@ class LiveEngineRunner:
         rep = {**rep, "symbol": sym, "status": "OK", "status_reason": "", "ltp": ltp, "m2_ltp": m2_ltp,
                "live_spread": live_spread, "price_source": source, "m1": pair.m1.tradingsymbol,
                "m2": pair.m2.tradingsymbol if pair.m2 else None, "timestamp": now.isoformat(),
-               "auto_closed_trades": closed_ids, "ver": ver_rep, "gem": gem_rep, "rules": rules_rep}
+               "auto_closed_trades": closed_ids, "ver": ver_rep, "gem": gem_rep, "rules": rules_rep, "ctb": ctb_rep}
         self.state.last_reports[sym] = rep
         try:
             self.feed.observe(sym, ltp=ltp, view=rep, why=str(rep.get("reason") or ""))
@@ -415,6 +457,14 @@ class LiveEngineRunner:
                                                   bar_ts=bar_ts, reason=dec.reason, context=dec.context,
                                                   target_atr=[] if body else cfg.target_levels())
                 note = f"opened {pos_.trade_id}" + (f" ({lots} of {dec.lots} lots: CMV_MAX_LOTS)" if lots < dec.lots else "")
+                if self.live_orders.live_env_enabled and self.live_orders.auto_engine == "CMV":
+                    try:
+                        self.live_orders.place_order(
+                            side=dec.side, lots=None, stop_loss=dec.stop, source="AUTO_CMV",
+                            tag=f"cmv_{bar_end:%H%M}",
+                        )
+                    except Exception as exc:  # noqa: BLE001 - live order error never stops paper book
+                        logger.warning("Live auto-order (CMV) failed: %s", exc)
             else:
                 note = d5_why
         elif dec.action == "EXIT" and body:
@@ -423,6 +473,11 @@ class LiveEngineRunner:
             for p in positions:
                 paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp, exit_reason="SIGNAL_EXIT",
                                             detail=dec.reason)
+            if self.live_orders.live_env_enabled and self.live_orders.auto_engine == "CMV":
+                try:
+                    self.live_orders.close_position(reason="AUTO_CMV_EXIT")
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Live auto-close (CMV) failed: %s", exc)
             note = "closed"
         watch = dec.context.get("watch") or {}
         rec = {"event": "CMV_DECISION", "symbol": sym, "bar_start": bar_ts, "bar_end": bar_end.isoformat(),

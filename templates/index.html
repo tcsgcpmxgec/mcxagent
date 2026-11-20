@@ -76,6 +76,10 @@
   </div>
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <div id="kite-auth-banner" class="hidden rounded-xl border px-4 py-2.5 text-xs font-mono flex items-center justify-between gap-3">
+      <span id="kite-auth-banner-text"></span>
+      <button onclick="document.getElementById('kite-auth-banner').classList.add('hidden')" class="opacity-70 hover:opacity-100">✕</button>
+    </div>
     <!-- 1. State -->
     <section id="state-banner" class="rounded-xl border border-slate-700 bg-slate-900/80 p-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -93,6 +97,108 @@
         </div>
       </div>
       <div id="gates" class="mt-3 flex flex-wrap gap-2 text-[11px] font-mono"></div>
+    </section>
+
+    <!-- 1b. Live Kite Order Panel (CRUDEOIL 1 Lot / CRUDEOILM Mini Custom Lots + Manual Order + Status + Manual Close) -->
+    <section id="live-order-panel" class="rounded-xl border border-slate-700 bg-slate-900/85 p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-bold text-white">Live Kite Order</h2>
+          <span id="live-mode-badge" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-800 text-slate-300 border border-slate-600">PAPER ONLY</span>
+          <span id="live-size-badge" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">CRUDEOIL · 1 LOT (100 bbl · ₹100/pt)</span>
+          <span id="live-contract-badge" class="text-[11px] font-mono text-slate-400"></span>
+        </div>
+        <div class="flex items-center gap-2 text-[11px] font-mono">
+          <span id="live-ip-status" class="text-slate-400">Static IP: checking...</span>
+          <button onclick="checkLiveEgressIp()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">Check IP</button>
+          <button onclick="refreshLiveOrders()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">Sync Broker</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        <div class="lg:col-span-5 bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-2">
+          <div class="text-[11px] font-mono text-slate-400">Contract, Lot Size &amp; Auto-Trade Settings (Admin Key Required)</div>
+          <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <select id="live-symbol" onchange="syncLiveLotUi()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white">
+              <option value="CRUDEOIL">CRUDEOIL (100 bbl, max 1L)</option>
+              <option value="CRUDEOILM">CRUDEOILM Mini (10 bbl, 1-10L)</option>
+            </select>
+            <label class="flex items-center gap-1 text-slate-300">Lots
+              <input id="live-lots" type="number" min="1" max="1" value="1" oninput="syncLiveLotUi()" class="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white text-center" />
+            </label>
+            <select id="live-product" class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white">
+              <option value="MIS">MIS</option>
+              <option value="NRML">NRML</option>
+            </select>
+            <select id="live-auto-engine" class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white">
+              <option value="NONE">Auto: OFF (Manual)</option>
+              <option value="REJ">Auto: REJ</option>
+              <option value="SES">Auto: SES</option>
+              <option value="CMV">Auto: CMV</option>
+              <option value="STR">Auto: STR</option>
+              <option value="CTB">Auto: CTB</option>
+            </select>
+            <button onclick="saveLiveConfig()" class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold">Save</button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-2">
+          <div class="text-[11px] font-mono text-slate-400">Manual Order Maker &amp; Emergency Close (Real Kite MCX Order when LIVE_TRADING_ENABLED=true)</div>
+          <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <select id="live-order-type" onchange="syncLiveOrderTypeUi()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white">
+              <option value="MARKET">MARKET</option>
+              <option value="LIMIT">LIMIT</option>
+            </select>
+            <input id="live-limit-input" type="number" step="1" placeholder="Limit price" disabled class="w-28 bg-slate-900/50 border border-slate-800 rounded px-2 py-1.5 text-slate-500" />
+            <input id="live-sl-input" type="number" step="1" placeholder="Stop Loss (SL-M)" class="w-32 bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white" />
+            <input id="live-tgt-input" type="number" step="1" placeholder="Target (optional)" class="w-32 bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs font-mono pt-0.5">
+            <button id="btn-live-buy" onclick="placeLiveOrder('LONG')" class="px-3.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">BUY 1 LOT</button>
+            <button id="btn-live-sell" onclick="placeLiveOrder('SHORT')" class="px-3.5 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold">SELL 1 LOT</button>
+            <button onclick="closeLiveOrderNow()" class="ml-auto px-4 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold border border-amber-400">CLOSE LIVE ORDER NOW</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5">
+          <div class="text-[11px] text-slate-400 mb-1">Live Broker Position (from Kite)</div>
+          <div id="live-broker-pos" class="text-slate-300">Flat — no open live MCX crude position.</div>
+        </div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5">
+          <div class="text-[11px] text-slate-400 mb-1">Pending Broker SL / Open Orders</div>
+          <div id="live-broker-orders" class="text-slate-300">No pending SL / open orders.</div>
+        </div>
+      </div>
+
+      <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2.5">
+        <div class="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1.5">
+          <span>Live Order Status &amp; Today's Kite Orders</span>
+          <span id="live-order-count">0 orders</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-[11px] font-mono">
+            <thead class="text-slate-500 border-b border-slate-800">
+              <tr>
+                <th class="py-1 pr-2">Time</th>
+                <th class="py-1 pr-2">Order ID</th>
+                <th class="py-1 pr-2">Contract</th>
+                <th class="py-1 pr-2">Side</th>
+                <th class="py-1 pr-2">Type</th>
+                <th class="py-1 pr-2 text-right">Lots</th>
+                <th class="py-1 pr-2 text-right">Price / Trig</th>
+                <th class="py-1 pr-2">Status</th>
+                <th class="py-1">Message</th>
+              </tr>
+            </thead>
+            <tbody id="live-orders-tbody" class="divide-y divide-slate-800/60 text-slate-300">
+              <tr><td colspan="9" class="py-2 text-slate-500">No live orders yet today.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div id="live-order-msg" class="text-xs font-mono text-slate-400"></div>
     </section>
 
     <!-- 2. Live CMV chart -->
@@ -838,16 +944,231 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshAll(); });
     window.addEventListener('focus', () => { if (Date.now() - lastFresh > 6000) refreshAll(); });
 
-    async function refreshAll() {
-      await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus(), refreshChart(), refreshBacktest(), refreshWatchdog(), refreshRb()]);
+    let liveMaxBySym = { CRUDEOIL: 1, CRUDEOILM: 10 };
+
+    function syncLiveLotUi() {
+      const sym = document.getElementById('live-symbol').value || 'CRUDEOIL';
+      const cap = Number(liveMaxBySym[sym] || (sym === 'CRUDEOIL' ? 1 : 10));
+      const lotsEl = document.getElementById('live-lots');
+      lotsEl.max = String(cap);
+      lotsEl.disabled = cap <= 1;
+      let lots = parseInt(lotsEl.value || '1', 10);
+      if (isNaN(lots) || lots < 1) lots = 1;
+      if (lots > cap) lots = cap;
+      lotsEl.value = String(lots);
+      const bblPerLot = sym === 'CRUDEOIL' ? 100 : 10;
+      const totalBbl = lots * bblPerLot;
+      document.getElementById('live-size-badge').textContent = sym + ' · ' + lots + ' LOT' + (lots > 1 ? 'S' : '') + ' (' + totalBbl + ' bbl · ₹' + totalBbl + '/pt · max ' + cap + 'L)';
+      document.getElementById('btn-live-buy').textContent = 'BUY ' + lots + ' LOT' + (lots > 1 ? 'S' : '');
+      document.getElementById('btn-live-sell').textContent = 'SELL ' + lots + ' LOT' + (lots > 1 ? 'S' : '');
     }
 
-    if (window.location.search.includes('request_token=')) window.history.replaceState({}, document.title, window.location.pathname);
+    function syncLiveOrderTypeUi() {
+      const otype = document.getElementById('live-order-type').value;
+      const lim = document.getElementById('live-limit-input');
+      const isLim = otype === 'LIMIT';
+      lim.disabled = !isLim;
+      lim.className = isLim
+        ? 'w-28 bg-slate-900 border border-sky-500/60 rounded px-2 py-1.5 text-white'
+        : 'w-28 bg-slate-900/50 border border-slate-800 rounded px-2 py-1.5 text-slate-500';
+      if (!isLim) lim.value = '';
+    }
+
+    function statusBadgeCls(st) {
+      const s = String(st || '').toUpperCase();
+      if (s === 'COMPLETE' || s === 'OPENED' || s === 'CLOSED') return 'text-emerald-300 font-bold';
+      if (s.includes('REJECT') || s.includes('CANCEL') || s.includes('FAIL')) return 'text-rose-400 font-bold';
+      return 'text-amber-300 font-bold';
+    }
+
+    async function refreshLiveOrders() {
+      try {
+        const d = await (await fetch('/api/live/status')).json();
+        if (d.max_lots_by_symbol) liveMaxBySym = d.max_lots_by_symbol;
+        const badge = document.getElementById('live-mode-badge');
+        if (d.live_env_enabled) {
+          badge.textContent = d.auto_engine && d.auto_engine !== 'NONE' ? ('LIVE ARMED: ' + d.auto_engine) : 'LIVE MANUAL READY';
+          badge.className = 'px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        } else {
+          badge.textContent = 'PAPER ONLY (LIVE OFF)';
+          badge.className = 'px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-800 text-slate-300 border border-slate-600';
+        }
+        document.getElementById('live-contract-badge').textContent = d.tradingsymbol ? ('Contract: ' + d.tradingsymbol + ' • Flatten ' + (d.flatten_at || '22:50')) : ('Symbol: ' + (d.symbol || 'CRUDEOIL'));
+        const symEl = document.getElementById('live-symbol');
+        const lotsEl = document.getElementById('live-lots');
+        const prodEl = document.getElementById('live-product');
+        const engEl = document.getElementById('live-auto-engine');
+        if (document.activeElement !== symEl && d.symbol) symEl.value = d.symbol;
+        if (document.activeElement !== lotsEl && d.lots) lotsEl.value = String(d.lots);
+        if (document.activeElement !== prodEl && d.product) prodEl.value = d.product;
+        if (document.activeElement !== engEl && d.auto_engine) engEl.value = d.auto_engine;
+        syncLiveLotUi();
+
+        const ipEl = document.getElementById('live-ip-status');
+        if (d.static_ip_verified === true) {
+          ipEl.textContent = 'Static IP OK: ' + d.outbound_ip;
+          ipEl.className = 'text-emerald-300';
+        } else if (d.static_ip_verified === false) {
+          ipEl.textContent = 'IP MISMATCH: ' + (d.outbound_ip || '?') + ' != ' + d.expected_static_ip;
+          ipEl.className = 'text-rose-400 font-bold';
+        } else {
+          ipEl.textContent = 'Outbound IP: ' + (d.outbound_ip || 'unknown') + ' (set KITE_STATIC_IP)';
+          ipEl.className = 'text-amber-300';
+        }
+
+        const openPos = (d.positions || []).filter((p) => Number(p.quantity) !== 0);
+        document.getElementById('live-broker-pos').innerHTML = openPos.length
+          ? openPos.map((p) => '<div class="flex justify-between"><span>' + esc(p.tradingsymbol) + ' <b>' + esc(p.side) + ' ' + Math.abs(p.quantity) + 'L</b> (' + esc(p.product) + ') @ ' + num(p.average_price, 1) + '</span><span class="' + tone(p.pnl) + '">P&amp;L ' + money(p.pnl) + '</span></div>').join('')
+          : '<span class="text-slate-500">Flat — no open live MCX crude position.</span>';
+
+        const ords = d.open_orders || [];
+        document.getElementById('live-broker-orders').innerHTML = ords.length
+          ? ords.map((o) => '<div>' + esc(o.tradingsymbol) + ' ' + esc(o.transaction_type) + ' ' + esc(o.order_type) + ' qty=' + esc(o.quantity) + ' trig=' + num(o.trigger_price, 1) + ' [' + esc(o.status) + '] #' + esc(o.order_id) + '</div>').join('')
+          : '<span class="text-slate-500">No pending SL / open orders.</span>';
+
+        const brokerOrders = d.broker_orders || [];
+        const actions = d.recent_actions || [];
+        const rowsHtml = brokerOrders.length
+          ? brokerOrders.map((o) => {
+              const px = o.average_price > 0 ? num(o.average_price, 1) : (o.trigger_price > 0 ? 'T:' + num(o.trigger_price, 1) : num(o.price, 1));
+              const ts = (o.order_timestamp || '').slice(11, 19) || '--';
+              return '<tr><td class="py-1 pr-2 text-slate-400">' + esc(ts) + '</td><td class="py-1 pr-2">' + esc(o.order_id) + '</td><td class="py-1 pr-2">' + esc(o.tradingsymbol) + '</td><td class="py-1 pr-2 ' + (o.transaction_type === 'BUY' ? 'text-emerald-300' : 'text-rose-300') + '">' + esc(o.transaction_type) + '</td><td class="py-1 pr-2">' + esc(o.order_type) + '</td><td class="py-1 pr-2 text-right">' + esc(o.quantity) + '</td><td class="py-1 pr-2 text-right">' + esc(px) + '</td><td class="py-1 pr-2 ' + statusBadgeCls(o.status) + '">' + esc(o.status) + '</td><td class="py-1 text-slate-400">' + esc(o.status_message || o.tag || '') + '</td></tr>';
+            }).join('')
+          : actions.length
+            ? actions.map((a) => {
+                const ts = (a.time || '').slice(11, 19) || '--';
+                const px = a.average_price ? num(a.average_price, 1) : (a.limit_price ? num(a.limit_price, 1) : '--');
+                return '<tr><td class="py-1 pr-2 text-slate-400">' + esc(ts) + '</td><td class="py-1 pr-2">' + esc(a.order_id || '--') + '</td><td class="py-1 pr-2">' + esc(a.tradingsymbol || a.symbol || '--') + '</td><td class="py-1 pr-2">' + esc(a.side || a.action || '--') + '</td><td class="py-1 pr-2">' + esc(a.order_type || a.source || '--') + '</td><td class="py-1 pr-2 text-right">' + esc(a.lots || '--') + '</td><td class="py-1 pr-2 text-right">' + esc(px) + '</td><td class="py-1 pr-2 ' + statusBadgeCls(a.status || a.action) + '">' + esc(a.status || a.action || '--') + '</td><td class="py-1 text-slate-400">' + esc(a.message || a.sl_error || a.reason || '') + '</td></tr>';
+              }).join('')
+            : '<tr><td colspan="9" class="py-2 text-slate-500">No live orders yet today.</td></tr>';
+        document.getElementById('live-orders-tbody').innerHTML = rowsHtml;
+        document.getElementById('live-order-count').textContent = (brokerOrders.length || actions.length) + ' order(s)';
+
+        if (d.broker_error) {
+          const m = document.getElementById('live-order-msg');
+          m.textContent = 'Broker sync note: ' + d.broker_error;
+          m.className = 'text-xs font-mono text-amber-300';
+        }
+      } catch (err) { console.error('Live status error:', err); }
+    }
+
+    async function checkLiveEgressIp() {
+      const m = document.getElementById('live-order-msg');
+      m.textContent = 'Checking Cloud Run outbound IP...';
+      m.className = 'text-xs font-mono text-sky-300';
+      try {
+        const d = await (await fetch('/api/live/egress-ip')).json();
+        m.textContent = 'Outbound IP: ' + (d.outbound_ip || 'unavailable') + ' — ' + (d.note || '');
+        m.className = d.static_ip_verified === false ? 'text-xs font-mono text-rose-400' : 'text-xs font-mono text-emerald-300';
+        await refreshLiveOrders();
+      } catch (err) { m.textContent = 'IP check failed: ' + err; m.className = 'text-xs font-mono text-rose-400'; }
+    }
+
+    async function saveLiveConfig() {
+      const m = document.getElementById('live-order-msg');
+      syncLiveLotUi();
+      const payload = {
+        symbol: document.getElementById('live-symbol').value,
+        lots: parseInt(document.getElementById('live-lots').value || '1', 10),
+        product: document.getElementById('live-product').value,
+        auto_engine: document.getElementById('live-auto-engine').value,
+      };
+      if (payload.auto_engine !== 'NONE' && !window.confirm('Arm LIVE auto-trading for engine ' + payload.auto_engine + ' on ' + payload.symbol + ' (' + payload.lots + ' lot(s), ' + payload.product + ')?')) return;
+      try {
+        const res = await fetch('/api/live/config', { method: 'POST', headers: adminHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(payload) });
+        const d = await res.json();
+        if (res.status === 401 || res.status === 403) { try { sessionStorage.removeItem('adminKey'); } catch (e) {} }
+        if (!res.ok) { m.textContent = 'Config error: ' + (d.detail || res.status); m.className = 'text-xs font-mono text-rose-400'; return; }
+        m.textContent = 'Saved: ' + d.symbol + ' ' + d.lots + ' lot(s) ' + d.product + ' | Auto=' + d.auto_engine;
+        m.className = 'text-xs font-mono text-emerald-300';
+        await refreshLiveOrders();
+      } catch (err) { m.textContent = 'Save failed: ' + err; m.className = 'text-xs font-mono text-rose-400'; }
+    }
+
+    async function placeLiveOrder(side) {
+      const m = document.getElementById('live-order-msg');
+      syncLiveLotUi();
+      const symbol = document.getElementById('live-symbol').value;
+      const lots = parseInt(document.getElementById('live-lots').value || '1', 10);
+      const product = document.getElementById('live-product').value;
+      const order_type = document.getElementById('live-order-type').value;
+      const limRaw = document.getElementById('live-limit-input').value.trim();
+      const limit_price = (order_type === 'LIMIT' && limRaw) ? Number(limRaw) : null;
+      const slRaw = document.getElementById('live-sl-input').value.trim();
+      const stop_loss = slRaw ? Number(slRaw) : null;
+      const tgtRaw = document.getElementById('live-tgt-input').value.trim();
+      const target = tgtRaw ? Number(tgtRaw) : null;
+      if (order_type === 'LIMIT' && (!limit_price || limit_price <= 0)) {
+        m.textContent = 'Enter a valid Limit price for LIMIT orders.';
+        m.className = 'text-xs font-mono text-rose-400';
+        return;
+      }
+      const desc = side + ' ' + lots + ' LOT(S) ' + symbol + ' (' + product + ', ' + order_type + (limit_price ? ' @ ' + limit_price : '') + ')' + (stop_loss ? ' | SL-M @ ' + stop_loss : ' | NO SL') + (target ? ' | TGT @ ' + target : '');
+      if (!window.confirm('PLACE REAL KITE ORDER?\n' + desc)) return;
+      m.textContent = 'Sending ' + desc + ' to Zerodha Kite...';
+      m.className = 'text-xs font-mono text-sky-300';
+      try {
+        const res = await fetch('/api/live/order', {
+          method: 'POST',
+          headers: adminHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ side, lots, symbol, product, order_type, limit_price, stop_loss, target }),
+        });
+        const d = await res.json();
+        if (res.status === 401 || res.status === 403) { try { sessionStorage.removeItem('adminKey'); } catch (e) {} }
+        if (!res.ok) { m.textContent = 'Order blocked/rejected: ' + (d.detail || res.status); m.className = 'text-xs font-mono text-rose-400'; await refreshLiveOrders(); return; }
+        m.textContent = (d.status || d.action) + ': ' + d.tradingsymbol + ' ' + d.side + ' ' + d.lots + 'L @ ' + (d.average_price || d.limit_price || '--') + ' (order #' + d.order_id + (d.sl_order_id ? ', SL-M #' + d.sl_order_id : '') + (d.target_order_id ? ', TGT #' + d.target_order_id : '') + (d.sl_error ? ' | NOTE: ' + d.sl_error : '') + ')';
+        m.className = d.sl_error ? 'text-xs font-mono text-amber-300' : 'text-xs font-mono text-emerald-300';
+        await refreshLiveOrders();
+      } catch (err) { m.textContent = 'Order request failed: ' + err; m.className = 'text-xs font-mono text-rose-400'; }
+    }
+
+    async function closeLiveOrderNow() {
+      const m = document.getElementById('live-order-msg');
+      if (!window.confirm('EMERGENCY CLOSE: Cancel all pending MCX crude SL/orders and MARKET-CLOSE any open live Kite position NOW?')) return;
+      m.textContent = 'Cancelling pending orders & closing live Kite position...';
+      m.className = 'text-xs font-mono text-amber-300';
+      try {
+        const res = await fetch('/api/live/close', {
+          method: 'POST',
+          headers: adminHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ reason: 'MANUAL_CLOSE' }),
+        });
+        const d = await res.json();
+        if (res.status === 401 || res.status === 403) { try { sessionStorage.removeItem('adminKey'); } catch (e) {} }
+        if (!res.ok) { m.textContent = 'Close error: ' + (d.detail || res.status); m.className = 'text-xs font-mono text-rose-400'; return; }
+        const nClosed = (d.closed_positions || []).length;
+        const nCanc = (d.cancelled_order_ids || []).length;
+        m.textContent = d.action + ': cancelled ' + nCanc + ' order(s), closed ' + nClosed + ' position(s).';
+        m.className = 'text-xs font-mono text-emerald-300';
+        await refreshLiveOrders();
+      } catch (err) { m.textContent = 'Close request failed: ' + err; m.className = 'text-xs font-mono text-rose-400'; }
+    }
+
+    async function refreshAll() {
+      await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus(), refreshLiveOrders(), refreshChart(), refreshBacktest(), refreshWatchdog(), refreshRb()]);
+    }
+
+    (function handleKiteRedirectBanner() {
+      const params = new URLSearchParams(window.location.search);
+      const banner = document.getElementById('kite-auth-banner');
+      const txt = document.getElementById('kite-auth-banner-text');
+      if (params.get('kite_connected') === '1') {
+        banner.className = 'rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-200 px-4 py-2.5 text-xs font-mono flex items-center justify-between gap-3';
+        txt.textContent = 'Zerodha Kite session connected and live feed activated.';
+      } else if (params.get('kite_error')) {
+        banner.className = 'rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-200 px-4 py-2.5 text-xs font-mono flex items-center justify-between gap-3';
+        txt.textContent = 'Kite login failed: ' + params.get('kite_error') + ' — click Kite Login to retry.';
+      }
+      if (params.has('request_token') || params.has('kite_connected') || params.has('kite_error')) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    })();
     refreshAll();
     setInterval(refreshToday, 5000);
     setInterval(refreshChart, 5000);
     setInterval(refreshFeed, 5000);
     setInterval(refreshLedger, 15000);
+    setInterval(refreshLiveOrders, 15000);
     setInterval(refreshKiteStatus, 30000);
     setInterval(refreshWatchdog, 60000);
     setInterval(() => refreshRb(true), 5000);

@@ -1,0 +1,441 @@
+{
+  "url": "https://mcxagent-quant-council-yxknk7qqaq-el.a.run.app",
+  "days": [
+    "2026-11-16",
+    "2026-11-17",
+    "2026-11-18",
+    "2026-11-19",
+    "2026-11-20"
+  ],
+  "eval_days": [
+    "2026-11-17",
+    "2026-11-18",
+    "2026-11-19",
+    "2026-11-20"
+  ],
+  "live_books": {
+    "CMV": {
+      "fills": 12,
+      "wins": 8,
+      "win_rate": 66.7,
+      "pts_sum": 174.0,
+      "net_inr": -3525.4
+    },
+    "EIA": {
+      "fills": 1,
+      "wins": 1,
+      "win_rate": 100.0,
+      "pts_sum": 122.0,
+      "net_inr": 1158.6
+    },
+    "REJ": {
+      "fills": 3,
+      "wins": 0,
+      "win_rate": 0.0,
+      "pts_sum": -212.0,
+      "net_inr": -2304.1
+    },
+    "SES": {
+      "fills": 2,
+      "wins": 1,
+      "win_rate": 50.0,
+      "pts_sum": -21.0,
+      "net_inr": -332.4
+    },
+    "STR": {
+      "fills": 3,
+      "wins": 2,
+      "win_rate": 66.7,
+      "pts_sum": -32.0,
+      "net_inr": -1736.2
+    },
+    "VER": {
+      "fills": 4,
+      "wins": 0,
+      "win_rate": 0.0,
+      "pts_sum": -146.0,
+      "net_inr": -1705.7
+    }
+  },
+  "ctb": {
+    "ctb_default": {
+      "period": "2026-11-17..2026-11-20",
+      "mid": "2026-11-18",
+      "capital_inr": 40000.0,
+      "overall": {
+        "trades": 1,
+        "wins": 0,
+        "win_rate": 0.0,
+        "gross_inr": -590.0,
+        "net_inr": -651.5,
+        "pts_sum": -59.0,
+        "pf": 0.0,
+        "max_dd_inr": 651.5,
+        "avg_net_inr": -651.5
+      },
+      "h1": {
+        "trades": 1,
+        "wins": 0,
+        "win_rate": 0.0,
+        "gross_inr": -590.0,
+        "net_inr": -651.5,
+        "pts_sum": -59.0,
+        "pf": 0.0,
+        "max_dd_inr": 651.5,
+        "avg_net_inr": -651.5
+      },
+      "h2": {
+        "trades": 0,
+        "wins": 0,
+        "win_rate": 0.0,
+        "gross_inr": 0.0,
+        "net_inr": 0.0,
+        "pts_sum": 0.0,
+        "pf": 0.0,
+        "max_dd_inr": 0.0,
+        "avg_net_inr": 0.0
+      },
+      "by_pattern": {
+        "ENGULFING": {
+          "trades": 1,
+          "wins": 0,
+          "win_rate": 0.0,
+          "gross_inr": -590.0,
+          "net_inr": -651.5,
+          "pts_sum": -59.0,
+          "pf": 0.0,
+          "max_dd_inr": 651.5,
+          "avg_net_inr": -651.5
+        }
+      },
+      "exits": {
+        "STOP": 1
+      },
+      "trades": [
+        {
+          "opened": "2026-11-18 14:15",
+          "closed": "2026-11-18 15:15",
+          "date": "2026-11-18",
+          "side": "SHORT",
+          "pattern": "ENGULFING",
+          "lots": 1,
+          "entry": 7758.0,
+          "stop": 7816.0,
+          "target": 7616.5,
+          "exit": 7817.0,
+          "pts": -59.0,
+          "gross_inr": -590.0,
+          "cost_inr": 61.5,
+          "net_inr": -651.5,
+          "reason": "STOP",
+          "regime": "TREND_DOWN",
+          "stage": "RETRACEMENT",
+          "htf_bias": "DOWN",
+          "rr_planned": 2.5,
+          "confluence": [
+            "ROLE_REVERSAL",
+            "WICK_CLUSTER",
+            "TREND_ALIGN",
+            "EMA_21",
+            "FIB_50_618",
+            "HTF_ALIGN"
+          ]
+        }
+      ]
+    },
+    "ctb_engulf_fakey": {
+      "period": "2026-11-17..2026-11-20",
+      "mid": "2026-11-18",
+      "capital_inr": 40000.0,
+      "overall": {
+        "trades": 1,
+        "wins": 0,
+        "win_rate": 0.0,
+        "gross_inr": -590.0,
+        "net_inr": -651.5,
+        "pts_sum": -59.0,
+        "pf": 0.0,
+        "max_dd_inr": 651.5,
+        "avg_net_inr": -651.5
+      },
+      "h1": {
+        "trades": 1,
+        "wins": 0,
+        "win_rate": 0.0,
+        "gross_inr": -590.0,
+        "net_inr": -651.5,
+        "pts_sum": -59.0,
+        "pf": 0.0,
+        "max_dd_inr": 651.5,
+        "avg_net_inr": -651.5
+      },
+      "h2": {
+        "trades": 0,
+        "wins": 0,
+        "win_rate": 0.0,
+        "gross_inr": 0.0,
+        "net_inr": 0.0,
+        "pts_sum": 0.0,
+        "pf": 0.0,
+        "max_dd_inr": 0.0,
+        "avg_net_inr": 0.0
+      },
+      "by_pattern": {
+        "ENGULFING": {
+          "trades": 1,
+          "wins": 0,
+          "win_rate": 0.0,
+          "gross_inr": -590.0,
+          "net_inr": -651.5,
+          "pts_sum": -59.0,
+          "pf": 0.0,
+          "max_dd_inr": 651.5,
+          "avg_net_inr": -651.5
+        }
+      },
+      "exits": {
+        "STOP": 1
+      },
+      "trades": [
+        {
+          "opened": "2026-11-18 14:15",
+          "closed": "2026-11-18 15:15",
+          "date": "2026-11-18",
+          "side": "SHORT",
+          "pattern": "ENGULFING",
+          "lots": 1,
+          "entry": 7758.0,
+          "stop": 7816.0,
+          "target": 7616.5,
+          "exit": 7817.0,
+          "pts": -59.0,
+          "gross_inr": -590.0,
+          "cost_inr": 61.5,
+          "net_inr": -651.5,
+          "reason": "STOP",
+          "regime": "TREND_DOWN",
+          "stage": "RETRACEMENT",
+          "htf_bias": "DOWN",
+          "rr_planned": 2.5,
+          "confluence": [
+            "ROLE_REVERSAL",
+            "WICK_CLUSTER",
+            "TREND_ALIGN",
+            "EMA_21",
+            "FIB_50_618",
+            "HTF_ALIGN"
+          ]
+        }
+      ]
+    },
+    "ctb_unconfirmed_pin": {
+      "period": "2026-11-17..2026-11-20",
+      "mid": "2026-11-18",
+      "capital_inr": 40000.0,
+      "overall": {
+        "trades": 2,
+        "wins": 1,
+        "win_rate": 50.0,
+        "gross_inr": 294.0,
+        "net_inr": 155.8,
+        "pts_sum": -14.8,
+        "pf": 1.24,
+        "max_dd_inr": 651.5,
+        "avg_net_inr": 77.9
+      },
+      "h1": {
+        "trades": 2,
+        "wins": 1,
+        "win_rate": 50.0,
+        "gross_inr": 294.0,
+        "net_inr": 155.8,
+        "pts_sum": -14.8,
+        "pf": 1.24,
+        "max_dd_inr": 651.5,
+        "avg_net_inr": 77.9
+      },
+      "h2": {
+        "trades": 0,
+        "wins": 0,
+        "win_rate": 0.0,
+        "gross_inr": 0.0,
+        "net_inr": 0.0,
+        "pts_sum": 0.0,
+        "pf": 0.0,
+        "max_dd_inr": 0.0,
+        "avg_net_inr": 0.0
+      },
+      "by_pattern": {
+        "ENGULFING": {
+          "trades": 1,
+          "wins": 0,
+          "win_rate": 0.0,
+          "gross_inr": -590.0,
+          "net_inr": -651.5,
+          "pts_sum": -59.0,
+          "pf": 0.0,
+          "max_dd_inr": 651.5,
+          "avg_net_inr": -651.5
+        },
+        "PIN_BAR": {
+          "trades": 1,
+          "wins": 1,
+          "win_rate": 100.0,
+          "gross_inr": 884.0,
+          "net_inr": 807.3,
+          "pts_sum": 44.2,
+          "pf": 99.0,
+          "max_dd_inr": 0.0,
+          "avg_net_inr": 807.3
+        }
+      },
+      "exits": {
+        "TARGET": 1,
+        "STOP": 1
+      },
+      "trades": [
+        {
+          "opened": "2026-11-17 20:00",
+          "closed": "2026-11-17 21:00",
+          "date": "2026-11-17",
+          "side": "SHORT",
+          "pattern": "PIN_BAR",
+          "lots": 2,
+          "entry": 8051.0,
+          "stop": 8073.0,
+          "target": 8005.8,
+          "exit": 8006.8,
+          "pts": 44.2,
+          "gross_inr": 884.0,
+          "cost_inr": 76.7,
+          "net_inr": 807.3,
+          "reason": "TARGET",
+          "regime": "TREND_UP",
+          "stage": "EXHAUSTION",
+          "htf_bias": "NEUTRAL",
+          "rr_planned": 2.2,
+          "confluence": [
+            "ROLE_REVERSAL",
+            "WICK_CLUSTER",
+            "COUNTER_AT_MAJOR",
+            "STRONG_COLOR"
+          ]
+        },
+        {
+          "opened": "2026-11-18 14:15",
+          "closed": "2026-11-18 15:15",
+          "date": "2026-11-18",
+          "side": "SHORT",
+          "pattern": "ENGULFING",
+          "lots": 1,
+          "entry": 7758.0,
+          "stop": 7816.0,
+          "target": 7616.5,
+          "exit": 7817.0,
+          "pts": -59.0,
+          "gross_inr": -590.0,
+          "cost_inr": 61.5,
+          "net_inr": -651.5,
+          "reason": "STOP",
+          "regime": "TREND_DOWN",
+          "stage": "RETRACEMENT",
+          "htf_bias": "DOWN",
+          "rr_planned": 2.5,
+          "confluence": [
+            "ROLE_REVERSAL",
+            "WICK_CLUSTER",
+            "TREND_ALIGN",
+            "EMA_21",
+            "FIB_50_618",
+            "HTF_ALIGN"
+          ]
+        }
+      ]
+    },
+    "ctb_be_1R": {
+      "period": "2026-11-17..2026-11-20",
+      "mid": "2026-11-18",
+      "capital_inr": 40000.0,
+      "overall": {
+        "trades": 1,
+        "wins": 0,
+        "win_rate": 0.0,
+        "gross_inr": -590.0,
+        "net_inr": -651.5,
+        "pts_sum": -59.0,
+        "pf": 0.0,
+        "max_dd_inr": 651.5,
+        "avg_net_inr": -651.5
+      },
+      "h1": {
+        "trades": 1,
+        "wins": 0,
+        "win_rate": 0.0,
+        "gross_inr": -590.0,
+        "net_inr": -651.5,
+        "pts_sum": -59.0,
+        "pf": 0.0,
+        "max_dd_inr": 651.5,
+        "avg_net_inr": -651.5
+      },
+      "h2": {
+        "trades": 0,
+        "wins": 0,
+        "win_rate": 0.0,
+        "gross_inr": 0.0,
+        "net_inr": 0.0,
+        "pts_sum": 0.0,
+        "pf": 0.0,
+        "max_dd_inr": 0.0,
+        "avg_net_inr": 0.0
+      },
+      "by_pattern": {
+        "ENGULFING": {
+          "trades": 1,
+          "wins": 0,
+          "win_rate": 0.0,
+          "gross_inr": -590.0,
+          "net_inr": -651.5,
+          "pts_sum": -59.0,
+          "pf": 0.0,
+          "max_dd_inr": 651.5,
+          "avg_net_inr": -651.5
+        }
+      },
+      "exits": {
+        "STOP": 1
+      },
+      "trades": [
+        {
+          "opened": "2026-11-18 14:15",
+          "closed": "2026-11-18 15:15",
+          "date": "2026-11-18",
+          "side": "SHORT",
+          "pattern": "ENGULFING",
+          "lots": 1,
+          "entry": 7758.0,
+          "stop": 7816.0,
+          "target": 7616.5,
+          "exit": 7817.0,
+          "pts": -59.0,
+          "gross_inr": -590.0,
+          "cost_inr": 61.5,
+          "net_inr": -651.5,
+          "reason": "STOP",
+          "regime": "TREND_DOWN",
+          "stage": "RETRACEMENT",
+          "htf_bias": "DOWN",
+          "rr_planned": 2.5,
+          "confluence": [
+            "ROLE_REVERSAL",
+            "WICK_CLUSTER",
+            "TREND_ALIGN",
+            "EMA_21",
+            "FIB_50_618",
+            "HTF_ALIGN"
+          ]
+        }
+      ]
+    }
+  }
+}

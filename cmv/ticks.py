@@ -35,8 +35,38 @@ class PriceStream:
         self.ws_state: str = "NOT_STARTED"
 
     # ---------------------------------------------------------------- WebSocket
+    def reset_for_new_session(self) -> None:
+        """Clear stale cached ticks after a fresh login so the next cycle reconnects cleanly."""
+        with self._lock:
+            self._cache.clear()
+        if self._ticker is not None:
+            try:
+                if hasattr(self._ticker, "stop_retry"):
+                    self._ticker.stop_retry()
+                if hasattr(self._ticker, "close"):
+                    self._ticker.close()
+            except Exception as exc:  # noqa: BLE001 - best-effort close of old socket
+                logger.debug("Closing previous KiteTicker socket failed: %s", exc)
+
+    def _connect_ticker(self, kws: Any, *, is_reconnect: bool) -> None:
+        """Connect ``kws`` either on a fresh reactor thread or on the already-running Twisted reactor."""
+        if not is_reconnect:
+            kws.connect(threaded=True)
+            return
+        from twisted.internet import reactor
+
+        if getattr(reactor, "running", False):
+            # Reactor is already running in its daemon thread from the prior session: schedule the new
+            # KiteTicker connection onto it instead of calling reactor.run() again (which raises ReactorNotRestartable).
+            if hasattr(kws, "_create_connection"):
+                reactor.callFromThread(kws._create_connection, kws.socket_url)
+            else:
+                kws.connect(threaded=True)
+        else:
+            kws.connect(threaded=True)
+
     def ensure_subscribed(self, tokens: list[int]) -> None:
-        """Start the ticker once per access token and (re)subscribe to `tokens`. Never raises."""
+        """Start (or reconnect on a new daily login) the ticker and subscribe to `tokens`. Never raises."""
         try:
             access = str(getattr(self.feed, "access_token", "") or "")
             api_key = str(getattr(self.feed, "api_key", "") or "")
@@ -52,9 +82,9 @@ class PriceStream:
                     self._ticker.set_mode(self._ticker.MODE_LTP, tokens)
                     self._tokens = list(tokens)
                 return
-            if self._ticker is not None:  # a new login: the reactor cannot restart, stay on REST
-                self.ws_state = "REST_ONLY (new login; WebSocket needs a restart)"
-                return
+            is_reconnect = self._ticker is not None
+            if is_reconnect:
+                self.reset_for_new_session()
             from kiteconnect import KiteTicker
 
             kws = KiteTicker(api_key, access, reconnect=True)
@@ -79,11 +109,11 @@ class PriceStream:
                 self.ws_state = f"ERROR ({code})"
 
             kws.on_connect, kws.on_ticks, kws.on_close, kws.on_error = on_connect, on_ticks, on_close, on_error
-            kws.connect(threaded=True)
+            self._connect_ticker(kws, is_reconnect=is_reconnect)
             self._ticker, self._ws_token = kws, access
             self.ws_state = "CONNECTING"
         except Exception as exc:  # noqa: BLE001 - the WebSocket is an optimisation; REST is the fallback
-            self.ws_state = f"UNAVAILABLE ({type(exc).__name__})"
+            self.ws_state = f"REST_ONLY ({type(exc).__name__})"
             logger.warning("KiteTicker unavailable, using REST quotes: %s", exc)
 
     # ---------------------------------------------------------------- prices

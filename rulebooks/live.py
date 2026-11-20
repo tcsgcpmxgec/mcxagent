@@ -474,6 +474,15 @@ class RuleBooks:
         self._decision("str", sym, bar, "ENTER", f"{s.why} | {s.side} {self.str_lots} lot(s) at ~{ltp:.1f}, stop "
                        f"{float(p.stop_loss):.1f}, T1 {t1:.0f}, T2 {t2:.0f}, runner trails {sg_mod.STR_TRAIL_ATR:g} ATR",
                        side=s.side, trade_id=p.trade_id, stop=float(p.stop_loss), ltp=ltp)
+        lo = getattr(self.o, "live_orders", None)
+        if lo is not None and lo.live_env_enabled and lo.auto_engine == "STR":
+            try:
+                lo.place_order(
+                    side=s.side, lots=None, stop_loss=float(p.stop_loss), source="AUTO_STR",
+                    tag=f"str_{bar.end:%H%M}",
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Live auto-order (STR) failed: %s", exc)
 
     def _on_bar(self, book: str, sym: str, day: list[Bar], atrs: list[float], ltp: float, now: datetime) -> None:
         if not day:
@@ -561,6 +570,15 @@ class RuleBooks:
                if book_exit.cmv_exit_on() else ", no target (hold to 23:15)")
         self._decision(book, sym, bar, "ENTER", f"{s.why} | {s.side} {self.lots} lot(s) at ~{ltp:.1f}, stop {s.stop:.1f}{tgt}",
                        side=s.side, trade_id=p.trade_id, stop=s.stop, ltp=ltp)
+        lo = getattr(self.o, "live_orders", None)
+        if lo is not None and lo.live_env_enabled and lo.auto_engine == book.upper():
+            try:
+                lo.place_order(
+                    side=s.side, lots=None, stop_loss=s.stop, source=f"AUTO_{book.upper()}",
+                    tag=f"{book}_{bar.end:%H%M}",
+                )
+            except Exception as exc:  # noqa: BLE001 - live order error never stops paper book
+                logger.warning("Live auto-order (%s) failed: %s", book.upper(), exc)
 
     # ------------------------------------------------------------------ dashboard / API
     @staticmethod

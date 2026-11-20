@@ -121,13 +121,15 @@ def _initialize_cold_start_services() -> None:
 
 
 def _wire_kite_expiry_alert() -> None:
-    """Send the one-time 'Kite session expired' alert through the Telegram bot."""
+    """Send the one-time 'Kite session expired' alert (with direct login link) through the Telegram bot."""
     runner, bot = runtime.engine_runner, runtime.telegram_bot
     if runner is None or bot is None or not getattr(bot, "default_chat_id", ""):
         return
 
     def _alert(message: str) -> None:
-        bot._post_telegram_api("sendMessage", {"chat_id": bot.default_chat_id, "text": message})
+        login_url = runner.data_feed.get_login_url()
+        text = f"{message}\nLogin: {login_url}" if login_url else message
+        bot._post_telegram_api("sendMessage", {"chat_id": bot.default_chat_id, "text": text})
 
     runner.data_feed.session.alert_fn = _alert
 
@@ -219,7 +221,7 @@ async def serve_dashboard_console(
     request_token: str | None = None,
     action: str | None = None,
     status_param: str | None = None,
-) -> HTMLResponse:
+) -> Any:
     """Serve the dashboard (`templates/index.html`) at `/` and `/dashboard`.
 
     Also handles Zerodha Kite OAuth redirects directly on `/` when the Cloud Run `.app` root URL
@@ -227,6 +229,8 @@ async def serve_dashboard_console(
     """
     _ = (action, status_param)
     if request_token:
+        from urllib.parse import quote
+
         try:
             runner = _ensure_engine_runner()
             await asyncio.to_thread(
@@ -237,10 +241,17 @@ async def serve_dashboard_console(
                 runtime.broker_executor.api_key = runner.data_feed.api_key
                 runtime.broker_executor.access_token = runner.data_feed.access_token
                 runtime.broker_executor._kite_client = None
+            runner.on_session_activated()
             await runner.run_single_cycle()
             logger.info("Activated live Zerodha Kite session from root /?request_token= redirect.")
+            return RedirectResponse(url="/?kite_connected=1", status_code=status.HTTP_302_FOUND)
         except Exception as exc:
-            logger.warning("Root /?request_token= exchange skipped or failed: %s", exc)
+            err_msg = f"{type(exc).__name__}: {exc}"[:140]
+            logger.warning("Root /?request_token= exchange failed: %s", err_msg)
+            return RedirectResponse(
+                url=f"/?kite_error={quote(err_msg, safe='')}",
+                status_code=status.HTTP_302_FOUND,
+            )
 
     target_path = TEMPLATES_DIR / "index.html"
     if not target_path.exists():
@@ -470,6 +481,96 @@ async def rulebooks_status() -> dict[str, Any]:
         return await asyncio.to_thread(runner.rules.status)
     except Exception as exc:  # noqa: BLE001 - the panel shows what it has
         return {"enabled": runner.rules.enabled, "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+@app.get("/api/ctb/status", status_code=status.HTTP_200_OK)
+async def ctb_status() -> dict[str, Any]:
+    """Candlestick Trading Bible standalone paper book (read only)."""
+    runner = _ensure_engine_runner()
+    try:
+        return await asyncio.to_thread(runner.ctb.status)
+    except Exception as exc:  # noqa: BLE001 - the panel shows what it has
+        return {"enabled": runner.ctb.enabled, "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+@app.get("/api/live/status", status_code=status.HTTP_200_OK)
+async def live_orders_status() -> dict[str, Any]:
+    """Read-only status of the 1-lot live Kite order manager (positions, SL orders, static IP)."""
+    runner = _ensure_engine_runner()
+    try:
+        return await asyncio.to_thread(runner.live_orders.status)
+    except Exception as exc:  # noqa: BLE001
+        return {"live_env_enabled": False, "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
+@app.get("/api/live/egress-ip", status_code=status.HTTP_200_OK)
+async def live_egress_ip() -> dict[str, Any]:
+    """Check the instance's live outbound IPv4 address for Zerodha Kite static IP whitelisting."""
+    runner = _ensure_engine_runner()
+    return await asyncio.to_thread(runner.live_orders.check_outbound_ip, force=True)
+
+
+@app.post("/api/live/config", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def update_live_order_config(payload: dict[str, Any]) -> dict[str, Any]:
+    """Update live settings (auto_engine, symbol: CRUDEOIL|CRUDEOILM, lots, product: MIS|NRML)."""
+    runner = _ensure_engine_runner()
+    try:
+        raw_lots = payload.get("lots")
+        lots_val = int(raw_lots) if raw_lots not in (None, "") else None
+        return runner.live_orders.configure(
+            auto_engine=payload.get("auto_engine"),
+            symbol=payload.get("symbol"),
+            product=payload.get("product"),
+            lots=lots_val,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+@app.post("/api/live/order", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def place_live_order_endpoint(payload: dict[str, Any]) -> dict[str, Any]:
+    """Place a live MCX crude order (CRUDEOIL max 1 lot; CRUDEOILM 1..max_mini_lots) + broker SL-M via Zerodha Kite."""
+    runner = _ensure_engine_runner()
+    try:
+        raw_sl = payload.get("stop_loss")
+        sl_val = float(raw_sl) if raw_sl not in (None, "") else None
+        raw_tgt = payload.get("target")
+        tgt_val = float(raw_tgt) if raw_tgt not in (None, "") else None
+        raw_lim = payload.get("limit_price")
+        lim_val = float(raw_lim) if raw_lim not in (None, "") else None
+        raw_lots = payload.get("lots")
+        lots_val = int(raw_lots) if raw_lots not in (None, "") else None
+        return await asyncio.to_thread(
+            runner.live_orders.place_order,
+            side=str(payload.get("side") or ""),
+            lots=lots_val,
+            symbol=payload.get("symbol"),
+            order_type=str(payload.get("order_type") or "MARKET"),
+            limit_price=lim_val,
+            stop_loss=sl_val,
+            target=tgt_val,
+            product=payload.get("product"),
+            source="MANUAL_UI",
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@app.post("/api/live/close", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def close_live_order_endpoint(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Manual emergency close: cancel pending Kite SL/open orders and flatten any open MCX crude position."""
+    runner = _ensure_engine_runner()
+    body = payload or {}
+    try:
+        return await asyncio.to_thread(
+            runner.live_orders.close_position,
+            symbol=body.get("symbol"),
+            reason=str(body.get("reason") or "MANUAL_CLOSE"),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @app.post("/api/admin/ai/suggestions/decision", dependencies=[Depends(require_admin_key)])
@@ -931,14 +1032,16 @@ async def get_kite_session_status() -> dict[str, Any]:
     feed = runner.data_feed
     api_key = (os.environ.get("BROKER_API_KEY") or feed.api_key or "").strip()
     access_token = (os.environ.get("BROKER_ACCESS_TOKEN") or feed.access_token or "").strip()
-    connected = bool(feed.kite is not None and api_key and access_token)
+    snap = feed.session.snapshot()
+    connected = bool(feed.session.is_active and feed.kite is not None and api_key and access_token)
 
     tick_source, tick_ltp = "NO_LIVE_DATA", None
-    try:
-        tick = await asyncio.to_thread(feed.fetch_live_tick, "CRUDEOILM")
-        tick_source, tick_ltp = tick.source, tick.ltp
-    except NoLiveDataError as exc:
-        logger.warning("Kite status: no live tick (%s)", exc)
+    if connected:
+        try:
+            tick = await asyncio.to_thread(feed.fetch_live_tick, "CRUDEOILM")
+            tick_source, tick_ltp = tick.source, tick.ltp
+        except NoLiveDataError as exc:
+            logger.warning("Kite status: no live tick (%s)", exc)
 
     async def _contract(sym: str) -> dict[str, Any]:
         try:
@@ -951,6 +1054,8 @@ async def get_kite_session_status() -> dict[str, Any]:
 
     return {
         "connected": connected,
+        **snap,
+        "ws_state": getattr(runner.stream, "ws_state", "UNKNOWN"),
         "api_key_configured": bool(api_key),
         "access_token_configured": bool(access_token),
         "api_key_masked": f"{api_key[:4]}***{api_key[-2:]}" if len(api_key) > 6 else ("SET" if api_key else ""),
@@ -1015,6 +1120,7 @@ async def kite_oauth_callback_endpoint(
         runtime.broker_executor.access_token = runner.data_feed.access_token
         runtime.broker_executor._kite_client = None
 
+    runner.on_session_activated()
     await runner.run_single_cycle()
     if format.lower() == "json":
         return session_info
@@ -1044,6 +1150,7 @@ async def activate_kite_session_endpoint(payload: dict[str, Any]) -> dict[str, A
         runtime.broker_executor.access_token = runner.data_feed.access_token
         runtime.broker_executor._kite_client = None
 
+    runner.on_session_activated()
     cycle = await runner.run_single_cycle()
     session_info["initial_live_cycle"] = cycle
     return session_info

@@ -20,6 +20,7 @@ from core import kite_retry
 import math
 import os
 from pathlib import Path
+import time
 from typing import Any, Final, Sequence
 
 from core.config import SecretManagerConfigLoader, get_config
@@ -273,6 +274,37 @@ class KiteDataFeed:
         self._cached_mcx_contracts: dict[str, dict[str, Any]] = {}
         self._mcx_candidates: dict[str, list[tuple[str, dict[str, Any]]]] = {}
         self._instruments_cached_date: str | None = None
+        self._last_reload_attempt: float = 0.0
+
+    def try_reload_session(self, *, min_interval_s: float = 30.0) -> bool:
+        """If the current session is not active, check Secret Manager for a fresh unexpired token.
+
+        Rate-limited to at most once every ``min_interval_s`` seconds so 5-second engine cycles
+        never hammer Secret Manager. Returns True when a fresh session was restored.
+        """
+        if self.session.is_active:
+            return True
+        now_m = time.monotonic()
+        if min_interval_s > 0 and (now_m - self._last_reload_attempt) < min_interval_s:
+            return False
+        self._last_reload_attempt = now_m
+        if not self.session.restore():
+            return False
+        token = (self.session.restored_token or "").strip()
+        if not token:
+            return False
+        self.access_token = token
+        os.environ["BROKER_ACCESS_TOKEN"] = token
+        try:
+            get_config.cache_clear()
+        except Exception:
+            pass
+        self._kite_client = None
+        self._cached_mcx_contracts.clear()
+        self._mcx_candidates.clear()
+        self._instruments_cached_date = None
+        logger.info("Restored fresh Kite access token from Secret Manager.")
+        return True
 
     def _resolve_broker_credentials(
         self,
@@ -403,6 +435,7 @@ class KiteDataFeed:
         self._kite_client = None
         self._cached_mcx_contracts.clear()
         self._mcx_candidates.clear()
+        self._instruments_cached_date = None
         self.session.mark_active(resolved_token)
 
         try:

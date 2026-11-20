@@ -177,3 +177,84 @@ class FeedIntegrationTests(unittest.TestCase):
             self.assertEqual(sess.state, SessionState.EXPIRED)
             self.assertEqual(len(alerts), 1)
             self.assertIsNone(feed.kite)
+
+    def test_try_reload_session_restores_fresh_secret_and_rate_limits(self):
+        import os
+        import tempfile
+        from unittest import mock
+
+        from data_feed import KiteDataFeed
+
+        now = ist(2026, 11, 20, 9, 10)
+        past = str(int((now - timedelta(hours=3)).timestamp()))
+        future = str(int((now + timedelta(hours=10)).timestamp()))
+        sm = FakeSM(labels={EXPIRY_LABEL: past}, token="old_tok")
+        sess = KiteSession(store=SecretManagerTokenStore("p", client=sm), clock=lambda: now)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {}, clear=False):
+            feed = KiteDataFeed(api_key="k", api_secret="s", access_token="", cache_dir=tmp, session=sess)
+            self.assertFalse(feed.session.is_active)
+            # First reload finds expired token -> returns False
+            self.assertFalse(feed.try_reload_session(min_interval_s=30.0))
+            # Update Secret Manager with fresh token; rate-limit suppresses immediate re-check
+            sm.labels = {EXPIRY_LABEL: future}
+            sm.token = "fresh_tok"
+            self.assertFalse(feed.try_reload_session(min_interval_s=30.0))
+            # Once interval passes (min_interval_s=0), reload succeeds and clears caches
+            feed._instruments_cached_date = "2026-11-19"
+            self.assertTrue(feed.try_reload_session(min_interval_s=0.0))
+            self.assertTrue(feed.session.is_active)
+            self.assertEqual(feed.access_token, "fresh_tok")
+            self.assertIsNone(feed._instruments_cached_date)
+
+    def test_premarket_check_alerts_before_open_and_reloads_when_ready(self):
+        import asyncio
+        import tempfile
+
+        from data_feed import KiteDataFeed
+        from engine_runner import LiveEngineRunner, STATUS_MARKET_CLOSED
+        from services.redis_client import MemorystoreRedisClient
+
+        t_pre = ist(2026, 11, 20, 8, 30)  # Friday 08:30 IST (pre-market)
+        alerts = []
+        sm = FakeSM(labels={EXPIRY_LABEL: str(int((t_pre - timedelta(hours=2)).timestamp()))}, token="stale")
+        sess = KiteSession(store=SecretManagerTokenStore("p", client=sm), alert_fn=alerts.append, clock=lambda: t_pre)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            feed = KiteDataFeed(api_key="k", api_secret="s", access_token="stale", cache_dir=tmp, session=sess)
+            # Simulate yesterday's token expiring at 06:00 IST today while process stayed alive overnight
+            sess.expires_at = ist(2026, 11, 20, 6, 0)
+            rc = MemorystoreRedisClient()
+            rc.initialize_paper_ledger(force_reset=True)
+            runner = LiveEngineRunner(
+                symbols=["CRUDEOILM"], data_feed=feed, redis_client=rc,
+                respect_market_hours=True, clock=lambda: t_pre,
+            )
+            rep = asyncio.run(runner.evaluate_symbol("CRUDEOILM"))
+            self.assertEqual(rep["status"], STATUS_MARKET_CLOSED)
+            self.assertEqual(sess.state, SessionState.EXPIRED)
+            self.assertEqual(len(alerts), 1)  # Alert fired at 08:30 BEFORE 09:00 open!
+
+    def test_price_stream_reset_closes_socket_and_clears_cache(self):
+        from types import SimpleNamespace
+        from cmv.ticks import PriceStream
+
+        closed_calls = []
+
+        class FakeTicker:
+            def stop_retry(self):
+                closed_calls.append("stop_retry")
+
+            def close(self):
+                closed_calls.append("close")
+
+            def stop(self):
+                closed_calls.append("STOP_SHOULD_NOT_BE_CALLED")
+
+        feed = SimpleNamespace(api_key="k", access_token="tok1")
+        stream = PriceStream(feed)
+        stream._ticker = FakeTicker()
+        stream._ws_token = "tok1"
+        stream._cache[123] = (7900.0, ist(2026, 11, 20, 9, 15))
+        stream.reset_for_new_session()
+        self.assertEqual(closed_calls, ["stop_retry", "close"])
+        self.assertEqual(stream._cache, {})

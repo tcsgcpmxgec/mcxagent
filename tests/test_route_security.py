@@ -15,6 +15,7 @@ class RouteSecurityTests(unittest.TestCase):
 
     def test_state_changing_routes_need_key(self):
         for path in ("/api/broker/execute", "/api/kite/session", "/api/engine/run-cycle",
+                     "/api/live/config", "/api/live/order", "/api/live/close",
                      "/routines/pre-market", "/routines/post-market",
                      "/api/admin/pre-market-report", "/api/admin/daily-close", "/api/admin/ai/suggestions/decision"):
             r = self.c.post(path, json={})
