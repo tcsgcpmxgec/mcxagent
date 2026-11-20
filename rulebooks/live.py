@@ -24,7 +24,7 @@ import os
 from typing import Any, Final
 
 from cmv.bars import Bar, closed, from_rows
-from core import book_exit, paper_trader, risk_limits
+from core import body_swing, book_exit, d5, paper_trader, risk_limits
 from core.freshness import IST_TZ, parse_timestamp
 from rulebooks import signals as sg_mod
 
@@ -340,6 +340,8 @@ class RuleBooks:
             moved = stop != float(p.initial_stop or stop)
             self._close("str", p, ltp, "TRAILING_STOP" if moved else "STOP_LOSS", f"stop {stop:.1f} hit at {ltp:.1f}", now)
             return
+        if body_swing.mode_on("STR_EXIT"):   # body-swing exit: only the stop on live prices; exits on 15m closes
+            return
         tag = self._str_tag(p)
         try:
             tps = [float(tag[3]), float(tag[4])]
@@ -379,6 +381,18 @@ class RuleBooks:
 
     def _on_bar_str(self, sym: str, day: list[Bar], atrs: list[float], ltp: float, now: datetime) -> None:
         """15m close: the structure break on the 15m chart."""
+        if body_swing.mode_on("STR_EXIT"):
+            bars15 = self._bars.get(sym) or day
+            all_atrs = sg_mod.atr_series(bars15)
+            for p in self.positions("str", sym):
+                opened = parse_timestamp(str(p.opened_at))
+                if opened is None:
+                    continue
+                out, lvl = body_swing.check(p.side, float(p.entry_price), opened, bars15, all_atrs)
+                if out:
+                    self._close("str", p, ltp, "BODY_SWING_EXIT",
+                                f"15m close {bars15[-1].c:.1f} through the body swing {lvl:.1f}", now)
+                    self._decision("str", sym, day[-1], "EXIT", f"body-swing exit: close through {lvl:.1f}", side=p.side, ltp=ltp)
         sigs = [(s, f"{s.key:%H%M}") for s in sg_mod.structure_signals(day, atrs)]
         trend = sg_mod.structure_trend(self._bars.get(sym) or day)
         self._str_act(sym, day[-1], day, atrs[-1], sigs, ltp, now, trend=trend)
@@ -433,6 +447,11 @@ class RuleBooks:
                                         baseline_capital_inr=float(summary.get("baseline_capital_inr", self.capital)), now=now)
         if block:
             self._decision("str", sym, bar, "BLOCK", f"{s.why} | blocked: {block}", side=s.side)
+            return
+        allowed, d5_why = d5.gate("STR", sym, s.side, bar.end, self.o.journal)
+        if not allowed:
+            self._taken.add(("str", sym, today, key))
+            self._decision("str", sym, bar, "D5_SKIP", f"{s.why} | {d5_why}", side=s.side, ltp=ltp)
             return
         sg = 1.0 if s.side == "LONG" else -1.0
         entry = ltp + sg * paper_trader.PAPER_SLIPPAGE_POINTS
@@ -523,6 +542,12 @@ class RuleBooks:
                            side=s.side)
             return
         atr = atrs[-1]
+        allowed, d5_why = d5.gate(book.upper(), sym, s.side, bar.end, self.o.journal)
+        if not allowed:   # SES as a D5 shadow: the signal is recorded (it confirms the others), no trade; once per side
+            self._taken.add((book, sym, bar.start.astimezone(IST_TZ).date(), s.side))
+            self._decision(book, sym, bar, "SHADOW" if book.upper() in d5.SHADOW_BOOKS else "D5_SKIP",
+                           f"{s.why} | {d5_why}", side=s.side, ltp=ltp)
+            return
         p = paper_trader.open_position(
             redis_client=rc, journal=self.o.journal, symbol=sym, side=s.side, ltp=ltp,
             stop_points=dist + paper_trader.PAPER_SLIPPAGE_POINTS, lots=self.lots, atr=atr, bar_ts=bar.start.isoformat(),

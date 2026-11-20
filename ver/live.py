@@ -15,7 +15,7 @@ import logging
 from typing import Any, Final
 
 from cmv import sizing as sizing_mod
-from core import book_exit, paper_trader, risk_limits
+from core import book_exit, d5, paper_trader, risk_limits
 from core.contracts import get_multiplier
 from core.costs import MARGIN_FRACTION, MAX_MARGIN_UTILISATION
 from core.freshness import IST_TZ
@@ -150,6 +150,10 @@ class VerRunner:
             if side and st != ("UP" if side == "LONG" else "DOWN"):
                 why = f"{side} setup skipped: {twhy} (trade only with the 4H trend)"
                 side = None
+        if side and not self.positions(sym):   # D5: VER enters only when another engine confirms (default off)
+            allowed, d5_why = d5.gate("VER", sym, side, bars[-1].end, self.o.journal)
+            if not allowed:
+                why, side = f"{side} setup skipped: {d5_why}", None
         rep.update({"trend_4h": ctx.get("trend_4h"), "trend_4h_reason": ctx.get("trend_4h_reason"), "lag_s": ctx.get("lag_s"),
                     "bias": ctx.get("bias"), "vwap": ctx.get("vwap"), "ema": ctx.get("ema"), "rsi": ctx.get("rsi"),
                     "atr": ctx.get("atr"), "stop_pts": round(self.cfg.stop_atr * (ctx.get("atr") or 0), 1),

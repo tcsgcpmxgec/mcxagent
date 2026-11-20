@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 import logging
 import os
@@ -36,7 +36,7 @@ from ver.live import VerRunner
 from ai.gem_engine import GemEngine
 from ai.shadow import AiShadow
 from rulebooks.live import RuleBooks
-from core import book_exit, paper_trader, risk_limits
+from core import body_swing, book_exit, d5, paper_trader, risk_limits
 from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
 from core.freshness import IST_TZ, parse_timestamp
@@ -55,6 +55,7 @@ PAPER_AUTO_TRADE: Final[bool] = os.getenv("PAPER_AUTO_TRADE", "true").strip().lo
 BAR_SETTLE_S: Final[float] = 5.0          # wait this long after a bar closes before asking Kite for it
 BAR_GIVE_UP_S: Final[float] = 120.0       # if the closed bar is still missing after this, skip the bar (logged)
 JOURNAL_FLUSH_S: Final[float] = 60.0
+CMV_MAX_LOTS: Final[int] = int(os.getenv("CMV_MAX_LOTS", "0") or 0)   # 0 = no cap (owner 20 Nov: 2)
 CANDLE_DAYS: Final[int] = 12              # working-bar history requested from Kite (MA60 on 15m needs ~2 sessions)
 DAILY_DAYS: Final[int] = 90
 
@@ -305,8 +306,9 @@ class LiveEngineRunner:
             ot = decision.OpenTrade(p.side, float(p.entry_price), float(p.stop_loss),
                                     float(p.peak_price or p.entry_price), p.lots, float(p.atr_at_entry or 0.0),
                                     targets_hit=int(p.targets_hit), initial_lots=int(p.initial_lots or p.lots))
-            hit, why, new_stop = decision.on_price(ot, ltp, self.cfg)
-            if not hit:
+            body = body_swing.mode_on("CMV_EXIT")
+            hit, why, new_stop = decision.on_price(ot, ltp, replace(self.cfg, trail_atr=1e9) if body else self.cfg)
+            if not hit and not body:
                 n, twhy = decision.on_target(ot, ltp, self.cfg)
                 if n:
                     if new_stop is not None:  # the trail moved on this same price: keep it for the remaining lots
@@ -330,6 +332,21 @@ class LiveEngineRunner:
                 if new_stop is not None:
                     paper_trader.move_stop(redis_client=rc, journal=self.journal, pos=p, new_stop=new_stop, ltp=ltp, reason=why)
         return out
+
+    def _body_swing_exit(self, sym: str, bars: list[Bar], ltp: float) -> None:
+        """CMV_EXIT=body_swing: close an open CMV trade when this closed 15m candle closes through its body-swing level."""
+        from rulebooks.signals import atr_series
+
+        atrs = atr_series(bars)
+        for p in self._cmv_positions(sym):
+            opened = parse_timestamp(str(p.opened_at))
+            if opened is None:
+                continue
+            out, lvl = body_swing.check(p.side, float(p.entry_price), opened, bars, atrs)
+            if out:
+                paper_trader.close_position(redis_client=self.redis_client, journal=self.journal, pos=p, ltp=ltp,
+                                            exit_reason="BODY_SWING_EXIT",
+                                            detail=f"15m close {bars[-1].c:.1f} through the body swing {lvl:.1f}")
 
     def _decide_bar(self, sym: str, pair: CurvePair, ltp: float, now: datetime, bar_end: datetime) -> dict[str, Any]:
         cfg = self.cfg
@@ -357,6 +374,9 @@ class LiveEngineRunner:
             d2 = {x.start.date(): x.c for x in self._daily_bars(sym, pair.m2.instrument_token, ist_today)}
             dsp = [x.c - d2[x.start.date()] for x in days if x.start.date() in d2]
         rc = self.redis_client
+        body = body_swing.mode_on("CMV_EXIT")
+        if body:
+            self._body_swing_exit(sym, bars, ltp)
         positions = self._cmv_positions(sym)
         summary = rc.get_portfolio_summary()
         baseline = float(summary.get("baseline_capital_inr", INITIAL_PAPER_CAPITAL_INR))
@@ -386,12 +406,19 @@ class LiveEngineRunner:
                              "spread_method": cfg.spread_method})
         note = ""
         if dec.action == "ENTER":
-            stop_points = abs(bars[-1].c - dec.stop)
-            pos_ = paper_trader.open_position(redis_client=rc, journal=self.journal, symbol=sym, side=dec.side, ltp=ltp,
-                                              stop_points=stop_points, lots=dec.lots, atr=float(dec.context["atr"]),
-                                              bar_ts=bar_ts, reason=dec.reason, context=dec.context,
-                                              target_atr=cfg.target_levels())
-            note = f"opened {pos_.trade_id}"
+            allowed, d5_why = d5.gate("CMV", sym, dec.side, bar_end, self.journal)
+            lots = min(dec.lots, CMV_MAX_LOTS) if CMV_MAX_LOTS > 0 else dec.lots
+            if allowed:
+                stop_points = abs(bars[-1].c - dec.stop)
+                pos_ = paper_trader.open_position(redis_client=rc, journal=self.journal, symbol=sym, side=dec.side, ltp=ltp,
+                                                  stop_points=stop_points, lots=lots, atr=float(dec.context["atr"]),
+                                                  bar_ts=bar_ts, reason=dec.reason, context=dec.context,
+                                                  target_atr=[] if body else cfg.target_levels())
+                note = f"opened {pos_.trade_id}" + (f" ({lots} of {dec.lots} lots: CMV_MAX_LOTS)" if lots < dec.lots else "")
+            else:
+                note = d5_why
+        elif dec.action == "EXIT" and body:
+            note = f"signal exit ignored (CMV_EXIT=body_swing): {dec.reason}"
         elif dec.action == "EXIT":
             for p in positions:
                 paper_trader.close_position(redis_client=rc, journal=self.journal, pos=p, ltp=ltp, exit_reason="SIGNAL_EXIT",
