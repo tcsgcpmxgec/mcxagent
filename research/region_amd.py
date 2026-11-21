@@ -540,6 +540,106 @@ def compare_cmv_clarity(bars15: Sequence[Bar], daily_bars: Sequence[Bar], base_c
     return out
 
 
+def run_rulebook_with_clarity(
+    book: str,
+    bars15: Sequence[Bar],
+    daily_bars: Sequence[Bar],
+    *,
+    start: date,
+    end: date,
+    skip_verdicts: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
+    """Run live REJ / SES / STR signals with Multi-Range + POC + AMD Clarity filtering."""
+    from research import book_exits as bx
+    from rulebooks import signals as S
+
+    by_day: dict[date, list[Bar]] = {}
+    for b in bars15:
+        by_day.setdefault(_ist_date(b), []).append(b)
+
+    atrs_by_ts: dict[datetime, float] = {}
+    closes_by_ts: dict[datetime, list[float]] = {}
+    cl_acc: list[float] = []
+    for i, b in enumerate(bars15):
+        atrs_by_ts[b.start] = atr(list(bars15[max(0, i - 40):i + 1]), 14)
+        cl_acc.append(b.c)
+        closes_by_ts[b.start] = list(cl_acc[-120:])
+
+    trades: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    history: list[Bar] = []
+    daily_idx = 0
+
+    for d in sorted(by_day):
+        while daily_idx < len(daily_bars) and _ist_date(daily_bars[daily_idx]) < d:
+            daily_idx += 1
+        day = by_day[d]
+        if d < start or d > end:
+            history.extend(day)
+            continue
+        atrs = [atrs_by_ts[b.start] for b in day]
+        pos: bx.Pos | None = None
+        sides_done: set[str] = set()
+        keys_done: set[Any] = set()
+        for i, b in enumerate(day):
+            if pos is not None and pos.t <= b.start:
+                if b.end.time() >= bx.FLAT:
+                    bx._close(pos, b.o - pos.sg * SLIP, pos.lots, "23:15")
+                else:
+                    bx.step(pos, b.o, b.h, b.l)
+                if pos.lots <= 0:
+                    rec = bx.result(pos, book)
+                    rec["date"] = rec["day"]
+                    trades.append(rec)
+                    pos = None
+            if b.end.time() > time(22, 45):
+                continue
+            sub = day[:i + 1]
+            if book == "rej":
+                sigs = S.rejection_signals(sub, atrs[:i + 1])
+            elif book == "ses":
+                sigs = [s for s in S.session_signals(sub) if s.side not in sides_done]
+            else:
+                sigs = [s for s in S.structure_signals(sub, atrs[:i + 1]) if s.key not in keys_done]
+                tr = bx.ma_trend(closes_by_ts[b.start], S.STR_TREND_FAST, S.STR_TREND_SLOW)
+                sigs = [s for s in sigs if tr == ("UP" if s.side == "LONG" else "DOWN")]
+            if not sigs or pos is not None:
+                continue
+            sig = sigs[0]
+            rctx = build_region_context((history + sub)[-180:], daily_bars[:daily_idx])
+            sg = 1 if sig.side == "LONG" else -1
+            stop_px = (b.c - sg * S.STR_STOP_ATR * atrs[i]) if book == "str" else sig.stop
+            cl = evaluate_signal_clarity(sig.side, b.c, stop_px, rctx) if rctx else None
+            if cl is not None and cl.verdict in skip_verdicts:
+                skipped.append({"time": f"{b.end:%Y-%m-%d %H:%M}", "side": sig.side, "entry": b.c,
+                                "clarity": cl.verdict, "reasons": list(cl.reasons)})
+                sides_done.add(sig.side)
+                keys_done.add(sig.key)
+                continue
+            pos = bx.open_pos(book, sig, b, atrs[i], sub, {})
+            sides_done.add(sig.side)
+            keys_done.add(sig.key)
+        if pos is not None:
+            bx._close(pos, day[-1].c, pos.lots, "end of data")
+            rec = bx.result(pos, book)
+            rec["date"] = rec["day"]
+            trades.append(rec)
+        history.extend(day)
+
+    out = _summarize(trades, start, end)
+    out["skipped_by_clarity"] = skipped
+    return out
+
+
+def compare_rulebook_clarity(book: str, bars15: Sequence[Bar], daily_bars: Sequence[Bar], start: date, end: date) -> dict[str, Any]:
+    base = run_rulebook_with_clarity(book, bars15, daily_bars, start=start, end=end)
+    out: dict[str, Any] = {f"{book} as it is": {**base, "verdict": "reference"}}
+    for name, skips in ((f"{book} + skip AVOID", frozenset({"AVOID"})), (f"{book} + CLEAR only", frozenset({"AVOID", "CAUTION"}))):
+        res = run_rulebook_with_clarity(book, bars15, daily_bars, start=start, end=end, skip_verdicts=skips)
+        out[name] = {**res, "verdict": _verdict(base, res)}
+    return out
+
+
 def compare_ctb_clarity(bars15: Sequence[Bar], daily_bars: Sequence[Bar], start: date, end: date) -> dict[str, Any] | None:
     """Run CTB + Multi-Range/AMD/POC comparisons when the ``ctb`` package is present on this branch."""
     try:
@@ -773,7 +873,13 @@ def _print_table(title: str, cmp: dict[str, Any]) -> None:
             print(f"    skipped {sk['time']} {sk['side']} @{sk['entry']} [{sk['clarity']}]: {'; '.join(sk['reasons'])}")
 
 
-def _print_report(label: str, trans: dict[str, Any], cmv_cmp: dict[str, Any], ctb_cmp: dict[str, Any] | None) -> None:
+def _print_report(
+    label: str,
+    trans: dict[str, Any],
+    rb_cmp: dict[str, dict[str, Any]],
+    cmv_cmp: dict[str, Any],
+    ctb_cmp: dict[str, Any] | None,
+) -> None:
     print(f"\n=== {label}: Empirical London State -> New York Outcome ===")
     print(f"{'london_state':18s} {'days':>4s} {'NY up%':>6s} {'NY dn%':>6s} {'avgNet':>7s} {'avgRng':>7s} {'avgUp':>6s} {'avgDn':>6s}")
     for st, s in trans["by_london_state"].items():
@@ -784,11 +890,22 @@ def _print_report(label: str, trans: dict[str, Any], cmv_cmp: dict[str, Any], ct
         for r in trans["days"]:
             print(f"  {r['date']} | PD {r['prev_day']} | WK {r['cur_week']} | dPOC={r['dpoc']} pPOC={r['ppoc']} | "
                   f"Asia {r['asia']} | Lon {r['london_state']} -> exp {r['expected_bias']} | NY net {r['ny_net']:+.0f}")
+    for book, cmp_d in rb_cmp.items():
+        _print_table(f"{label}: {book.upper()} + Multi-Range / AMD Clarity", cmp_d)
     _print_table(f"{label}: CMV + Multi-Range / AMD Clarity", cmv_cmp)
     if ctb_cmp is not None:
         _print_table(f"{label}: CTB + Multi-Range / AMD / POC", ctb_cmp)
     else:
         print(f"\n({label}: CTB package not on this branch; CTB comparison skipped)")
+
+
+def _run_all_engines(label: str, bars: Sequence[Bar], daily_bars: Sequence[Bar], cmv_cfg: CmvConfig, start: date, end: date) -> dict[str, Any]:
+    trans = session_transition_stats(bars, daily_bars, start, end)
+    rb_cmp = {b: compare_rulebook_clarity(b, bars, daily_bars, start, end) for b in ("rej", "ses", "str")}
+    cmv_cmp = compare_cmv_clarity(bars, daily_bars, cmv_cfg, start, end)
+    ctb_cmp = compare_ctb_clarity(bars, daily_bars, start, end)
+    _print_report(label, trans, rb_cmp, cmv_cmp, ctb_cmp)
+    return {"transitions": trans, "rulebooks_clarity": rb_cmp, "cmv_clarity": cmv_cmp, "ctb_clarity": ctb_cmp}
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover
@@ -804,11 +921,10 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
         daily_bars = daily_from_15m(bars)
         days = sorted({_ist_date(b) for b in bars})
         print(f"LOCAL 15m candles {days[0]}..{days[-1]} ({len(days)} sessions): smoke check only, far too few to judge")
-        trans = session_transition_stats(bars, daily_bars, days[0], days[-1])
-        cmv_cmp = compare_cmv_clarity(bars, daily_bars, CmvConfig(curve_filter=False, daily_bias=False, vol_sizing=False), days[0], days[-1])
-        ctb_cmp = compare_ctb_clarity(bars, daily_bars, days[0], days[-1])
-        report["local"] = {"transitions": trans, "cmv_clarity": cmv_cmp, "ctb_clarity": ctb_cmp}
-        _print_report("LOCAL (13-19 Nov)", trans, cmv_cmp, ctb_cmp)
+        report["local"] = _run_all_engines(
+            "LOCAL (13-19 Nov)", bars, daily_bars,
+            CmvConfig(curve_filter=False, daily_bias=False, vol_sizing=False), days[0], days[-1],
+        )
     else:
         from research import cmv_backtest as bt
         from research.rule_variants import stitched_rows
@@ -817,22 +933,14 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
         bars = resample(rows, 15)
         daily_bars = daily(rows)
         s0, s1 = date(2026, 8, 10), _ist_date(bars[-1])
-        trans = session_transition_stats(bars, daily_bars, s0, s1)
-        cmv_cmp = compare_cmv_clarity(bars, daily_bars, CmvConfig(curve_filter=False, daily_bias=True, vol_sizing=False), s0, s1)
-        ctb_cmp = compare_ctb_clarity(bars, daily_bars, s0, s1)
-        report["mcx_real"] = {"transitions": trans, "cmv_clarity": cmv_cmp, "ctb_clarity": ctb_cmp}
-        _print_report(f"REAL MCX ({s0}..{s1})", trans, cmv_cmp, ctb_cmp)
+        cmv_cfg = CmvConfig(curve_filter=False, daily_bias=True, vol_sizing=False)
+        report["mcx_real"] = _run_all_engines(f"REAL MCX ({s0}..{s1})", bars, daily_bars, cmv_cfg, s0, s1)
         proxy = os.path.join(a.hist, "PROXY_WTI_INR_15minute.parquet")
         if os.path.exists(proxy):
             for label, p0, p1 in (("PROXY_6m", date(2026, 5, 1), date(2026, 11, 16)),
                                   ("PROXY_1y", date(2025, 11, 16), date(2026, 11, 16))):
                 pb = load_proxy_15m(proxy, start=date.fromordinal(p0.toordinal() - 45), end=p1)
-                pd_bars = daily_from_15m(pb)
-                pt = session_transition_stats(pb, pd_bars, p0, p1)
-                pcmv = compare_cmv_clarity(pb, pd_bars, CmvConfig(curve_filter=False, daily_bias=True, vol_sizing=False), p0, p1)
-                pctb = compare_ctb_clarity(pb, pd_bars, p0, p1)
-                report[label] = {"transitions": pt, "cmv_clarity": pcmv, "ctb_clarity": pctb}
-                _print_report(f"{label} (WTI x USD/INR, NOT MCX)", pt, pcmv, pctb)
+                report[label] = _run_all_engines(f"{label} (WTI x USD/INR, NOT MCX)", pb, daily_from_15m(pb), cmv_cfg, p0, p1)
     with open(a.out, "w") as fh:
         json.dump(report, fh, indent=1, default=str)
     print(f"\nWritten {a.out}")
