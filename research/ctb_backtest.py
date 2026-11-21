@@ -21,8 +21,6 @@ import json
 import os
 from typing import Any, Sequence
 
-import pandas as pd
-
 from cmv.bars import Bar, daily, from_rows, resample
 from core.contracts import get_multiplier
 from core.costs import round_trip_cost_inr
@@ -48,6 +46,7 @@ def _daily_from_15m(bars15: Sequence[Bar]) -> list[Bar]:
 
 
 def _load_proxy_15m(path: str, start: date | None = None, end: date | None = None) -> list[Bar]:
+    import pandas as pd
     df = pd.read_parquet(path)
     if start is not None:
         df = df[df["timestamp"].dt.date >= start]
@@ -166,7 +165,14 @@ def run_backtest(
             trades_today_by_side=trades_by_side,
             bars_since_last_exit=i - last_exit_idx,
         )
-        if dec.action == "ENTER" and pos is None:
+        if dec.action == "EXIT" and pos is not None:
+            close_pos(b.c, t, "SWEEP_EXIT")
+            last_exit_idx = i
+        elif dec.action == "HOLD" and pos is not None and dec.stop > 0:
+            sgn = 1.0 if pos.side == "LONG" else -1.0
+            if sgn * (dec.stop - pos.stop) > 0:
+                pos = replace(pos, stop=dec.stop)
+        elif dec.action == "ENTER" and pos is None:
             sgn = 1.0 if dec.side == "LONG" else -1.0
             fill_entry = round(b.c + sgn * SLIP, 2)
             # Keep structural stop/target anchored to price levels (slippage shifts effective risk slightly)

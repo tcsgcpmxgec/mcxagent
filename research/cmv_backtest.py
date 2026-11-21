@@ -28,8 +28,6 @@ import json
 from pathlib import Path
 from typing import Any, Final
 
-import pandas as pd
-
 from cmv import decision
 from cmv.bars import Bar, daily, resample
 from cmv.config import CmvConfig
@@ -51,6 +49,7 @@ WINDOW: Final[int] = 400
 
 
 def load5(path: str) -> list[dict[str, Any]]:
+    import pandas as pd
     df = pd.read_parquet(path)[["timestamp", "open", "high", "low", "close", "volume"]]
     df["timestamp"] = pd.to_datetime(df["timestamp"]).dt.tz_convert("Asia/Kolkata")
     df = df.sort_values("timestamp")
@@ -247,6 +246,10 @@ def run(cfg: CmvConfig, m1: Series, m2: Series | None, next_m1: Series | None, m
                 inr = take_slice(pos, c - sgn * SLIP, dec.lots, dec.reason.split(":")[0])
             equity += inr
             day_pnl[d] = day_pnl.get(d, 0.0) + inr
+        elif dec.action == "HOLD" and pos is not None and dec.stop > 0 and dec.context.get("liq_tighten_stop"):
+            sgn = 1 if pos.side == "LONG" else -1
+            if sgn * (dec.stop - pos.stop) > 0:
+                pos.stop = dec.stop
         elif dec.action == "ENTER":
             sgn = 1 if dec.side == "LONG" else -1
             entry = c + sgn * SLIP

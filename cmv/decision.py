@@ -25,6 +25,7 @@ from datetime import datetime, time
 from typing import Any
 
 from cmv import curve as curve_mod
+from cmv import liquidity as liq_mod
 from cmv import momentum as momentum_mod
 from cmv import plan as plan_mod
 from cmv import sizing as sizing_mod
@@ -81,6 +82,18 @@ def on_bar(*, now: datetime, bars: list[Bar], days: list[Bar], spreads: list[flo
         against = cur.supports_short if position.side == "LONG" else cur.supports_long
         if cfg.curve_filter and against:
             return Decision("EXIT", position.side, f"curve turned against the {position.side}: {cur.reason}", context=ctx)
+        if (cfg.liq_exit or cfg.liq_tighten) and a > 0:
+            sr = liq_mod.opposite_sweep_reclaim(bars, days, a, position.side, reclaim_bars=cfg.liq_reclaim_bars)
+            if sr is not None:
+                ctx["liq_sweep"] = sr.reason
+                if cfg.liq_exit:
+                    return Decision("EXIT", position.side,
+                                    f"liquidity sweep reclaim against {position.side}: {sr.reason}", context=ctx)
+                new_stop = liq_mod.tightened_stop(position.side, position.stop, bars[-1])
+                if new_stop is not None:
+                    ctx["liq_tighten_stop"] = new_stop
+                    return Decision("HOLD", position.side,
+                                    f"tightened stop to {new_stop:.2f} on {sr.reason}", stop=new_stop, context=ctx)
         return Decision("HOLD", position.side, "trend and curve still with the position", context=ctx)
 
     t = now.astimezone(IST_TZ).time()

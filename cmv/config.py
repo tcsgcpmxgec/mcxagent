@@ -57,6 +57,10 @@ class CmvConfig:
     targets_atr: str = ""            # staged profit targets in ATR(at entry) from entry, e.g. "1,2,3" or "1/2/3" = T1/T2/T3;
                                      # each closes a share of the lots, the last closes the rest. "" = off (trail only)
     vol_sizing: bool = True          # off = always 1 lot (still skipped if the 1-lot stop exceeds the risk cap)
+    # optional equal-liquidity open-trade protection (research; all OFF = CMV unchanged, never alters entries)
+    liq_exit: bool = False           # exit open trade if a closed bar completes an opposite equal-H/L sweep-reclaim
+    liq_tighten: bool = False        # tighten stop behind the opposite sweep-reclaim bar (never loosens)
+    liq_reclaim_bars: int = 2        # max bars after the sweep candle for the reclaim close
     # session
     first_entry: str = "09:30"       # IST
     last_entry: str = "22:45"        # IST; the paper executor flattens at 23:15

@@ -539,6 +539,18 @@ class LiveEngineRunner:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Live/paper mirror auto-close (CMV) failed: %s", exc)
             note = "closed"
+        elif dec.action == "HOLD" and dec.stop > 0 and dec.context.get("liq_tighten_stop") and not body:
+            for p in positions:
+                cur_sl = float(p.stop_loss)
+                sgn = 1.0 if p.side == "LONG" else -1.0
+                if sgn * (dec.stop - cur_sl) > 0:
+                    paper_trader.move_stop(redis_client=rc, journal=self.journal, pos=p, new_stop=dec.stop, ltp=ltp,
+                                           reason=dec.reason)
+                    try:
+                        self.live_orders.try_auto_modify_stop("CMV", dec.stop, reason="CMV_LIQ_TIGHTEN")
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Live/paper mirror SL modify (CMV liq_tighten) failed: %s", exc)
+                    note = f"stop tightened to {dec.stop:.2f}"
         watch = dec.context.get("watch") or {}
         rec = {"event": "CMV_DECISION", "symbol": sym, "bar_start": bar_ts, "bar_end": bar_end.isoformat(),
                "action": dec.action, "side": dec.side, "reason": dec.reason, "lots": dec.lots, "stop": dec.stop,

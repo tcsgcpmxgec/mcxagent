@@ -87,6 +87,8 @@ class CtbConfig:
     sweep_pattern: bool = False            # SWEEP_RECLAIM pattern: run through a cluster, close back inside
     sweep_confluence: bool = False         # a fresh sweep-and-reclaim on the same side = one more factor (LIQ_SWEEP)
     sweep_stop: bool = False               # stop just inside a same-side cluster moves past the cluster
+    sweep_exit: bool = False               # exit open trade on an opposite wick-cluster sweep-and-reclaim
+    sweep_tighten: bool = False            # tighten stop behind an opposite wick-cluster sweep-reclaim bar (never loosens)
     sweep_reclaim_bars: int = 2            # the close back inside: on the sweep candle or within this many candles
     sweep_stop_buf_atr: float = 0.25       # SWEEP_RECLAIM stop: sweep extreme -/+ this x ATR (then -/+ stop_buffer_pts)
     sweep_pool_near_atr: float = 0.50      # sweep_stop: a cluster edge this close inside the stop counts
@@ -128,6 +130,8 @@ class CtbConfig:
             sweep_pattern=_bool("CTB_SWEEP_PATTERN", _bool("CTB_SWEEP", False)),
             sweep_confluence=_bool("CTB_SWEEP_CONFLUENCE", _bool("CTB_SWEEP", False)),
             sweep_stop=_bool("CTB_SWEEP_STOP", _bool("CTB_SWEEP", False)),
+            sweep_exit=_bool("CTB_SWEEP_EXIT", False),
+            sweep_tighten=_bool("CTB_SWEEP_TIGHTEN", False),
             sweep_reclaim_bars=max(0, _int("CTB_SWEEP_RECLAIM_BARS", 2)),
             sweep_stop_buf_atr=_float("CTB_SWEEP_STOP_BUF_ATR", 0.25),
             sweep_pool_near_atr=_float("CTB_SWEEP_POOL_NEAR_ATR", 0.50),

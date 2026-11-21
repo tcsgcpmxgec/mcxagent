@@ -1,7 +1,10 @@
 """CTB with the liquidity-sweep switches vs CTB as it is (owner, 21 Nov 2026: test only; show what the sweep changes,
 trade by trade, before anything is switched on). Research only: the switches default OFF and nothing live changes.
 
-Switches (ctb.config, env CTB_SWEEP_*; CTB_SWEEP=true turns all three on):
+Switches (ctb.config, env CTB_SWEEP_*; CTB_SWEEP=true turns pattern/confluence/stop on; exit/tighten are separate):
+  sweep_exit        open-trade protection: exit an open CTB trade when a closed bar completes an opposite wick-cluster
+                    sweep-and-reclaim (never alters entries or widens stops).
+  sweep_tighten     gentler open-trade protection: tighten stop 1 pt behind the opposite sweep-reclaim bar (never loosens).
   sweep_pattern     new pattern SWEEP_RECLAIM: a candle runs through a wick cluster (>= 2 touches, CTB's own clusters)
                     and that candle or one of the next sweep_reclaim_bars closes back inside -> trade back into the
                     range; stop beyond the sweep extreme + sweep_stop_buf_atr. It then goes through CTB's whole chain
@@ -57,8 +60,12 @@ def load_local_15m(paths: Sequence[str] = LOCAL_FILES) -> list[Bar]:
 
 VARIANTS: dict[str, dict[str, Any]] = {
     "ctb as it is": {},
-    "sweep pattern": {"sweep_pattern": True},
+    "sweep exit": {"sweep_exit": True},
+    "sweep tighten": {"sweep_tighten": True},
     "sweep confluence": {"sweep_confluence": True},
+    "sweep conf+exit": {"sweep_confluence": True, "sweep_exit": True},
+    "sweep conf+tighten": {"sweep_confluence": True, "sweep_tighten": True},
+    "sweep pattern": {"sweep_pattern": True},
     "sweep stop": {"sweep_stop": True},
     "sweep all": {"sweep_pattern": True, "sweep_confluence": True, "sweep_stop": True},
 }

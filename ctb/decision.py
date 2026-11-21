@@ -306,7 +306,31 @@ def on_bar(
     common = dict(regime=struct.regime, stage=struct.stage, htf_bias=htf.bias, atr=round(atr_val, 2))
 
     # Manage open position: book p.135 "set protective stop and profit target, hands off"
+    # Optional research switches (default OFF): exit or tighten stop on an opposite wick-cluster sweep-reclaim
     if open_trade is not None:
+        if cfg.sweep_exit or cfg.sweep_tighten:
+            opp_side = "SHORT" if open_trade.side == "LONG" else "LONG"
+            opp_sweeps = [s for s in find_sweep_reclaims(bars15, atr_val, cfg) if s.side == opp_side]
+            if opp_sweeps:
+                sw = opp_sweeps[0]
+                lvl = sw.pool_hi if sw.side == "SHORT" else sw.pool_lo
+                why = (f"opposite wick-cluster sweep reclaim ({sw.touches} touches @ {lvl:.1f}, "
+                       f"ext {sw.extreme:.1f}, close {bars15[-1].c:.1f})")
+                if cfg.sweep_exit:
+                    return CtbDecision(
+                        "EXIT", open_trade.side, open_trade.pattern, why,
+                        entry=open_trade.entry, stop=open_trade.stop, target=open_trade.target,
+                        lots=open_trade.lots, **common,
+                    )
+                sgn = 1.0 if open_trade.side == "LONG" else -1.0
+                cand = round((bars15[-1].l - cfg.stop_buffer_pts) if sgn > 0 else (bars15[-1].h + cfg.stop_buffer_pts), 2)
+                if sgn * (cand - open_trade.stop) > 0:
+                    return CtbDecision(
+                        "HOLD", open_trade.side, open_trade.pattern,
+                        f"tightened stop to {cand:.2f} on {why}",
+                        entry=open_trade.entry, stop=cand, target=open_trade.target,
+                        lots=open_trade.lots, **common,
+                    )
         return CtbDecision("HOLD", open_trade.side, open_trade.pattern, f"holding {open_trade.side} ({open_trade.pattern}); {struct.detail}", **common)
 
     # Hard risk & session gates

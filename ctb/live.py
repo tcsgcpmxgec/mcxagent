@@ -286,6 +286,53 @@ class CtbRunner:
             "reason": dec.reason,
         })
 
+        if dec.action == "EXIT" and open_list:
+            for p in open_list:
+                paper_trader.close_position(
+                    redis_client=self.book,
+                    journal=self.o.journal,
+                    pos=p,
+                    ltp=ltp,
+                    exit_reason="CTB_SWEEP_EXIT",
+                    detail=f"CTB book: {dec.reason}",
+                )
+                lo = getattr(self.o, "live_orders", None)
+                if lo is not None:
+                    try:
+                        lo.try_auto_close("CTB", reason="AUTO_CTB_SWEEP_EXIT", ltp_hint=ltp)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Live/paper mirror close (CTB sweep_exit) failed: %s", exc)
+            self._last_exit_bar[sym] = _bar_end(now, self.cfg.timeframe_min)
+            rep["last_decision"] = {
+                "action": "EXIT",
+                "side": dec.side,
+                "pattern": dec.pattern,
+                "reason": dec.reason,
+                "time": ist.strftime("%H:%M:%S"),
+            }
+            return
+
+        if dec.action == "HOLD" and open_list and dec.stop > 0:
+            for p in open_list:
+                cur_sl = float(p.stop_loss)
+                sgn = 1.0 if p.side == "LONG" else -1.0
+                if sgn * (dec.stop - cur_sl) > 0:
+                    paper_trader.move_stop(
+                        redis_client=self.book,
+                        journal=self.o.journal,
+                        pos=p,
+                        new_stop=dec.stop,
+                        ltp=ltp,
+                        reason=f"SWEEP_TIGHTEN: {dec.reason}",
+                    )
+                    lo = getattr(self.o, "live_orders", None)
+                    if lo is not None:
+                        try:
+                            lo.try_auto_modify_stop("CTB", dec.stop, reason="CTB_SWEEP_TIGHTEN")
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning("Live/paper mirror SL modify (CTB sweep_tighten) failed: %s", exc)
+            return
+
         if dec.action == "ENTER" and not open_list:
             pos = paper_trader.open_position(
                 redis_client=self.book,

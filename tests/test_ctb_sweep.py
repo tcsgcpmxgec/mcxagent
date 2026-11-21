@@ -128,6 +128,38 @@ class SweepInCtbTest(unittest.TestCase):
         self.assertEqual((d["added"], d["removed"], len(d["changed"])), ([], [], 1))
         self.assertGreater(d["changed"][0]["after"]["stop"], d["changed"][0]["before"]["stop"])  # short: further up
 
+    def test_sweep_exit_and_tighten_cut_loss_without_changing_entries(self):
+        base = self.res["ctb as it is"]["overall"]
+        for name in ("sweep exit", "sweep tighten"):
+            r = self.res[name]
+            d = r["vs_ctb_as_it_is"]
+            self.assertEqual((len(d["added"]), len(d["removed"]), len(d["changed"])), (0, 0, 1))
+            self.assertGreater(r["overall"]["net_inr"], base["net_inr"])
+            self.assertLess(r["overall"]["max_dd_inr"], base["max_dd_inr"])
+
+    def test_sweep_exit_and_tighten_env_defaults_and_independent_of_master(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CTB_")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            c = CtbConfig.from_env()
+        self.assertEqual((c.sweep_exit, c.sweep_tighten), (False, False))
+        with mock.patch.dict(os.environ, {"CTB_SWEEP": "true"}):
+            c2 = CtbConfig.from_env()
+        self.assertEqual((c2.sweep_exit, c2.sweep_tighten), (False, False))
+        with mock.patch.dict(os.environ, {"CTB_SWEEP_EXIT": "true", "CTB_SWEEP_TIGHTEN": "true"}):
+            c3 = CtbConfig.from_env()
+        self.assertEqual((c3.sweep_exit, c3.sweep_tighten), (True, True))
+
+    def test_sweep_tighten_never_loosens_existing_stop(self):
+        bars = [bar(i, 104, 108, 104, 107) for i in range(25)] + equal_lows() + [bar(34, 104, 105, 97, 102)]
+        # Re-timestamp continuously so bar order is valid
+        bars = [Bar(T0 + timedelta(minutes=15 * i), b.o, b.h, b.l, b.c, 15) for i, b in enumerate(bars)]
+        ot = D.OpenTrade(side="SHORT", entry=101.0, stop=103.0, target=90.0, lots=1, atr=10.0,
+                         pattern="ENGULFING", risk_points=2.0, peak=97.0)
+        cfg = CtbConfig(sweep_tighten=True)
+        # Reclaim bar high is 105 -> cand stop 106 > existing stop 103 -> MUST NOT loosen
+        dec = D.on_bar(bars, [], ot, bars[-1].end, cfg)
+        self.assertEqual((dec.action, dec.stop), ("HOLD", 0.0))
+
 
 if __name__ == "__main__":
     unittest.main()
