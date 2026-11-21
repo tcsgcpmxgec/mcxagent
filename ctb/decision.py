@@ -31,11 +31,13 @@ from ctb.config import CtbConfig
 from ctb.levels import (
     KeyLevel,
     build_levels,
+    find_sweep_reclaims,
     matching_levels,
     next_target_level,
     opposing_cluster_ahead,
+    pool_stop,
 )
-from ctb.patterns import PatternSignal, detect_all
+from ctb.patterns import PatternSignal, detect_all, sweep_signal
 from ctb.structure import HtfContext, MarketStructure, analyze_structure, htf_bias
 
 MIN_BARS = 30
@@ -120,6 +122,7 @@ def _evaluate_candidate(
     struct: MarketStructure,
     levels: Sequence[KeyLevel],
     cfg: CtbConfig,
+    sweep_sides: frozenset[str] = frozenset(),
 ) -> tuple[bool, str, tuple[str, ...], float, float, float, float]:
     """Validate one pattern candidate against structure, HTF, levels, confluence & R:R.
 
@@ -218,6 +221,9 @@ def _evaluate_candidate(
 
     if sig.strong_color and sig.pattern == "PIN_BAR":
         factors.append("STRONG_COLOR")
+    # Research switch (default OFF): a fresh sweep-and-reclaim on this side counts as one more factor
+    if cfg.sweep_confluence and side in sweep_sides and sig.pattern != "SWEEP_RECLAIM":
+        factors.append("LIQ_SWEEP")
 
     # 6. Minimum confluence check (book p.96-97, 146-147, 155)
     need_conf = cfg.min_confluence + (1 if counter_trend else 0)
@@ -232,6 +238,10 @@ def _evaluate_candidate(
     if risk < cfg.min_stop_atr * atr_val:
         # Floor tiny noise stop to min_stop_atr
         stop = round(entry - sgn * cfg.min_stop_atr * atr_val, 2)
+        risk = sgn * (entry - stop)
+    # Research switch (default OFF): stop just inside a same-side wick cluster moves past it; width/R:R checks follow
+    if cfg.sweep_stop:
+        stop = pool_stop(side, stop, levels, atr_val, cfg)
         risk = sgn * (entry - stop)
     if risk > cfg.max_stop_atr * atr_val:
         return False, f"stop too wide ({risk:.1f} pts = {risk/atr_val:.2f} ATR > {cfg.max_stop_atr})", tuple(factors), stop, 0.0, 0.0, risk
@@ -315,6 +325,12 @@ def on_bar(
 
     # Detect candlestick patterns on the newly closed bar
     signals = detect_all(bars15, atr_val, cfg)
+    # Research switches (default OFF): liquidity sweep of a wick cluster (research/ctb_sweep.py)
+    sweeps = find_sweep_reclaims(bars15, atr_val, cfg) if (cfg.sweep_pattern or cfg.sweep_confluence) else []
+    if cfg.sweep_pattern:
+        signals = signals + [sweep_signal(s.side, s.pool_lo, s.pool_hi, s.touches, s.extreme, bars15[-1], atr_val, cfg)
+                             for s in sweeps]
+    sweep_sides = frozenset(s.side for s in sweeps)
     if not signals:
         return CtbDecision("NONE", "", "", f"no candlestick signal ({struct.detail})", **common)
 
@@ -351,7 +367,8 @@ def on_bar(
             )
             continue
 
-        ok, why, conf, stop, target, rr, risk = _evaluate_candidate(sig, bar, atr_val, htf, struct, levels, cfg)
+        ok, why, conf, stop, target, rr, risk = _evaluate_candidate(sig, bar, atr_val, htf, struct, levels, cfg,
+                                                                   sweep_sides)
         if not ok:
             last_skip = CtbDecision(
                 "SKIP", sig.side, sig.pattern, why,

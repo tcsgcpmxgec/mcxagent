@@ -255,3 +255,93 @@ def next_target_level(
     # Open sky (no opposing level between min_rr and 4R): use default_rr
     tgt = round(entry + sgn * cfg.default_rr * risk, 2)
     return (tgt, cfg.default_rr, f"DEFAULT_{cfg.default_rr:.1f}R")
+
+
+# ---------------------------------------------------------------- liquidity sweep of a wick cluster (owner 21 Nov 2026)
+# Research switches, all OFF by default (ctb.config sweep_*); nothing above this line uses them.
+
+
+@dataclass(frozen=True, slots=True)
+class Sweep:
+    side: str          # LONG: equal lows swept and closed back above / SHORT: equal highs swept and closed back below
+    pool_lo: float
+    pool_hi: float
+    touches: int
+    extreme: float     # lowest low (LONG) / highest high (SHORT) from the sweep candle to now
+    sweep_idx: int     # index of the sweep candle in the bars passed in
+
+
+def _wick_points(hist: Sequence[Bar]) -> tuple[list[tuple[int, float]], list[tuple[int, float]]]:
+    """The same wick-touch points as build_levels: rejection wick >= 25% of range, or a 3-bar local extreme."""
+    low_pts: list[tuple[int, float]] = []
+    high_pts: list[tuple[int, float]] = []
+    n_hist = len(hist)
+    for i, b in enumerate(hist):
+        rng = bar_range(b)
+        if rng <= 0:
+            continue
+        is_loc_lo = (i > 0 and b.l <= hist[i - 1].l) and (i + 1 < n_hist and b.l <= hist[i + 1].l)
+        is_loc_hi = (i > 0 and b.h >= hist[i - 1].h) and (i + 1 < n_hist and b.h >= hist[i + 1].h)
+        if lower_wick(b) >= 0.25 * rng or is_loc_lo:
+            low_pts.append((i, b.l))
+        if upper_wick(b) >= 0.25 * rng or is_loc_hi:
+            high_pts.append((i, b.h))
+    return low_pts, high_pts
+
+
+def intact_pools(hist: Sequence[Bar], atr_val: float, cfg: CtbConfig) -> list[tuple[str, float, float, int]]:
+    """CTB wick clusters (>= cluster_min_touches) not traded through since their last touch: (LOW|HIGH, lo, hi, touches)."""
+    if len(hist) < 3 or atr_val <= 0:
+        return []
+    tol = max(2.0, cfg.cluster_tol_atr * atr_val)
+    low_pts, high_pts = _wick_points(hist)
+    out: list[tuple[str, float, float, int]] = []
+    for _mid, lo, hi, touches, last_i in _cluster_points(low_pts, tol, cfg.cluster_min_touches):
+        if all(b.l >= lo for b in hist[last_i + 1:]):
+            out.append(("LOW", lo, hi, touches))
+    for _mid, lo, hi, touches, last_i in _cluster_points(high_pts, tol, cfg.cluster_min_touches):
+        if all(b.h <= hi for b in hist[last_i + 1:]):
+            out.append(("HIGH", lo, hi, touches))
+    return out
+
+
+def find_sweep_reclaims(bars15: Sequence[Bar], atr_val: float, cfg: CtbConfig) -> list[Sweep]:
+    """Sweep-and-reclaims completed by the close of ``bars15[-1]``: a candle m (the last one or up to
+    ``sweep_reclaim_bars`` before it) traded beyond an intact cluster built from the bars BEFORE m, and the last
+    candle is the first close back inside (beyond the cluster's outer edge). Zero look-ahead."""
+    n = len(bars15)
+    if n < 6 or atr_val <= 0:
+        return []
+    cur = bars15[-1]
+    found: dict[tuple[str, float], Sweep] = {}
+    for m in range(max(1, n - 1 - cfg.sweep_reclaim_bars), n):
+        hist = bars15[max(0, m - cfg.level_lookback_bars):m]
+        if len(hist) < 5:
+            continue
+        sw = bars15[m]
+        for kind, lo, hi, touches in intact_pools(hist, atr_val, cfg):
+            if kind == "LOW":
+                if sw.l >= lo or cur.c <= lo or any(bars15[j].c > lo for j in range(m, n - 1)):
+                    continue
+                s = Sweep("LONG", lo, hi, touches, min(b.l for b in bars15[m:]), m)
+            else:
+                if sw.h <= hi or cur.c >= hi or any(bars15[j].c < hi for j in range(m, n - 1)):
+                    continue
+                s = Sweep("SHORT", lo, hi, touches, max(b.h for b in bars15[m:]), m)
+            found.setdefault((s.side, round(lo if kind == "LOW" else hi, 1)), s)
+    return list(found.values())
+
+
+def pool_stop(side: str, stop: float, levels: Sequence[KeyLevel], atr_val: float, cfg: CtbConfig) -> float:
+    """sweep_stop: a stop sitting just inside a same-side wick cluster (its outer edge < sweep_pool_near_atr x ATR
+    inside the stop) moves past that edge by 1 + sweep_pool_buf_atr x ATR. Otherwise unchanged."""
+    sgn = 1.0 if side == "LONG" else -1.0
+    best = stop
+    for lv in levels:
+        if lv.source != "WICK_CLUSTER":
+            continue
+        edge = lv.zone_low if sgn > 0 else lv.zone_high
+        if 0.0 <= sgn * (edge - stop) <= cfg.sweep_pool_near_atr * atr_val:
+            new = edge - sgn * (1.0 + cfg.sweep_pool_buf_atr * atr_val)
+            best = min(best, new) if sgn > 0 else max(best, new)
+    return round(best, 2)

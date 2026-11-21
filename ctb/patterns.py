@@ -292,3 +292,18 @@ def detect_all(bars: Sequence[Bar], atr_val: float, cfg: CtbConfig) -> list[Patt
         if sig is not None:
             out.append(sig)
     return out
+
+
+def sweep_signal(side: str, pool_lo: float, pool_hi: float, touches: int, extreme: float, bar: Bar,
+                 atr_val: float, cfg: CtbConfig) -> PatternSignal:
+    """SWEEP_RECLAIM (owner 21 Nov 2026, research switch sweep_pattern, default OFF): the close back inside a swept
+    wick cluster. Stop reference beyond the sweep extreme by sweep_stop_buf_atr x ATR; zone = extreme .. cluster."""
+    sgn = 1.0 if side == "LONG" else -1.0
+    stop_ref = extreme - sgn * cfg.sweep_stop_buf_atr * atr_val
+    lo, hi = (extreme, pool_hi) if sgn > 0 else (pool_lo, extreme)
+    edge = pool_lo if sgn > 0 else pool_hi
+    return PatternSignal(
+        "SWEEP_RECLAIM", side, stop_ref, lo, hi, (bar.c > bar.o) if sgn > 0 else (bar.c < bar.o),
+        f"SWEEP_RECLAIM {side}: {touches} equal {'lows' if sgn > 0 else 'highs'} {edge:.0f} swept to {extreme:.0f}, "
+        f"closed back {'above' if sgn > 0 else 'below'} at {bar.c:.0f}",
+    )

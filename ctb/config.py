@@ -83,6 +83,15 @@ class CtbConfig:
     block_opposing_cluster: bool = True
     block_counter_day: bool = False        # block entries opposing today's Day Trend (VWAP + 1H slope + PDC)
 
+    # Liquidity sweep of a wick cluster (owner 21 Nov 2026, research; all OFF = CTB unchanged, see research/ctb_sweep.py)
+    sweep_pattern: bool = False            # SWEEP_RECLAIM pattern: run through a cluster, close back inside
+    sweep_confluence: bool = False         # a fresh sweep-and-reclaim on the same side = one more factor (LIQ_SWEEP)
+    sweep_stop: bool = False               # stop just inside a same-side cluster moves past the cluster
+    sweep_reclaim_bars: int = 2            # the close back inside: on the sweep candle or within this many candles
+    sweep_stop_buf_atr: float = 0.25       # SWEEP_RECLAIM stop: sweep extreme -/+ this x ATR (then -/+ stop_buffer_pts)
+    sweep_pool_near_atr: float = 0.50      # sweep_stop: a cluster edge this close inside the stop counts
+    sweep_pool_buf_atr: float = 0.50       # sweep_stop: new stop = cluster edge -/+ (1 + this x ATR)
+
     # Session window (IST)
     entry_start: str = "09:30"
     entry_end: str = "22:30"
@@ -116,6 +125,13 @@ class CtbConfig:
             require_htf_align=_bool("CTB_REQUIRE_HTF_ALIGN", True),
             block_opposing_cluster=_bool("CTB_BLOCK_OPPOSING_CLUSTER", True),
             block_counter_day=_bool("CTB_BLOCK_COUNTER_DAY", False),
+            sweep_pattern=_bool("CTB_SWEEP_PATTERN", _bool("CTB_SWEEP", False)),
+            sweep_confluence=_bool("CTB_SWEEP_CONFLUENCE", _bool("CTB_SWEEP", False)),
+            sweep_stop=_bool("CTB_SWEEP_STOP", _bool("CTB_SWEEP", False)),
+            sweep_reclaim_bars=max(0, _int("CTB_SWEEP_RECLAIM_BARS", 2)),
+            sweep_stop_buf_atr=_float("CTB_SWEEP_STOP_BUF_ATR", 0.25),
+            sweep_pool_near_atr=_float("CTB_SWEEP_POOL_NEAR_ATR", 0.50),
+            sweep_pool_buf_atr=_float("CTB_SWEEP_POOL_BUF_ATR", 0.50),
             entry_start=os.getenv("CTB_ENTRY_START", "09:30").strip(),
             entry_end=os.getenv("CTB_ENTRY_END", "22:30").strip(),
             flatten_at=os.getenv("CTB_FLATTEN_AT", "23:15").strip(),

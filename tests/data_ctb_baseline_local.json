@@ -1,0 +1,2806 @@
+{
+"note": "CTB as it is on ctb-engine 7a4b59c, before the sweep switches (owner 21 Nov 2026): every per-bar decision (no open position) and every backtest trade on the local 13-19 Nov candles (research.ctb_sweep.load_local_15m)",
+"trades": [
+{
+"opened": "2026-11-18 14:15",
+"closed": "2026-11-18 15:15",
+"date": "2026-11-18",
+"side": "SHORT",
+"pattern": "ENGULFING",
+"lots": 1,
+"entry": 7758.0,
+"stop": 7816.0,
+"target": 7616.5,
+"exit": 7817.0,
+"pts": -59.0,
+"gross_inr": -590.0,
+"cost_inr": 61.5,
+"net_inr": -651.5,
+"reason": "STOP",
+"regime": "TREND_DOWN",
+"stage": "RETRACEMENT",
+"htf_bias": "DOWN",
+"rr_planned": 2.5,
+"confluence": [
+"ROLE_REVERSAL",
+"WICK_CLUSTER",
+"TREND_ALIGN",
+"EMA_21",
+"FIB_50_618",
+"HTF_ALIGN"
+]
+}
+],
+"decisions": [
+[
+"2026-11-13T09:00:00+05:30",
+"NONE",
+"",
+"",
+"warming up (1/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T09:15:00+05:30",
+"NONE",
+"",
+"",
+"warming up (2/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T09:30:00+05:30",
+"NONE",
+"",
+"",
+"warming up (3/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T09:45:00+05:30",
+"NONE",
+"",
+"",
+"warming up (4/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T10:00:00+05:30",
+"NONE",
+"",
+"",
+"warming up (5/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T10:15:00+05:30",
+"NONE",
+"",
+"",
+"warming up (6/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T10:30:00+05:30",
+"NONE",
+"",
+"",
+"warming up (7/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T10:45:00+05:30",
+"NONE",
+"",
+"",
+"warming up (8/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T11:00:00+05:30",
+"NONE",
+"",
+"",
+"warming up (9/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T11:15:00+05:30",
+"NONE",
+"",
+"",
+"warming up (10/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T11:30:00+05:30",
+"NONE",
+"",
+"",
+"warming up (11/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T11:45:00+05:30",
+"NONE",
+"",
+"",
+"warming up (12/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T12:00:00+05:30",
+"NONE",
+"",
+"",
+"warming up (13/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T12:15:00+05:30",
+"NONE",
+"",
+"",
+"warming up (14/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T12:30:00+05:30",
+"NONE",
+"",
+"",
+"warming up (15/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T12:45:00+05:30",
+"NONE",
+"",
+"",
+"warming up (16/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T13:00:00+05:30",
+"NONE",
+"",
+"",
+"warming up (17/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T13:15:00+05:30",
+"NONE",
+"",
+"",
+"warming up (18/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T13:30:00+05:30",
+"NONE",
+"",
+"",
+"warming up (19/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T13:45:00+05:30",
+"NONE",
+"",
+"",
+"warming up (20/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T14:00:00+05:30",
+"NONE",
+"",
+"",
+"warming up (21/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T14:15:00+05:30",
+"NONE",
+"",
+"",
+"warming up (22/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T14:30:00+05:30",
+"NONE",
+"",
+"",
+"warming up (23/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T14:45:00+05:30",
+"NONE",
+"",
+"",
+"warming up (24/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T15:00:00+05:30",
+"NONE",
+"",
+"",
+"warming up (25/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T15:15:00+05:30",
+"NONE",
+"",
+"",
+"warming up (26/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T15:30:00+05:30",
+"NONE",
+"",
+"",
+"warming up (27/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T15:45:00+05:30",
+"NONE",
+"",
+"",
+"warming up (28/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T16:00:00+05:30",
+"NONE",
+"",
+"",
+"warming up (29/30 closed 15m bars)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T16:15:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_FAKEY",
+"confluence 1 < 2 (WICK_CLUSTER)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T16:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=8263.4 e21=8274.3 slope=-10.8 ov=0.42)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T16:45:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_BREAK",
+"blocked by opposing WICK_CLUSTER (5 touches) at 8317.8",
+8252.0,
+0.0,
+0
+],
+[
+"2026-11-13T17:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=8271.0 e21=8275.8 slope=-1.1 ov=0.40)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T17:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=8275.4 e21=8277.2 slope=+1.8 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T17:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=8280.7 e21=8279.2 slope=+4.8 ov=0.45)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T17:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=8284.3 e21=8280.8 slope=+5.4 ov=0.50)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T18:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=8284.7 e21=8281.3 slope=+5.5 ov=0.51)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T18:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=8285.9 e21=8282.1 slope=+4.9 ov=0.54)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T18:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8286.1 e21=8282.5 slope=+3.3 ov=0.53)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T18:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8286.5 e21=8283.0 slope=+2.2 ov=0.59)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T19:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8292.0 e21=8285.6 slope=+4.3 ov=0.54)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T19:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8300.9 e21=8289.8 slope=+7.7 ov=0.49)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T19:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/IMPULSE e8=8307.8 e21=8293.6 slope=+11.1 ov=0.46)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T19:45:00+05:30",
+"SKIP",
+"LONG",
+"ENGULFING",
+"late in impulse \u2014 wait for retracement to a level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T20:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/IMPULSE e8=8325.3 e21=8303.8 slope=+18.3 ov=0.50)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T20:15:00+05:30",
+"SKIP",
+"LONG",
+"PIN_BAR",
+"late in impulse \u2014 wait for retracement to a level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T20:30:00+05:30",
+"SKIP",
+"SHORT",
+"PIN_BAR",
+"counter-trend SHORT against TREND_UP without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T20:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8335.4 e21=8314.1 slope=+14.9 ov=0.52)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T21:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8328.7 e21=8313.3 slope=+9.5 ov=0.52)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T21:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8326.7 e21=8313.9 slope=+5.3 ov=0.54)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T21:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8329.2 e21=8316.1 slope=+4.6 ov=0.54)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T21:45:00+05:30",
+"SKIP",
+"SHORT",
+"INSIDE_FAKEY",
+"blocked by opposing WICK_CLUSTER (6 touches) at 8255.3",
+8345.0,
+0.0,
+0
+],
+[
+"2026-11-13T22:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8310.5 e21=8310.1 slope=-3.2 ov=0.49)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T22:15:00+05:30",
+"SKIP",
+"SHORT",
+"ENGULFING",
+"counter-trend SHORT against TREND_UP without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T22:30:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T22:45:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T23:00:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T23:15:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-13T23:30:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T09:00:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T09:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=8264.2 e21=8284.2 slope=-13.3 ov=0.53)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T09:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8260.4 e21=8280.8 slope=-15.5 ov=0.45 range=8200-8376)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T09:45:00+05:30",
+"SKIP",
+"SHORT",
+"PIN_BAR",
+"blocked by opposing HTF (3 touches) at 8218.0",
+8268.0,
+0.0,
+0
+],
+[
+"2026-11-16T10:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=8250.1 e21=8272.7 slope=-15.8 ov=0.37 range=8200-8376)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T10:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=8247.2 e21=8269.5 slope=-14.7 ov=0.38 range=8200-8376)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T10:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=8245.6 e21=8266.8 slope=-14.0 ov=0.42 range=8200-8376)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T10:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8245.0 e21=8264.6 slope=-11.7 ov=0.50 range=8200-8376)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T11:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8246.8 e21=8263.6 slope=-9.1 ov=0.51 range=8200-8376)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T11:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=8251.7 e21=8264.1 slope=-5.4 ov=0.53 range=8200-8376)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T11:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=8259.1 e21=8266.0 slope=-0.8 ov=0.55 range=8200-8376)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T11:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/BREAKOUT e8=8271.3 e21=8270.3 slope=+5.7 ov=0.55)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T12:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/IMPULSE e8=8284.6 e21=8275.8 slope=+12.3 ov=0.43)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T12:15:00+05:30",
+"SKIP",
+"SHORT",
+"ENGULFING",
+"blocked by opposing WICK_CLUSTER (12 touches) at 8280.8",
+8339.0,
+0.0,
+0
+],
+[
+"2026-11-16T12:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8291.5 e21=8280.5 slope=+14.5 ov=0.36 range=8200-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T12:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8290.2 e21=8281.0 slope=+10.7 ov=0.36 range=8200-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T13:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8282.6 e21=8278.7 slope=+2.9 ov=0.42 range=8200-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T13:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8277.6 e21=8277.0 slope=-2.0 ov=0.36 range=8200-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T13:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8280.1 e21=8278.1 slope=-2.4 ov=0.35 range=8200-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T13:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8287.0 e21=8281.1 slope=+0.1 ov=0.39 range=8200-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T14:00:00+05:30",
+"SKIP",
+"SHORT",
+"ENGULFING",
+"stop too wide (91.0 pts = 2.72 ATR > 2.5)",
+8331.0,
+0.0,
+0
+],
+[
+"2026-11-16T14:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8271.5 e21=8275.2 slope=-1.8 ov=0.36 range=8200-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T14:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/BREAKOUT e8=8262.5 e21=8271.2 slope=-6.9 ov=0.36 range=8200-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T14:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=8249.1 e21=8264.9 slope=-16.2 ov=0.33 range=8200-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T15:00:00+05:30",
+"SKIP",
+"LONG",
+"ENGULFING",
+"blocked by opposing ROLE_REVERSAL (7 touches) at 8251.7",
+8184.0,
+0.0,
+0
+],
+[
+"2026-11-16T15:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8242.8 e21=8259.4 slope=-15.8 ov=0.42 range=8185-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T15:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8242.6 e21=8257.8 slope=-13.4 ov=0.46 range=8185-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T15:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8242.1 e21=8256.2 slope=-8.7 ov=0.49 range=8185-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T16:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8238.3 e21=8253.4 slope=-8.5 ov=0.50 range=8185-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T16:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8236.2 e21=8251.1 slope=-8.3 ov=0.55 range=8185-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T16:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8232.6 e21=8248.3 slope=-9.5 ov=0.58 range=8185-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T16:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8229.8 e21=8245.7 slope=-10.5 ov=0.54 range=8185-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T17:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8225.4 e21=8242.5 slope=-10.9 ov=0.59 range=8185-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T17:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/BREAKOUT e8=8215.8 e21=8237.0 slope=-14.2 ov=0.53 range=8185-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T17:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=8206.3 e21=8231.2 slope=-17.1 ov=0.51)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T17:45:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_FAKEY",
+"counter-trend LONG against TREND_DOWN without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T18:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=8193.4 e21=8221.2 slope=-21.3 ov=0.45 range=8165-8338)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T18:15:00+05:30",
+"SKIP",
+"SHORT",
+"PIN_BAR",
+"exhaustion in SHORT direction",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T18:30:00+05:30",
+"SKIP",
+"LONG",
+"ENGULFING",
+"counter-trend LONG against TREND_DOWN without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T18:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8184.0 e21=8209.7 slope=-16.1 ov=0.43)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T19:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=8175.4 e21=8203.8 slope=-17.3 ov=0.50)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T19:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8173.7 e21=8200.6 slope=-14.9 ov=0.52 range=8134-8330)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T19:30:00+05:30",
+"SKIP",
+"SHORT",
+"INSIDE_BREAK",
+"late in impulse \u2014 wait for retracement to a level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T19:45:00+05:30",
+"SKIP",
+"SHORT",
+"INSIDE_FAKEY",
+"late in impulse \u2014 wait for retracement to a level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T20:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=8141.6 e21=8179.4 slope=-24.5 ov=0.57)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T20:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/EXHAUSTION e8=8132.3 e21=8172.1 slope=-28.4 ov=0.58)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T20:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/EXHAUSTION e8=8118.7 e21=8163.0 slope=-32.3 ov=0.51 range=8073-8268)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T20:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/EXHAUSTION e8=8105.7 e21=8153.6 slope=-34.0 ov=0.47)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T21:00:00+05:30",
+"SKIP",
+"LONG",
+"ENGULFING",
+"counter-trend LONG against TREND_DOWN without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T21:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8098.8 e21=8142.4 slope=-29.8 ov=0.39)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T21:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8091.9 e21=8135.6 slope=-27.3 ov=0.40)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T21:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8087.0 e21=8129.7 slope=-23.9 ov=0.42)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T22:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8083.0 e21=8124.1 slope=-24.6 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T22:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=8077.3 e21=8118.0 slope=-24.3 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T22:30:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T22:45:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T23:00:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T23:15:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-16T23:30:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T09:00:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T09:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/EXHAUSTION e8=7980.8 e21=8050.2 slope=-47.6 ov=0.37)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T09:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/EXHAUSTION e8=7958.9 e21=8034.9 slope=-55.6 ov=0.42 range=7876-8197)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T09:45:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_FAKEY",
+"counter-trend LONG against TREND_DOWN without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T10:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=7930.6 e21=8009.2 slope=-57.6 ov=0.42)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T10:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/EXHAUSTION e8=7921.6 e21=7998.4 slope=-51.8 ov=0.42)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T10:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/EXHAUSTION e8=7913.2 e21=7988.0 slope=-46.9 ov=0.49 range=7875-8173)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T10:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/EXHAUSTION e8=7901.4 e21=7976.4 slope=-44.8 ov=0.55)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T11:00:00+05:30",
+"SKIP",
+"LONG",
+"ENGULFING",
+"counter-trend LONG against TREND_DOWN without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T11:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=7892.8 e21=7959.7 slope=-38.7 ov=0.68 range=7858-8117)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T11:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=7888.2 e21=7951.7 slope=-36.3 ov=0.65 range=7858-8117)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T11:45:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_BREAK",
+"counter-trend LONG against TREND_DOWN without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T12:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=7889.9 e21=7941.5 slope=-27.2 ov=0.61 range=7858-8117)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T12:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=7886.1 e21=7935.3 slope=-24.4 ov=0.53 range=7858-8117)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T12:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7883.7 e21=7929.8 slope=-21.9 ov=0.50)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T12:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7881.1 e21=7924.6 slope=-22.2 ov=0.46 range=7851-8088)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T13:00:00+05:30",
+"SKIP",
+"LONG",
+"ENGULFING",
+"HTF DOWN opposes LONG without HTF level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T13:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7887.2 e21=7919.8 slope=-15.4 ov=0.41 range=7851-8081)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T13:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7885.6 e21=7916.2 slope=-13.6 ov=0.46)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T13:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7885.2 e21=7913.3 slope=-11.3 ov=0.48 range=7851-8055)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T14:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7889.4 e21=7912.4 slope=-10.8 ov=0.58)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T14:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7894.6 e21=7912.5 slope=-7.3 ov=0.65 range=7851-8038)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T14:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7902.1 e21=7913.9 slope=-2.3 ov=0.60)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T14:45:00+05:30",
+"NONE",
+"",
+"",
+"choppy market \u2014 stay away (CHOP/BALANCE e8=7911.2 e21=7916.6 slope=+3.3 ov=0.64)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T15:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7916.5 e21=7918.2 slope=+5.8 ov=0.59 range=7851-7946)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T15:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7921.9 e21=7920.3 slope=+7.8 ov=0.57)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T15:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7927.3 e21=7922.6 slope=+8.7 ov=0.54)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T15:45:00+05:30",
+"SKIP",
+"SHORT",
+"ENGULFING",
+"blocked by opposing WICK_CLUSTER (4 touches) at 7873.5",
+7963.0,
+0.0,
+0
+],
+[
+"2026-11-17T16:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7927.0 e21=7923.1 slope=+4.9 ov=0.47 range=7851-7963)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T16:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7931.9 e21=7925.5 slope=+5.2 ov=0.45 range=7851-7963)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T16:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7937.7 e21=7928.5 slope=+5.8 ov=0.46 range=7851-7963)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T16:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7940.2 e21=7930.3 slope=+8.6 ov=0.51 range=7851-7963)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T17:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7942.4 e21=7932.1 slope=+9.0 ov=0.52 range=7851-7963)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T17:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/BREAKOUT e8=7949.2 e21=7935.8 slope=+10.3 ov=0.59)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T17:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/IMPULSE e8=7953.6 e21=7938.8 slope=+10.4 ov=0.61 range=7851-7980)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T17:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/IMPULSE e8=7957.2 e21=7941.7 slope=+11.4 ov=0.63 range=7851-7982)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T18:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/IMPULSE e8=7963.2 e21=7945.5 slope=+13.4 ov=0.66 range=7851-7982)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T18:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/IMPULSE e8=7966.9 e21=7948.7 slope=+12.8 ov=0.66 range=7851-7989)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T18:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/IMPULSE e8=7971.2 e21=7952.1 slope=+13.2 ov=0.68 range=7851-7991)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T18:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/EXHAUSTION e8=7982.5 e21=7958.4 slope=+16.7 ov=0.63 range=7858-7991)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T19:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/EXHAUSTION e8=7992.1 e21=7964.6 slope=+19.0 ov=0.51)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T19:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/IMPULSE e8=8002.1 e21=7971.1 slope=+22.5 ov=0.52)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T19:30:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_BREAK",
+"late in impulse \u2014 wait for retracement to a level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T19:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/EXHAUSTION e8=8022.2 e21=7985.3 slope=+26.9 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T20:00:00+05:30",
+"SKIP",
+"SHORT",
+"PIN_BAR",
+"counter-trend SHORT against TREND_UP without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T20:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/IMPULSE e8=8025.5 e21=7993.3 slope=+22.2 ov=0.37)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T20:30:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_FAKEY",
+"late in impulse \u2014 wait for retracement to a level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T20:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8015.5 e21=7994.8 slope=+9.4 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T21:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8007.2 e21=7993.3 slope=+2.7 ov=0.40)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T21:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8004.2 e21=7993.3 slope=-0.0 ov=0.47)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T21:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8010.0 e21=7996.7 slope=+0.8 ov=0.47)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T21:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8007.5 e21=7996.9 slope=+2.1 ov=0.56)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T22:00:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_FAKEY",
+"HTF DOWN opposes LONG without HTF level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T22:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=8007.3 e21=7998.7 slope=+5.4 ov=0.55 range=7932-8072)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T22:30:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T22:45:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T23:00:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T23:15:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-17T23:30:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T09:00:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T09:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=7928.4 e21=7964.4 slope=-27.2 ov=0.48)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T09:30:00+05:30",
+"SKIP",
+"LONG",
+"ENGULFING",
+"range trade without key S&R level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T09:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7900.0 e21=7945.6 slope=-45.4 ov=0.45 range=7821-8072)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T10:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7890.0 e21=7937.4 slope=-40.5 ov=0.42 range=7821-8072)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T10:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/EXHAUSTION e8=7879.1 e21=7928.6 slope=-35.7 ov=0.38 range=7821-8072)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T10:30:00+05:30",
+"SKIP",
+"LONG",
+"ENGULFING",
+"counter-trend LONG against TREND_DOWN without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T10:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=7872.0 e21=7916.9 slope=-28.7 ov=0.38 range=7821-8072)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T11:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/IMPULSE e8=7868.0 e21=7911.2 slope=-26.2 ov=0.42 range=7821-8072)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T11:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7861.3 e21=7904.5 slope=-24.1 ov=0.40 range=7821-8072)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T11:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7853.7 e21=7897.5 slope=-24.9 ov=0.40)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T11:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7844.9 e21=7889.9 slope=-27.0 ov=0.40)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T12:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7836.2 e21=7882.3 slope=-28.9 ov=0.40)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T12:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7824.2 e21=7873.1 slope=-31.4 ov=0.33)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T12:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7811.9 e21=7863.7 slope=-33.8 ov=0.38)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T12:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7802.4 e21=7855.1 slope=-34.8 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T13:00:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_BREAK",
+"HTF DOWN opposes LONG without HTF level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T13:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7796.4 e21=7843.4 slope=-29.7 ov=0.43)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T13:30:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_FAKEY",
+"HTF DOWN opposes LONG without HTF level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T13:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7801.0 e21=7837.2 slope=-17.8 ov=0.43)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T14:00:00+05:30",
+"ENTER",
+"SHORT",
+"ENGULFING",
+"bearish engulfing (body 55.0 > prev 8.0) | DEFAULT_2.5R | conf=ROLE_REVERSAL,WICK_CLUSTER,TREND_ALIGN,EMA_21,FIB_50_618,HTF_ALIGN | R:R=2.50 | 1 lot(s): budget Rs 800 / (stop 57 pts x 10) = 1",
+7816.0,
+7616.5,
+1
+],
+[
+"2026-11-18T14:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7788.4 e21=7825.3 slope=-18.2 ov=0.47)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T14:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7789.2 e21=7822.3 slope=-17.6 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T14:45:00+05:30",
+"SKIP",
+"LONG",
+"PIN_BAR",
+"counter-trend LONG against TREND_DOWN without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T15:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7795.2 e21=7819.1 slope=-11.0 ov=0.43)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T15:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7796.3 e21=7817.4 slope=-7.9 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T15:30:00+05:30",
+"SKIP",
+"LONG",
+"ENGULFING",
+"HTF DOWN opposes LONG without HTF level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T15:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7806.6 e21=7818.3 slope=-2.0 ov=0.49)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T16:00:00+05:30",
+"SKIP",
+"LONG",
+"PIN_BAR",
+"HTF DOWN opposes LONG without HTF level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T16:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7817.0 e21=7820.8 slope=+3.4 ov=0.49)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T16:30:00+05:30",
+"SKIP",
+"LONG",
+"PIN_BAR",
+"HTF DOWN opposes LONG without HTF level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T16:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7836.2 e21=7828.6 slope=+10.3 ov=0.48 range=7738-7880)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T17:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7843.0 e21=7832.1 slope=+12.9 ov=0.48 range=7738-7874)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T17:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7850.1 e21=7836.0 slope=+15.2 ov=0.50 range=7738-7878)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T17:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7856.6 e21=7839.9 slope=+14.6 ov=0.47 range=7738-7886)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T17:45:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_BREAK",
+"blocked by opposing ROLE_REVERSAL (3 touches) at 7934.3",
+7868.0,
+0.0,
+0
+],
+[
+"2026-11-18T18:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7874.3 e21=7850.6 slope=+18.6 ov=0.47)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T18:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7878.5 e21=7854.5 slope=+18.5 ov=0.57 range=7738-7918)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T18:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7878.8 e21=7856.8 slope=+16.9 ov=0.51 range=7738-7918)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-18T18:45:00+05:30",
+"SKIP",
+"SHORT",
+"PIN_BAR",
+"blocked by opposing WICK_CLUSTER (4 touches) at 7803.8",
+7937.0,
+0.0,
+0
+],
+[
+"2026-11-19T09:00:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T09:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7804.7 e21=7829.4 slope=-25.1 ov=0.33)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T09:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7784.8 e21=7819.0 slope=-37.8 ov=0.37)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T09:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7768.2 e21=7809.1 slope=-48.1 ov=0.39)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T10:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7757.7 e21=7801.1 slope=-41.3 ov=0.40)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T10:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7749.5 e21=7793.8 slope=-35.6 ov=0.46)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T10:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7741.9 e21=7786.6 slope=-32.4 ov=0.47)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T10:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7734.8 e21=7779.7 slope=-29.4 ov=0.49)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T11:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7731.3 e21=7774.2 slope=-26.9 ov=0.52)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T11:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7728.5 e21=7769.1 slope=-24.7 ov=0.57)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T11:30:00+05:30",
+"NONE",
+"",
+"",
+"choppy market \u2014 stay away (CHOP/BALANCE e8=7726.0 e21=7764.4 slope=-22.2 ov=0.56)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T11:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7723.8 e21=7760.0 slope=-19.7 ov=0.52)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T12:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7723.4 e21=7756.6 slope=-17.6 ov=0.46)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T12:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7720.8 e21=7752.5 slope=-16.6 ov=0.48)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T12:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7722.0 e21=7750.1 slope=-14.3 ov=0.53)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T12:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7720.2 e21=7746.8 slope=-13.2 ov=0.56)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T13:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7720.6 e21=7744.6 slope=-12.0 ov=0.56)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T13:15:00+05:30",
+"SKIP",
+"SHORT",
+"ENGULFING",
+"blocked by opposing HTF (3 touches) at 7659.0",
+7731.0,
+0.0,
+0
+],
+[
+"2026-11-19T13:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7709.8 e21=7735.6 slope=-14.5 ov=0.51)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T13:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7707.6 e21=7732.3 slope=-14.5 ov=0.56)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T14:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7711.9 e21=7731.8 slope=-12.7 ov=0.57)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T14:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7714.2 e21=7731.0 slope=-8.4 ov=0.56)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T14:30:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_BREAK",
+"counter-trend LONG against TREND_DOWN without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T14:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7723.6 e21=7732.4 slope=+0.1 ov=0.50)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T15:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7718.1 e21=7729.4 slope=-2.5 ov=0.46)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T15:15:00+05:30",
+"NONE",
+"",
+"",
+"choppy market \u2014 stay away (CHOP/BALANCE e8=7725.0 e21=7731.1 slope=+0.2 ov=0.48)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T15:30:00+05:30",
+"NONE",
+"",
+"",
+"choppy market \u2014 stay away (CHOP/BALANCE e8=7732.3 e21=7733.6 slope=+0.4 ov=0.41)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T15:45:00+05:30",
+"NONE",
+"",
+"",
+"choppy market \u2014 stay away (CHOP/BALANCE e8=7737.1 e21=7735.4 slope=+3.0 ov=0.43)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T16:00:00+05:30",
+"SKIP",
+"LONG",
+"PIN_BAR",
+"blocked by opposing ROLE_REVERSAL (3 touches) at 7783.0",
+7727.0,
+0.0,
+0
+],
+[
+"2026-11-19T16:15:00+05:30",
+"SKIP",
+"SHORT",
+"ENGULFING",
+"blocked by opposing WICK_CLUSTER (11 touches) at 7702.6",
+7771.0,
+0.0,
+0
+],
+[
+"2026-11-19T16:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7737.1 e21=7736.3 slope=+2.7 ov=0.44 range=7667-7770)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T16:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7725.1 e21=7731.4 slope=-4.0 ov=0.48 range=7667-7770)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T17:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7717.3 e21=7727.7 slope=-10.2 ov=0.45 range=7667-7770)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T17:15:00+05:30",
+"SKIP",
+"LONG",
+"PIN_BAR",
+"blocked by opposing ROLE_REVERSAL (3 touches) at 7735.0",
+7643.0,
+0.0,
+0
+],
+[
+"2026-11-19T17:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7724.0 e21=7728.6 slope=-7.7 ov=0.41)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T17:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7732.0 e21=7731.5 slope=+0.0 ov=0.37)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T18:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7742.9 e21=7736.0 slope=+8.3 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T18:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7755.8 e21=7741.9 slope=+15.0 ov=0.39)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T18:30:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7763.2 e21=7746.2 slope=+17.5 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T18:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7771.6 e21=7751.2 slope=+19.7 ov=0.46)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T19:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7779.7 e21=7756.3 slope=+20.3 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T19:15:00+05:30",
+"SKIP",
+"SHORT",
+"PIN_BAR",
+"blocked by opposing WICK_CLUSTER (5 touches) at 7750.6",
+7846.0,
+0.0,
+0
+],
+[
+"2026-11-19T19:30:00+05:30",
+"SKIP",
+"LONG",
+"ENGULFING",
+"HTF DOWN opposes LONG without HTF level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T19:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7802.0 e21=7772.3 slope=+21.1 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T20:00:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_FAKEY",
+"HTF DOWN opposes LONG without HTF level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T20:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7813.9 e21=7782.7 slope=+22.8 ov=0.48)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T20:30:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_FAKEY",
+"HTF DOWN opposes LONG without HTF level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T20:45:00+05:30",
+"SKIP",
+"SHORT",
+"ENGULFING",
+"blocked by opposing WICK_CLUSTER (5 touches) at 7750.6",
+7858.0,
+0.0,
+0
+],
+[
+"2026-11-19T21:00:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (RANGE/BALANCE e8=7809.7 e21=7789.3 slope=+11.3 ov=0.50)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T21:15:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_UP/RETRACEMENT e8=7805.3 e21=7789.4 slope=+6.7 ov=0.53)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T21:30:00+05:30",
+"SKIP",
+"LONG",
+"PIN_BAR",
+"blocked by opposing ROLE_REVERSAL (3 touches) at 7836.0",
+7760.0,
+0.0,
+0
+],
+[
+"2026-11-19T21:45:00+05:30",
+"NONE",
+"",
+"",
+"no candlestick signal (TREND_DOWN/RETRACEMENT e8=7812.1 e21=7795.1 slope=+5.0 ov=0.44)",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T22:00:00+05:30",
+"SKIP",
+"LONG",
+"INSIDE_BREAK",
+"counter-trend LONG against TREND_DOWN without major HTF/exhaustion level",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T22:15:00+05:30",
+"SKIP",
+"SHORT",
+"ENGULFING",
+"blocked by opposing WICK_CLUSTER (7 touches) at 7751.1",
+7858.0,
+0.0,
+0
+],
+[
+"2026-11-19T22:30:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T22:45:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T23:00:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T23:15:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T23:30:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+],
+[
+"2026-11-19T23:45:00+05:30",
+"NONE",
+"",
+"",
+"outside entry window 09:30-22:30",
+0.0,
+0.0,
+0
+]
+]
+}
