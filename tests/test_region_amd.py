@@ -22,6 +22,11 @@ class RegionAmdTest(unittest.TestCase):
         self.assertIsNotNone(by_date["2026-11-18"]["dpoc"])
         self.assertIsNotNone(by_date["2026-11-18"]["ppoc"])
 
+        # RuleBooks clarity: REJ + CLEAR only avoids 16 Nov falling-knife fades against London BREAK_DN_HOLD
+        rej_cmp = R.compare_rulebook_clarity("rej", bars, daily, start, end)
+        self.assertGreater(rej_cmp["rej + CLEAR only"]["overall"]["net_inr"], rej_cmp["rej as it is"]["overall"]["net_inr"])
+        self.assertLess(rej_cmp["rej + CLEAR only"]["overall"]["max_dd_inr"], rej_cmp["rej as it is"]["overall"]["max_dd_inr"])
+
         # CMV clarity skips exhausted bottom-tick/top-tick losers and reduces drawdown vs baseline
         cmv_cmp = R.compare_cmv_clarity(bars, daily, CmvConfig(curve_filter=False, daily_bias=False, vol_sizing=False), start, end)
         self.assertGreater(cmv_cmp["cmv + skip AVOID"]["overall"]["net_inr"], cmv_cmp["cmv as it is"]["overall"]["net_inr"])
