@@ -136,7 +136,7 @@ class LiveBookTests(unittest.TestCase):
         rb, _, _, clock = make()
         replay(rb, clock)
         s = rb.status()
-        self.assertEqual(set(s["books"]), {"rej", "ses", "eia"})
+        self.assertEqual(set(s["books"]), {"rej", "ses", "eia", "cmv", "ver"})
         self.assertEqual(s["books"]["ses"]["all"]["trades"], 1)
 
 
@@ -257,7 +257,7 @@ class BackupTests(unittest.TestCase):
             saved = json.loads(bucket.files["reports/rulebooks/2026-11-17.json"])
             self.assertEqual(saved["source"], "daily backup")
             self.assertIn("lower-wick rejection 92% at the day low", [b for b in saved["bars"] if b["t"][11:16] == "12:30"][0]["tags"])
-            self.assertEqual(set(saved["books_summary"]), {"rej", "ses", "eia"})
+            self.assertEqual(set(saved["books_summary"]), {"rej", "ses", "eia", "cmv", "ver"})
             rb._bars["CRUDEOILM"] = [b for b in BARS if b.start.date() < DAY]   # 17 Nov no longer in memory
             out = rb.chart("CRUDEOILM", "2026-11-17")
             self.assertEqual(out["source"], "daily backup")
