@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 import logging
 from typing import Any, Final
 
+from core import market_state
 from cmv import sizing as sizing_mod
 from core import book_exit, d5, paper_trader, risk_limits
 from core.contracts import get_multiplier
@@ -150,6 +151,10 @@ class VerRunner:
             if side and st != ("UP" if side == "LONG" else "DOWN"):
                 why = f"{side} setup skipped: {twhy} (trade only with the 4H trend)"
                 side = None
+        if side and not self.positions(sym) and pair is not None:   # shared market read (switch VER_AMD_CHOP / NY_ADR_GATE)
+            ok, mwhy = market_state.for_owner(self.o).gate("ver", sym, pair, side, now)
+            if not ok:
+                why, side = f"{side} setup skipped: {mwhy}", None
         if side and not self.positions(sym):   # D5: VER enters only when another engine confirms (default off)
             allowed, d5_why = d5.gate("VER", sym, side, bars[-1].end, self.o.journal)
             if not allowed:

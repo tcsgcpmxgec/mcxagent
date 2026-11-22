@@ -238,6 +238,7 @@
         </div>
       </div>
       <div id="rb-looking" class="space-y-0.5 text-[11px] font-mono text-slate-300 mb-2"></div>
+      <div id="rb-market" class="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-[11px] font-mono text-slate-300 mb-2"></div>
       <div id="rb-levels" class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-slate-300 mb-2"></div>
       <div id="rb-toggles" class="flex flex-wrap gap-1.5 mb-2 text-[11px]"></div>
       <div class="flex flex-wrap justify-between gap-2 mb-1">
@@ -880,6 +881,27 @@
           document.getElementById('rb-looking').innerHTML = st.enabled ? Object.entries(st.books || {}).map(([k, b]) =>
             '<div><span style="color:' + (RB_COL[k.toUpperCase()] || '#e2e8f0') + '">' + esc(k.toUpperCase()) + ' (' + esc(b.rule) + ')</span> looking for: ' +
             esc(b.looking || 'waiting for the first 15-minute close') + '</div>').join('') : '';
+          const mk = document.getElementById('rb-market');
+          const ms = Object.values(st.market_state || {})[0];
+          const sw = st.market_switches || {};
+          const swTxt = 'Switches: ' + ['REJ_AMD', 'STR_NATR_GATE', 'CTB_AMD_CHOP', 'VER_AMD_CHOP'].map((k) =>
+            '<span class="' + (sw[k] ? 'text-emerald-300' : 'text-slate-500') + '">' + k + (sw[k] ? ' on' : ' off') + '</span>').join(' · ') +
+            ' · <span class="' + (sw.NY_ADR_GATE > 0 ? 'text-emerald-300' : 'text-slate-500') + '">NY_ADR_GATE ' + (sw.NY_ADR_GATE > 0 ? sw.NY_ADR_GATE + 'x ADR' : 'off') + '</span>';
+          if (!ms || !ms.ok) { mk.innerHTML = '<b class="text-white">Market read</b> waiting for the first 15-minute close<br>' + swTxt; }
+          else {
+            const biasCol = ms.bias === 'LONG' ? 'text-emerald-300' : ms.bias === 'SHORT' ? 'text-rose-300' : ms.bias === 'CHOP_EDGES' ? 'text-amber-300' : 'text-slate-200';
+            const quiet = ms.natr14 != null && ms.natr_median != null && ms.natr14 < ms.natr_median;
+            const choppy = ms.chop14 != null && ms.chop14 > 61.8;
+            const used = ms.adr_used;
+            const nyBlock = sw.NY_ADR_GATE > 0 && used != null && used >= sw.NY_ADR_GATE;
+            mk.innerHTML = '<b class="text-white">Market read</b> (last 15m close ' + esc(String(ms.bar_end || '').slice(11, 16)) + ', session ' + esc(ms.session) + ')' +
+              ' · AMD <b class="' + biasCol + '">' + esc(ms.bias) + '</b> <span class="text-slate-400">' + esc(ms.london_state) + (ms.asia_high != null ? ', Asia ' + p0(ms.asia_low) + '–' + p0(ms.asia_high) : '') + '</span>' +
+              ' · CHOP14 <b class="' + (choppy ? 'text-amber-300' : 'text-white') + '">' + (ms.chop14 ?? '-') + '</b>' + (choppy ? ' choppy' : '') +
+              ' · NATR14 <b class="' + (quiet ? 'text-amber-300' : 'text-white') + '">' + (ms.natr14 != null ? ms.natr14.toFixed(3) : '-') + '</b> vs median ' + (ms.natr_median != null ? ms.natr_median.toFixed(3) : '-') + (quiet ? ' quiet' : '') +
+              ' · Day range ' + (ms.day_range ?? '-') + ' / ADR ' + (ms.adr14 ?? '-') + ' = <b class="' + (nyBlock ? 'text-amber-300' : 'text-white') + '">' + (used != null ? used.toFixed(2) + 'x' : '-') + '</b>' +
+              (nyBlock ? ' <span class="text-amber-300">NY: trend books stand aside</span>' : '') +
+              '<br><span class="text-slate-400">' + esc(ms.note || '') + '</span><br>' + swTxt;
+          }
         } catch (e) {}
         const lv2 = document.getElementById('rb-live');
         lv2.innerHTML = d.source === 'daily backup' ? '<span class="text-sky-300">daily backup, saved ' + esc(String(d.saved_at || '').slice(0, 16).replace('T', ' ')) + '</span>' : d.live ? '<span class="text-emerald-400">&#9679; live</span> ' + (d.ltp != null ? p0(d.ltp) : '') +

@@ -24,6 +24,7 @@ import os
 from typing import Any, Final
 
 from cmv.bars import Bar, closed, from_rows
+from core import market_state
 from core import body_swing, book_exit, d5, paper_trader, risk_limits
 from core.freshness import IST_TZ, parse_timestamp
 from rulebooks import signals as sg_mod
@@ -116,6 +117,7 @@ class RuleBooks:
     def on_cycle(self, sym: str, pair: Any, ltp: float, now: datetime) -> dict[str, Any]:
         if not self.enabled or not self.books:
             return {}
+        self._pair = pair
         for book in self.books:
             self.books[book].mark_to_market(sym, ltp)
             self._manage_price(book, sym, ltp, now)
@@ -133,6 +135,7 @@ class RuleBooks:
                 return self._rep(sym, ltp)
             self._last_bar[sym] = bar_end
             self._bars[sym] = bars
+            market_state.for_owner(self.o).get(sym, pair, now)   # refresh the shared market read once per 15m bar
             atrs_all = sg_mod.atr_series(bars)
             today = bar_end.astimezone(IST_TZ).date()
             idx = [i for i, b in enumerate(bars) if b.start.astimezone(IST_TZ).date() == today]
@@ -460,6 +463,11 @@ class RuleBooks:
         if not sigs:
             return
         s, key = sigs[0]
+        ok, mwhy = market_state.for_owner(self.o).gate("str", sym, getattr(self, "_pair", None), s.side, now,
+                                                       chart="5m" if key.startswith("5m") else "15m")
+        if not ok:   # like the backtest: the setup is not used up, a later bar may still take it
+            self._decision("str", sym, bar, "MARKET_SKIP", f"{s.why} | {mwhy}", side=s.side, ltp=ltp)
+            return
         rc = self.books["str"]
         summary = rc.get_portfolio_summary()
         block = risk_limits.entry_block(closed_trades=rc.list_closed_trades(limit=200), open_positions=0, unrealized_inr=0.0,
@@ -573,6 +581,11 @@ class RuleBooks:
             self._decision(book, sym, bar, "SKIP", "signal side already traded today")
             return
         s = sigs[0]
+        if book in ("rej", "ses"):
+            ok, mwhy = market_state.for_owner(self.o).gate(book, sym, getattr(self, "_pair", None), s.side, now)
+            if not ok:   # like the backtest: the side is not used up for the day
+                self._decision(book, sym, bar, "MARKET_SKIP", f"{s.why} | {mwhy}", side=s.side, ltp=ltp)
+                return
         rc = self.books[book]
         summary = rc.get_portfolio_summary()
         baseline = float(summary.get("baseline_capital_inr", self.capital))
@@ -859,6 +872,9 @@ class RuleBooks:
             return {"enabled": False, "note": "RULEBOOKS_ENABLED is off"}
         from ai.gem_engine import book_stats
         out: dict[str, Any] = {"enabled": True, "lots": self.lots, "books": {}}
+        ms = market_state.for_owner(self.o)
+        out["market_switches"] = market_state.switches()
+        out["market_state"] = {k: v[1] for k, v in ms._cache.items()}
         today = self.o._clock().astimezone(IST_TZ).date()
         for book, rc in self.books.items():
             closed_t = sorted(rc.list_closed_trades(limit=2000), key=lambda t: str(t.get("closed_at") or ""))

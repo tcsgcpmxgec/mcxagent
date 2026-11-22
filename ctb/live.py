@@ -16,6 +16,9 @@ from decimal import Decimal
 import logging
 from typing import Any, Final
 
+from dataclasses import replace as _dc_replace
+
+from core import market_state
 from cmv.bars import Bar, closed, from_rows
 from core import paper_trader, risk_limits
 from core.freshness import IST_TZ, parse_timestamp
@@ -253,6 +256,10 @@ class CtbRunner:
             daily_loss_reason=self._daily_loss(sym, now),
             kill_switch=risk_limits.kill_switch_on(),
         )
+        if dec.action == "ENTER" and not open_list:
+            ok, mwhy = market_state.for_owner(self.o).gate("ctb", sym, pair, dec.side, now)
+            if not ok:
+                dec = _dc_replace(dec, action="SKIP", reason=f"{dec.reason} | {mwhy}")
 
         self.o.journal.record({
             "event": "CTB_DECISION",
