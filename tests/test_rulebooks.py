@@ -132,6 +132,31 @@ class LiveBookTests(unittest.TestCase):
         decisions = [e for e in events if e.get("event") == "RULEBOOK_DECISION" and e.get("action") == "ENTER"]
         self.assertEqual(len(decisions), 2)
 
+    def test_rej_breakeven_off_by_default_and_moves_the_stop_to_entry_at_1r(self):
+        self.assertEqual(signals.rej_breakeven_r(), 0.0)
+        self.assertIsNone(signals.breakeven_stop("LONG", 7911, 7850, 7850, 8100, 0))            # off
+        self.assertIsNone(signals.breakeven_stop("LONG", 7911, 7850, 7850, 7971, 1))            # 60 < 1R 61
+        self.assertEqual(signals.breakeven_stop("LONG", 7911, 7850, 7850, 7972, 1), 7911)
+        self.assertIsNone(signals.breakeven_stop("LONG", 7911, 7850, 7911, 8100, 1))            # already at entry
+        self.assertEqual(signals.breakeven_stop("SHORT", 8000, 8040, 8040, 7960, 1), 8000)
+        with mock.patch.dict(os.environ, {"REJ_BREAKEVEN_R": "1"}):
+            self.assertEqual(signals.rej_breakeven_r(), 1.0)
+
+    def test_17_nov_rej_breakeven_moves_once_then_still_flattens(self):
+        with mock.patch.dict(os.environ, {"REJ_BREAKEVEN_R": "1"}):
+            rb, events, main, clock = make()
+            replay(rb, clock)
+        opened = [e for e in events if e.get("event") == "PAPER_OPENED" and e["context"]["engine"] == "REJ"][0]
+        moved = [e for e in events if e.get("event") == "TRADE_MANAGED" and e.get("trade_id") == opened["trade_id"]]
+        self.assertEqual(len(moved), 1)
+        self.assertAlmostEqual(moved[0]["new_stop"], float(opened["entry"]), places=2)
+        closed = [e for e in events if e.get("event") == "PAPER_CLOSED" and e["trade_id"] == opened["trade_id"]]
+        self.assertEqual(closed[0]["exit_reason"], "END_OF_DAY_FLATTEN")
+        rb2, ev2, _, clock2 = make()                                                            # switch off: unchanged
+        replay(rb2, clock2)
+        rid = [e for e in ev2 if e.get("event") == "PAPER_OPENED" and e["context"]["engine"] == "REJ"][0]["trade_id"]
+        self.assertEqual([e for e in ev2 if e.get("event") == "TRADE_MANAGED" and e.get("trade_id") == rid], [])
+
     def test_status_reports_each_book(self):
         rb, _, _, clock = make()
         replay(rb, clock)
@@ -173,6 +198,23 @@ class EiaBookTests(unittest.TestCase):
         self.assertIn(closed[eia_id], ("END_OF_DAY_FLATTEN", "STOP_LOSS"))
         self.assertEqual(rb.books["eia"]._capital_key(), "mcx:paper:eia:capital_state")
         self.assertEqual(main.list_closed_trades(), [])                            # CMV's book untouched
+
+    def test_eia_body_swing_exit_only_with_the_switch(self):
+        from core import body_swing
+        hit = lambda side, entry, opened, bars, atrs, k=None: (True, 7990.0)   # noqa: E731 - force the swing exit
+        with mock.patch.object(signals, "eia_time", lambda d: time(21, 0) if d == DAY else None), \
+                mock.patch.object(body_swing, "check", hit), mock.patch.dict(os.environ, {"EIA_EXIT": "body_swing"}):
+            rb, events, main, clock = make(books="eia")
+            replay(rb, clock)
+        opened = [e for e in events if e.get("event") == "PAPER_OPENED"]
+        closed = [e for e in events if e.get("event") == "PAPER_CLOSED" and e["trade_id"] == opened[0]["trade_id"]]
+        self.assertEqual(closed[0]["exit_reason"], "BODY_SWING_EXIT")
+        with mock.patch.object(signals, "eia_time", lambda d: time(21, 0) if d == DAY else None), \
+                mock.patch.object(body_swing, "check", hit):                                 # switch off: never asked
+            rb, events, main, clock = make(books="eia")
+            replay(rb, clock)
+        closed = [e for e in events if e.get("event") == "PAPER_CLOSED"]
+        self.assertIn(closed[0]["exit_reason"], ("END_OF_DAY_FLATTEN", "STOP_LOSS"))
 
 
 class FeedTests(unittest.TestCase):

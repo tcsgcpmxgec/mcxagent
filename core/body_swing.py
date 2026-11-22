@@ -27,7 +27,7 @@ DEFAULT_K = 1.0
 
 
 def mode_on(var: str) -> bool:
-    """True when the env switch (CMV_EXIT / STR_EXIT) is set to body_swing."""
+    """True when the env switch (CMV_EXIT / STR_EXIT / EIA_EXIT) is set to body_swing."""
     return os.getenv(var, "").strip().lower() in ("body_swing", "body", "bodyswing")
 
 

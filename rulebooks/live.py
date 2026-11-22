@@ -236,7 +236,12 @@ class RuleBooks:
                 p = pos[0]
                 look = f"holding {p.side} from {float(p.entry_price):.0f}, stop {float(p.stop_loss):.0f}"
                 if book == "rej":
-                    look += " (day extreme), no target, flat at 23:15"
+                    r_be = sg_mod.rej_breakeven_r()
+                    look += " (day extreme), no target, flat at 23:15" + (
+                        f"; stop to entry once {r_be:g}R in profit" if r_be > 0 and float(p.stop_loss) != float(p.entry_price) else "")
+                elif book == "eia":
+                    look += " (half-hour extreme), no target, " + (
+                        "exit on a 15m close through the body swing or 23:15" if body_swing.mode_on("EIA_EXIT") else "flat at 23:15")
                 elif r:
                     hi, lo = r
                     sg = 1 if p.side == "LONG" else -1
@@ -340,6 +345,22 @@ class RuleBooks:
                 moved = stop != float(p.initial_stop or stop)
                 self._close(book, p, ltp, "TRAILING_STOP" if moved else "STOP_LOSS",
                             f"stop {stop:.1f} hit at {ltp:.1f}", now)
+            elif book == "rej" and sg_mod.rej_breakeven_r() > 0:   # REJ_BREAKEVEN_R: stop to entry once r x R in profit
+                entry, r = float(p.entry_price), sg_mod.rej_breakeven_r()
+                new = sg_mod.breakeven_stop(p.side, entry, float(p.initial_stop or stop), stop, ltp, r)
+                if new is not None:
+                    why = (f"Rejection book: {r:g}R reached at {ltp:.1f} (R {abs(entry - float(p.initial_stop or stop)):.1f}) "
+                           f"-> stop {stop:.1f} -> entry {new:.1f}")
+                    paper_trader.move_stop(redis_client=self.books[book], journal=self.o.journal, pos=p,
+                                           new_stop=round(new, 2), ltp=ltp, reason=why)
+                    self.report.setdefault(book, {})["last_decision"] = {
+                        "action": "MANAGE", "side": p.side, "reason": why, "time": ist.strftime("%H:%M:%S")}
+                    lo_mgr = getattr(self.o, "live_orders", None)
+                    if lo_mgr is not None:
+                        try:
+                            lo_mgr.try_auto_modify_stop("REJ", round(new, 2), reason="REJ_BREAKEVEN")
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning("Live/paper mirror SL modify (REJ) failed: %s", exc)
 
     # ------------------------------------------------------------------ structure break (book "str")
     @staticmethod
@@ -532,6 +553,25 @@ class RuleBooks:
             return
         bar = day[-1]
         pos = self.positions(book, sym)
+        if pos and book == "eia" and body_swing.mode_on("EIA_EXIT"):   # owner 22 Nov: EIA exits on the 15m body swing too
+            bars15 = self._bars.get(sym) or day
+            all_atrs = sg_mod.atr_series(bars15)
+            for p in pos:
+                opened = parse_timestamp(str(p.opened_at))
+                if opened is None:
+                    continue
+                out, lvl = body_swing.check(p.side, float(p.entry_price), opened, bars15, all_atrs)
+                if out:
+                    self._close(book, p, ltp, "BODY_SWING_EXIT",
+                                f"15m close {bars15[-1].c:.1f} through the body swing {lvl:.1f}", now)
+                    self._decision(book, sym, bar, "EXIT", f"body-swing exit: close through {lvl:.1f}", side=p.side, ltp=ltp)
+                    lo = getattr(self.o, "live_orders", None)
+                    if lo is not None:
+                        try:
+                            lo.try_auto_close("EIA", reason="AUTO_EIA_BODY_SWING", ltp_hint=ltp)
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning("Live/paper mirror close (EIA body_swing) failed: %s", exc)
+            pos = self.positions(book, sym)
         if pos and book == "ses":
             p = pos[0]
             opened = parse_timestamp(str(p.opened_at))

@@ -94,6 +94,25 @@ def rej_buffer() -> float:
         return 0.0
 
 
+def rej_breakeven_r() -> float:
+    """REJ_BREAKEVEN_R (owner 22 Nov 2026; default 0 = off): once the live price is this many R (R = |entry - first
+    stop|) in profit, the REJ stop moves to the entry. Research ~/mcx-research/2026-11-22/rej_exits (33 trades, 10 Aug -
+    20 Nov, 1 lot): hold +1,261 pts -> +1,290 at 1R, max drawdown -3,324 -> -2,321 Rs, both halves positive."""
+    try:
+        return max(0.0, float(os.getenv("REJ_BREAKEVEN_R", "0") or 0))
+    except ValueError:
+        return 0.0
+
+
+def breakeven_stop(side: str, entry: float, first_stop: float, stop: float, ltp: float, r: float) -> float | None:
+    """The entry as the new stop when the price is >= r x R in profit and the stop is still short of the entry; else None."""
+    sg = 1 if side == "LONG" else -1
+    risk = abs(entry - first_stop)
+    if r <= 0 or risk <= 0 or sg * (entry - stop) <= 0:
+        return None
+    return entry if sg * (ltp - entry) >= r * risk else None
+
+
 def atr_series(bars: Sequence[Bar], n: int = 14) -> list[float]:
     out: list[float] = []
     trs: list[float] = []
