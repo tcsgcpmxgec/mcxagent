@@ -918,6 +918,35 @@ class RuleBooks:
             out["books"][book] = {"rule": NAMES[book], "looking": self.report.get(book, {}).get("looking"), "equity_inr": s.get("current_equity_inr"),
                                   "open_pnl_inr": s.get("unrealized_pnl_inr"), "all": book_stats(closed_t),
                                   "today": book_stats(td), "last": self.report.get(book, {})}
+        # CMV and VER share the main ledger: split it by the trade tag, and show what each engine is waiting for
+        try:
+            sym0 = next(iter(getattr(self.o, "symbols", []) or ["CRUDEOILM"]))
+            main_closed = sorted(self.o.redis_client.list_closed_trades(limit=2000), key=lambda t: str(t.get("closed_at") or ""))
+            reps = getattr(getattr(self.o, "state", None), "last_reports", None) or {}
+            rep0 = reps.get(sym0, {})
+            for name in ("CMV", "VER"):
+                ct = [t for t in main_closed if _cmv_or_ver("CMV", str(t.get("setup") or "")) == name]
+                tdy = [t for t in ct if (parse_timestamp(t.get("closed_at")) or datetime.min.replace(tzinfo=IST_TZ))
+                       .astimezone(IST_TZ).date() == today]
+                if name == "CMV":
+                    look = str(rep0.get("reason") or "waiting for the first 15-minute close")
+                    pos = [q for q in self.o.redis_client.list_open_positions(symbol=sym0) if _cmv_or_ver("CMV", str(q.strategy_tag or "")) == "CMV"]
+                else:
+                    ver = getattr(self.o, "ver", None)
+                    vrep = (getattr(ver, "report", None) or {}).get(sym0, {})
+                    look = str(vrep.get("reason") or "waiting for the first 5-minute close (VER trades from " + os.getenv("VER_START", "12:30") + ")")
+                    if vrep.get("trend_4h"):
+                        look += f" | 4H trend {vrep.get('trend_4h')}"
+                    pos = ver.positions(sym0) if ver is not None else []
+                if pos:
+                    p = pos[0]
+                    look = f"holding {p.side} {p.lots} lot(s) from {float(p.entry_price):.0f}, stop {float(p.stop_loss):.0f} | " + look
+                if name == "VER":
+                    look += self._market_note("ver", sym0, pos)
+                out["books"][name.lower()] = {"rule": "CMV momentum (15m)" if name == "CMV" else "VER: VWAP + 9 EMA + RSI (5m)",
+                                              "looking": look, "all": book_stats(ct), "today": book_stats(tdy), "last": {}}
+        except Exception as exc:  # noqa: BLE001 - the panel shows what it has
+            logger.warning("CMV/VER status failed: %s", exc)
         ctb_runner = getattr(self.o, "ctb", None)
         if ctb_runner is not None and getattr(ctb_runner, "enabled", False) and getattr(ctb_runner, "book", None) is not None:
             crc = ctb_runner.book
@@ -928,7 +957,8 @@ class RuleBooks:
             crep = next(iter(ctb_runner.report.values()), {})
             out["books"]["ctb"] = {
                 "rule": "Candlestick Bible (CTB)",
-                "looking": f"{crep.get('regime', '')}/{crep.get('stage', '')} ({crep.get('reason', 'watching closed 15m bars')})".strip("/ "),
+                "looking": f"{crep.get('regime', '')}/{crep.get('stage', '')} ({crep.get('reason', 'watching closed 15m bars')})".strip("/ ")
+                           + self._market_note("ctb", next(iter(ctb_runner.report), "CRUDEOILM"), ctb_runner.positions(next(iter(ctb_runner.report), "CRUDEOILM")) if ctb_runner.report else []),
                 "equity_inr": sc.get("current_equity_inr"),
                 "open_pnl_inr": sc.get("unrealized_pnl_inr"),
                 "all": book_stats(closed_c),
