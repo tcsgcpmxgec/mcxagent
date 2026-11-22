@@ -214,6 +214,10 @@ def snapshot(bars: Sequence[Bar]) -> dict[str, Any]:
     amd = amd_state(today)
     last = bars[-1]
     ctx = levels_view(by, days, last.c, _atr_last(h, l, c))
+    if ctx.get("range_idea"):   # research 22 Nov: only ideas WITH the day's direction so far were positive (MCX +62/day, proxy +19)
+        up = last.c > today[0].o
+        ctx["range_idea"]["with_day"] = (ctx["range_idea"]["side"] == "LONG") == up
+        ctx["range_idea"]["note"] += " | with the day's direction" if ctx["range_idea"]["with_day"] else " | against the day's direction (tested negative)"
     return {"ok": True, "bar_end": last.end.isoformat(), "close": last.c, **amd, **ctx,
             "chop14": round(ch[-1], 1) if ch[-1] == ch[-1] else None,
             "natr14": round(nt[-1], 4) if nt[-1] == nt[-1] else None, "natr_median": round(nmed, 4) if nmed else None,
