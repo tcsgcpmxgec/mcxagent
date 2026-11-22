@@ -191,6 +191,19 @@ class RuleBooks:
             out[book] = dict(r)
         return out
 
+    def _market_note(self, book: str, sym: str, pos: list[Any]) -> str:
+        """' | market filter: ...' when a switch would skip a side right now (flat books only)."""
+        if pos or book == "eia" or not any(v for v in market_state.switches().values()):   # EIA has no market switch
+            return ""
+        ms = market_state.for_owner(self.o)
+        snap = (ms._cache.get(sym) or (None, None))[1]
+        if not snap:
+            return ""
+        now = self.o._clock()
+        blocked = [f"{sd} skipped ({why.split(':')[0]})" for sd in ("LONG", "SHORT")
+                   for ok, why in [market_state.check(book, sd, snap, now)] if not ok]
+        return (" | market filter: " + ", ".join(blocked)) if blocked else " | market filter: both sides allowed"
+
     def _after_bar(self, sym: str, bars: list[Bar], day: list[Bar], atrs: list[float], today) -> None:
         """What each book is waiting for now (dashboard), and the market lines of this candle (market feed)."""
         if not day:
@@ -217,7 +230,7 @@ class RuleBooks:
                     look = " | ".join(f"{'BUY' if k == 'LONG' else 'SELL'} on a 15m close {'above' if k == 'LONG' else 'below'} "
                                       f"{v['level']:.0f} ({v['why']})" for k, v in st.items()) or \
                         "waiting for a lower low then a lower high to break (or a higher high then a higher low)"
-                self.report.setdefault(book, {})["looking"] = look
+                self.report.setdefault(book, {})["looking"] = look + self._market_note(book, sym, pos)
                 continue
             if pos:
                 p = pos[0]
@@ -260,7 +273,7 @@ class RuleBooks:
                     opts = [f"BUY on a 15m close above {hi:.0f}" if "LONG" not in taken else "",
                             f"SELL on a 15m close below {lo:.0f}" if "SHORT" not in taken else ""]
                     look = " / ".join(x for x in opts if x) + " until 18:30" if any(opts) else "both sides already traded today"
-            self.report.setdefault(book, {})["looking"] = look
+            self.report.setdefault(book, {})["looking"] = look + self._market_note(book, sym, pos)
         # market lines for this candle
         d = day_chart(bars, today)
         rows = d.get("bars") or []
@@ -863,6 +876,17 @@ class RuleBooks:
                 st = tt[0].get("initial_stop") or tt[0].get("signal_stop") or tt[0].get("stop")
                 if st:
                     sgl["stop"] = round(float(st), 1)
+        ms = market_state.for_owner(self.o)
+        out["market_skips"] = [{k: v for k, v in x.items() if k != "_key"} for x in ms.skips if x["day"] == d.isoformat()]
+        for sgl in out.get("signals", []):
+            if sgl.get("taken"):
+                continue
+            ft = parse_timestamp(sgl.get("fill_t"))
+            for x in out["market_skips"]:
+                xt = parse_timestamp(x["t"])
+                if ft and xt and x["book"] == sgl.get("rule") and x["side"] == sgl.get("side") and abs((xt - ft).total_seconds()) <= 1200:
+                    sgl["market_skip"] = x["reason"]
+                    break
         self._signal_best(out)
         out["symbol"] = sym
         return out
@@ -875,6 +899,10 @@ class RuleBooks:
         ms = market_state.for_owner(self.o)
         out["market_switches"] = market_state.switches()
         out["market_state"] = {k: v[1] for k, v in ms._cache.items()}
+        snap0 = next(iter(out["market_state"].values()), None)
+        out["market_now"] = market_state.now_matrix(snap0, self.o._clock())
+        out["market_skips_today"] = [{k: v for k, v in x.items() if k != "_key"} for x in ms.skips
+                                     if x["day"] == self.o._clock().astimezone(IST_TZ).date().isoformat()][-20:]
         today = self.o._clock().astimezone(IST_TZ).date()
         for book, rc in self.books.items():
             closed_t = sorted(rc.list_closed_trades(limit=2000), key=lambda t: str(t.get("closed_at") or ""))

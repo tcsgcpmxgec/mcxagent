@@ -794,7 +794,7 @@
         color: /HH|HL/.test(s.label) ? '#86efac' : (/LH|LL/.test(s.label) ? '#fca5a5' : '#94a3b8'), shape: 'circle', size: 0.4, text: s.label }));
       if (RB.show.signals) (d.signals || []).filter((s) => !s.taken || !RB.show.trades).forEach((s) => m.push({ time: rbT(s.t),
         position: s.side === 'LONG' ? 'belowBar' : 'aboveBar', color: RB_COL[s.rule] + '99', shape: s.side === 'LONG' ? 'arrowUp' : 'arrowDown',
-        text: s.rule + (s.chart === '5m' ? ' 5m' : '') + ' ' + (s.side === 'LONG' ? 'buy' : 'sell') + ' signal' + (s.best_pts != null ? ' (best ' + (s.best_pts >= 0 ? '+' : '') + Math.round(s.best_pts) + ')' : '') }));
+        text: s.rule + (s.chart === '5m' ? ' 5m' : '') + ' ' + (s.side === 'LONG' ? 'buy' : 'sell') + (s.market_skip ? ' skipped (market)' : ' signal') + (s.best_pts != null ? ' (best ' + (s.best_pts >= 0 ? '+' : '') + Math.round(s.best_pts) + ')' : '') }));
       if (RB.sel) m.push({ time: RB.sel, position: 'aboveBar', color: '#facc15', shape: 'arrowDown', text: 'selected' });
       const seen = new Set();
       RB.S.c.setMarkers(m.sort((a, b) => a.time - b.time || (a.shape === 'circle') - (b.shape === 'circle'))
@@ -823,16 +823,17 @@
           (sig && sig.best != null ? '<div class="text-slate-500">signal best after entry: ' + p0(sig.best) + ' (' + (sig.best_pts >= 0 ? '+' : '') + Math.round(sig.best_pts) + ' pts) at ' + hm(sig.best_t) + '</div>' : '') + '</div>';
       });
       const missed = (d.signals || []).filter((s) => !s.taken).map((s) => '<div class="rounded-lg border border-dashed border-slate-700 p-2.5 text-[11px] font-mono text-slate-400">' +
-        '<span style="color:' + RB_COL[s.rule] + '">' + s.rule + (s.chart === '5m' ? ' 5m' : '') + '</span> ' + (s.side === 'LONG' ? 'buy' : 'sell') + ' signal ' + hm(s.fill_t) + ' @ ' + p0(s.price) + ' · stop ' + p0(s.stop) + ' · not traded' +
+        '<span style="color:' + RB_COL[s.rule] + '">' + s.rule + (s.chart === '5m' ? ' 5m' : '') + '</span> ' + (s.side === 'LONG' ? 'buy' : 'sell') + ' signal ' + hm(s.fill_t) + ' @ ' + p0(s.price) + ' · stop ' + p0(s.stop) + (s.market_skip ? ' · <span class="text-amber-300">skipped by market filter</span>' : ' · not traded') +
         (s.best != null ? ' · best ' + p0(s.best) + ' (' + (s.best_pts >= 0 ? '+' : '') + Math.round(s.best_pts) + ' pts) at ' + hm(s.best_t) : '') +
-        '<div class="truncate text-slate-500" title="' + esc(s.why) + '">' + esc(s.why) + '</div></div>');
+        '<div class="truncate text-slate-500" title="' + esc(s.why) + '">' + esc(s.why) + '</div>' +
+        (s.market_skip ? '<div class="truncate text-amber-300/80" title="' + esc(s.market_skip) + '">' + esc(s.market_skip) + '</div>' : '') + '</div>');
       document.getElementById('rb-trades').innerHTML = cards.concat(missed).join('') ||
         '<div class="text-xs text-slate-500">No trades or signals on this day yet.</div>';
     }
     function rbTable() {
       const d = RB.data || {}, only = document.getElementById('rb-only').checked;
       const sw = {}; (d.swings || []).forEach((s) => { sw[s.t] = (sw[s.t] ? sw[s.t] + ' ' : '') + s.label; });
-      const sig = {}; (d.signals || []).forEach((s) => { sig[s.t] = (sig[s.t] ? sig[s.t] + '; ' : '') + s.rule + ' ' + (s.side === 'LONG' ? 'buy' : 'sell') + (s.taken ? ' (traded)' : ' signal'); });
+      const sig = {}; (d.signals || []).forEach((s) => { sig[s.t] = (sig[s.t] ? sig[s.t] + '; ' : '') + s.rule + ' ' + (s.side === 'LONG' ? 'buy' : 'sell') + (s.taken ? ' (traded)' : s.market_skip ? ' (market skip)' : ' signal'); });
       const tr = {}; (d.trades || []).forEach((t) => { const a = barOf(d.bars || [], t.opened_at, 20); if (a) tr[a] = (tr[a] ? tr[a] + '; ' : '') + t.book + ' entry ' + p0(t.entry);
         if (t.closed_at) { const x = barOf(d.bars || [], t.closed_at, 20); if (x) tr[x] = (tr[x] ? tr[x] + '; ' : '') + t.book + ' exit ' + p0(t.exit); } });
       const rows = (d.bars || []).map((b) => {
@@ -902,6 +903,15 @@
               (nyBlock ? ' <span class="text-amber-300">NY: trend books stand aside</span>' : '') +
               '<br><span class="text-slate-400">' + esc(ms.note || '') + '</span><br>' + swTxt;
           }
+          const nowM = st.market_now || {};
+          if (Object.keys(nowM).length && ms && ms.ok) mk.innerHTML += '<br>Allowed now: ' + Object.entries(nowM).map(([b, v]) =>
+            b + ' <span class="' + (v.LONG.ok ? 'text-emerald-300' : 'text-rose-300') + '" title="' + esc(v.LONG.why) + '">buy ' + (v.LONG.ok ? '&#10003;' : '&#10007;') + '</span>' +
+            ' <span class="' + (v.SHORT.ok ? 'text-emerald-300' : 'text-rose-300') + '" title="' + esc(v.SHORT.why) + '">sell ' + (v.SHORT.ok ? '&#10003;' : '&#10007;') + '</span>').join(' · ');
+          const sk = st.market_skips_today || [];
+          mk.innerHTML += '<br><span class="text-slate-400">Skipped by the market filters today: ' + (sk.length ? sk.map((x) =>
+            esc(String(x.t).slice(11, 16)) + ' ' + esc(x.book) + ' ' + esc(x.side) + ' (' + esc(String(x.reason).split(':')[0]) + ')').join(', ') : 'none') + '</span>' +
+            '<br><span class="text-slate-500">Range / mixed days are not detected in advance. Skipped automatically: choppy CHOP &gt; 61.8 and London both-sides sweep (CTB, VER), ' +
+            'quiet NATR (STR 15m), against the AMD bias (REJ, CTB, VER), NY after the day used 0.8x ADR (SES, STR, CTB, VER). SES, REJ and CMV have no range-day filter.</span>';
         } catch (e) {}
         const lv2 = document.getElementById('rb-live');
         lv2.innerHTML = d.source === 'daily backup' ? '<span class="text-sky-300">daily backup, saved ' + esc(String(d.saved_at || '').slice(0, 16).replace('T', ' ')) + '</span>' : d.live ? '<span class="text-emerald-400">&#9679; live</span> ' + (d.ltp != null ? p0(d.ltp) : '') +

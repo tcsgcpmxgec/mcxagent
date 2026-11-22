@@ -203,6 +203,7 @@ class MarketState:
     def __init__(self, owner: Any) -> None:
         self.o = owner
         self._cache: dict[str, tuple[Any, dict[str, Any]]] = {}
+        self.skips: list[dict[str, Any]] = []   # entries a market switch skipped (dashboard: chart + cards)
 
     def get(self, sym: str, pair: Any, now: datetime) -> dict[str, Any] | None:
         try:
@@ -227,12 +228,26 @@ class MarketState:
         snap = self.get(sym, pair, now)
         ok, why = check(book, side, snap, now, chart=chart)
         if not ok:
+            ist = now.astimezone(IST_TZ)
+            key = (book.lower(), side, (snap or {}).get("bar_end"), chart)
+            if not any(k.get("_key") == key for k in self.skips[-50:]):
+                self.skips.append({"_key": key, "day": ist.date().isoformat(), "t": ist.isoformat(), "book": book.upper(),
+                                   "side": side, "chart": chart, "reason": why})
+                self.skips = self.skips[-300:]
             try:
                 self.o.journal.record({"event": "MARKET_GATE", "book": book.upper(), "symbol": sym, "side": side,
                                        "reason": why, "snapshot": snap})
             except Exception:  # noqa: BLE001
                 pass
         return ok, why
+
+
+def now_matrix(snap: dict[str, Any] | None, now: datetime) -> dict[str, dict[str, Any]]:
+    """For the dashboard: would each book be allowed to enter LONG / SHORT right now?"""
+    out: dict[str, dict[str, Any]] = {}
+    for b in ("rej", "ses", "str", "ctb", "ver"):
+        out[b.upper()] = {sd: dict(zip(("ok", "why"), check(b, sd, snap, now))) for sd in ("LONG", "SHORT")}
+    return out
 
 
 def for_owner(owner: Any) -> MarketState:
