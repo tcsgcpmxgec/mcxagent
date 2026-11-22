@@ -903,6 +903,16 @@
               (nyBlock ? ' <span class="text-amber-300">NY: trend books stand aside</span>' : '') +
               '<br><span class="text-slate-400">' + esc(ms.note || '') + '</span><br>' + swTxt;
           }
+          if (ms && ms.ok && ms.levels) {
+            const L = ms.levels, pair = (k, nm) => (L[k + 'H'] != null ? nm + ' ' + p0(L[k + 'L']) + '–' + p0(L[k + 'H']) : null);
+            const nr = (x, w) => x ? w + ' ' + esc(x.level) + ' ' + p0(x.price) + (x.atr != null ? ' (' + x.atr + ' ATR)' : '') : '';
+            mk.innerHTML += '<br><b class="text-white">Bigger picture</b> (view only, not used to trade): ' +
+              [pair('PD', 'Prev day'), pair('PW', 'Prev week'), pair('W', 'This week'), pair('PM', 'Prev month'), pair('M', 'This month')].filter(Boolean).join(' · ') +
+              (ms.month_open != null ? ' · Month open ' + p0(ms.month_open) + ' → <b class="' + (ms.month_dir === 'UP' ? 'text-emerald-300' : 'text-rose-300') + '">' + esc(ms.month_dir) + '</b>' : '') +
+              (ms.vs_prev_week ? ' · vs prev week ' + esc(ms.vs_prev_week) : '') +
+              '<br>Nearest: ' + [nr(ms.near_above, 'above'), nr(ms.near_below, 'below')].filter(Boolean).join(' · ') +
+              (ms.range_idea ? '<br><span class="text-sky-300">Range idea (shadow): ' + esc(ms.range_idea.note) + '</span>' : '');
+          }
           const nowM = st.market_now || {};
           if (Object.keys(nowM).length && ms && ms.ok) mk.innerHTML += '<br>Allowed now: ' + Object.entries(nowM).map(([b, v]) =>
             b + ' <span class="' + (v.LONG.ok ? 'text-emerald-300' : 'text-rose-300') + '" title="' + esc(v.LONG.why) + '">buy ' + (v.LONG.ok ? '&#10003;' : '&#10007;') + '</span>' +

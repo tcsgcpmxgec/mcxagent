@@ -102,3 +102,25 @@ class Snapshot(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LevelsView(unittest.TestCase):
+    def test_levels_month_and_idea(self):
+        bars = []
+        for d in range(2, 24):
+            bars += _day(d, base=8000 + d)
+        s = M.snapshot(bars)
+        for k in ("levels", "month_open", "month_dir", "near_above", "near_below", "range_idea", "vs_prev_week"):
+            self.assertIn(k, s)
+        self.assertIn("PDH", s["levels"]); self.assertIn("PWH", s["levels"]); self.assertIn("MH", s["levels"])
+        self.assertIn(s["month_dir"], ("UP", "DOWN"))
+
+    def test_gate_logs_context_even_with_switches_off(self):
+        recs = []
+        owner = mock.Mock(); owner.journal.record = recs.append
+        ms = M.MarketState(owner)
+        snap = {"ok": True, "bar_end": "x", "month_dir": "UP", "bias": "NEUTRAL", "adr_used": 0.3}
+        with mock.patch.object(M.MarketState, "get", return_value=snap), mock.patch.dict(os.environ, {}, clear=True):
+            ok, _ = ms.gate("str", "CRUDEOILM", None, "SHORT", datetime(2026, 11, 23, 15, 0, tzinfo=IST_TZ))
+        self.assertTrue(ok)
+        self.assertEqual(recs[0]["event"], "MARKET_CONTEXT"); self.assertEqual(recs[0]["vs_month"], "AGAINST")

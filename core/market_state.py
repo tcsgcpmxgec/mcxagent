@@ -142,6 +142,59 @@ def amd_state(today: Sequence[Bar]) -> dict[str, Any]:
     return out
 
 
+# ---------------------------------------------------------------- higher-timeframe view (display + journal only)
+def _atr_last(h: Sequence[float], l: Sequence[float], c: Sequence[float], n: int = 14) -> float:
+    """simple mean of the last n true ranges (the books' own ATR)"""
+    tr = _tr(h, l, c)[-n:]
+    tr = [x for x in tr if x == x]
+    return sum(tr) / len(tr) if tr else 0.0
+
+
+def levels_view(by: dict[Any, list[Bar]], days: list[Any], price: float, atr: float) -> dict[str, Any]:
+    """Previous day / week / month highs-lows, this week and month so far, month open; where price sits and the nearest
+    level above / below in ATR. VIEW ONLY: no book uses it to trade (owner 22 Nov: show and log first, decide on evidence;
+    research: walls blocked winners, month direction helped the WTI proxy but not MCX)."""
+    d = days[-1]
+    prior = days[:-1]
+    hl = lambda ks: (max(b.h for k in ks for b in by[k]), min(b.l for k in ks for b in by[k])) if ks else None
+    y, w, _ = d.isocalendar()
+    from datetime import date as _date, timedelta as _td
+    ws = _date.fromisocalendar(y, w, 1)
+    m0 = d.replace(day=1); pm0 = (m0 - _td(days=1)).replace(day=1)
+    L: dict[str, float] = {}
+    for name, ks in (("PD", prior[-1:]), ("PW", [k for k in prior if ws - _td(days=7) <= k < ws]), ("W", [k for k in days if k >= ws]),
+                     ("PM", [k for k in prior if pm0 <= k < m0]), ("M", [k for k in days if k >= m0])):
+        r = hl(ks)
+        if r:
+            L[name + "H"], L[name + "L"] = round(r[0], 1), round(r[1], 1)
+    month_days = [k for k in days if k >= m0]
+    month_open = by[month_days[0]][0].o if month_days else None
+    above = sorted((v - price, k, v) for k, v in L.items() if v > price)
+    below = sorted((price - v, k, v) for k, v in L.items() if v < price)
+    near_up = {"level": above[0][1], "price": above[0][2], "atr": round(above[0][0] / atr, 2) if atr else None} if above else None
+    near_dn = {"level": below[0][1], "price": below[0][2], "atr": round(below[0][0] / atr, 2) if atr else None} if below else None
+    pw = (L.get("PWH"), L.get("PWL"))
+    pos_pw = None if None in pw else ("ABOVE" if price > pw[0] else "BELOW" if price < pw[1] else "INSIDE")
+    # shadow range idea: price within 0.25 ATR of a prior-week / prior-month / prior-day extreme -> the fade a range trader
+    # would take there (never traded; logged so its outcome can be checked)
+    idea = None
+    for k in ("PMH", "PML", "PWH", "PWL", "PDH", "PDL"):
+        v = L.get(k)
+        if v is None or not atr:
+            continue
+        if abs(price - v) <= 0.25 * atr:
+            side = "SHORT" if k.endswith("H") else "LONG"
+            mid = (L[k[:-1] + "H"] + L[k[:-1] + "L"]) / 2
+            stop = v + atr * 0.5 if side == "SHORT" else v - atr * 0.5
+            idea = {"side": side, "at": k, "level": v, "stop": round(stop, 1), "target": round(mid, 1),
+                    "note": f"price {price:.0f} at {k} {v:.0f}: a range trade would {'SELL' if side == 'SHORT' else 'BUY'} here, "
+                            f"stop {stop:.0f}, target {k[:-1]} middle {mid:.0f} (shadow only, not traded)"}
+            break
+    return {"levels": L, "month_open": round(month_open, 1) if month_open else None,
+            "month_dir": None if month_open is None else ("UP" if price > month_open else "DOWN"),
+            "vs_prev_week": pos_pw, "near_above": near_up, "near_below": near_dn, "range_idea": idea}
+
+
 # ---------------------------------------------------------------- snapshot on a list of closed 15m bars
 def snapshot(bars: Sequence[Bar]) -> dict[str, Any]:
     """Market read on the LAST bar of `bars` (all closed, oldest first)."""
@@ -160,7 +213,8 @@ def snapshot(bars: Sequence[Bar]) -> dict[str, Any]:
     used = (max(b.h for b in today) - min(b.l for b in today)) / adr if adr else None
     amd = amd_state(today)
     last = bars[-1]
-    return {"ok": True, "bar_end": last.end.isoformat(), "close": last.c, **amd,
+    ctx = levels_view(by, days, last.c, _atr_last(h, l, c))
+    return {"ok": True, "bar_end": last.end.isoformat(), "close": last.c, **amd, **ctx,
             "chop14": round(ch[-1], 1) if ch[-1] == ch[-1] else None,
             "natr14": round(nt[-1], 4) if nt[-1] == nt[-1] else None, "natr_median": round(nmed, 4) if nmed else None,
             "adr14": round(adr, 1) if adr else None, "day_range": round(max(b.h for b in today) - min(b.l for b in today), 1),
@@ -217,16 +271,32 @@ class MarketState:
                 return hit[1]
             snap = snapshot(bars)
             self._cache[sym] = (key, snap)
+            if snap.get("range_idea"):
+                try:
+                    self.o.journal.record({"event": "SHADOW_RANGE_IDEA", "symbol": sym, "bar_end": snap.get("bar_end"),
+                                           **snap["range_idea"], "bias": snap.get("bias"), "adr_used": snap.get("adr_used")})
+                except Exception:  # noqa: BLE001
+                    pass
             return snap
         except Exception as exc:  # noqa: BLE001 - the market read must never stop a book
             logger.warning("market state failed: %s", exc)
             return None
 
     def gate(self, book: str, sym: str, pair: Any, side: str, now: datetime, *, chart: str = "15m") -> tuple[bool, str]:
-        if not any(v for v in switches().values()):
-            return True, "no market switches on"
         snap = self.get(sym, pair, now)
-        ok, why = check(book, side, snap, now, chart=chart)
+        if not any(v for v in switches().values()):
+            ok, why = True, "no market switches on"
+        else:
+            ok, why = check(book, side, snap, now, chart=chart)
+        if ok and snap and snap.get("ok"):   # view only: tag the entry with the higher-timeframe context (for later review)
+            md = snap.get("month_dir")
+            try:
+                self.o.journal.record({"event": "MARKET_CONTEXT", "book": book.upper(), "symbol": sym, "side": side, "chart": chart,
+                                       "month_dir": md, "vs_month": None if md is None else ("WITH" if (md == "UP") == (side == "LONG") else "AGAINST"),
+                                       "vs_prev_week": snap.get("vs_prev_week"), "near_above": snap.get("near_above"),
+                                       "near_below": snap.get("near_below"), "bias": snap.get("bias"), "adr_used": snap.get("adr_used")})
+            except Exception:  # noqa: BLE001
+                pass
         if not ok:
             ist = now.astimezone(IST_TZ)
             key = (book.lower(), side, (snap or {}).get("bar_end"), chart)
