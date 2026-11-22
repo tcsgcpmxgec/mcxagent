@@ -263,6 +263,14 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(out["source"], "daily backup")
             self.assertEqual([t["book"] for t in out["trades"]], ["REJ", "SES"])
             self.assertIn("2026-11-17", out["days"])
+            # after a restart with no live candles (weekend): the saved days stay in the date list, latest day shown
+            rb._bars["CRUDEOILM"] = []
+            rb._saved_days = (0.0, [])
+            rb.o.data_feed = None
+            out = rb.chart("CRUDEOILM")
+            self.assertEqual(out["days"], ["2026-11-17"])
+            self.assertEqual(out["source"], "daily backup")
+            self.assertTrue(out["bars"])
 
 
 class ChartTests(unittest.TestCase):

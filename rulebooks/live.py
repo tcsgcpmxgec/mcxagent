@@ -817,8 +817,14 @@ class RuleBooks:
                     self._bars[sym] = bars
             except Exception as exc:  # noqa: BLE001 - the chart shows what it has
                 logger.warning("rule book chart fetch failed: %s", exc)
-        if not bars:
-            return {"bars": [], "days": [], "note": "no candles yet: they load at the first 15-minute close with Kite logged in"}
+        if not bars:   # no live candles (weekend, before login, just restarted): show the saved days
+            pick = day if day in saved else (saved[-1] if saved and not day else None)
+            data = self._load_day(pick) if pick else None
+            if data:
+                data["days"] = sorted(set(saved))
+                data["source"] = "daily backup"
+                return data
+            return {"bars": [], "days": sorted(saved), "note": "no candles yet: they load at the first 15-minute close with Kite logged in"}
         d = _date.fromisoformat(day) if day else bars[-1].start.astimezone(IST_TZ).date()
         out = day_chart(bars, d)
         out["days"] = sorted(set(out.get("days") or []) | set(saved))
