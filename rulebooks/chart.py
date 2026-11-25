@@ -54,11 +54,11 @@ def swings(day: Sequence[Bar], k: int = 2) -> list[dict[str, Any]]:
     return out
 
 
-def plain_rows(bars: Sequence[Bar], day: date) -> list[dict[str, Any]]:
-    """The day's candles of any interval with the same per-candle numbers as day_chart, without levels or signals."""
+def plain_rows(bars: Sequence[Bar], day: date, earlier: bool = False) -> list[dict[str, Any]]:
+    """The day's candles (or, with earlier, every candle before it) of any interval with the same per-candle numbers as day_chart, without levels or signals."""
     atrs, closes, out = sg.atr_series(bars), [b.c for b in bars], []
     for i, b in enumerate(bars):
-        if _d(b) != day:
+        if (_d(b) >= day) if earlier else (_d(b) != day):
             continue
         rng, up_w, lo_w = b.h - b.l, b.h - max(b.o, b.c), min(b.o, b.c) - b.l
         m20, m40, m60 = (_ma(closes, i, n) for n in (20, 40, 60))
