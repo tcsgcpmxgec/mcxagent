@@ -42,6 +42,7 @@ from core.contracts import normalize_base_symbol
 from core.feed import LiveFeed
 from core.freshness import IST_TZ, parse_timestamp
 from core.journal import DecisionJournal
+from core.manual_paper import SYNC_EVERY_S, ManualPaper
 from core.live_orders import KiteLiveOrderManager
 from core.news import NewsFeed
 from data_feed import KiteDataFeed, NoLiveDataError
@@ -160,6 +161,8 @@ class LiveEngineRunner:
             self.journal.add_listener(self.gem.on_journal)
         self.rules = RuleBooks(self)  # rejection + session breakout paper books; RULEBOOKS_ENABLED turns them on
         self.ctb = CtbRunner(self)    # Candlestick Trading Bible paper book; CTB_ENABLED=true turns it on
+        self.trade_lock = asyncio.Lock()  # an engine cycle and a manual click never act on the books together
+        self.manual = ManualPaper(self)   # manual paper trades from the dashboard (own book, never real orders)
         self.live_orders = KiteLiveOrderManager(
             data_feed=self.data_feed,
             journal=self.journal,
@@ -256,6 +259,13 @@ class LiveEngineRunner:
         m2_ltp = prices.get(pair.m2.tradingsymbol) if pair.m2 else None
         live_spread = round(ltp - m2_ltp, 2) if m2_ltp is not None else None
         self._track_forming(sym, ltp, now)
+        if time.monotonic() - self.manual.last_sync >= SYNC_EVERY_S:  # chart candle vs Kite's own; runs aside, never delays a cycle
+            self.manual.last_sync = time.monotonic()
+            asyncio.get_running_loop().run_in_executor(None, self.manual.sync_candle, sym, pair.m1.instrument_token)
+        try:
+            await asyncio.to_thread(self.manual.mark, sym, ltp)  # P&L only; the manual book has no automatic exit
+        except Exception as exc:  # noqa: BLE001 - the manual book must never stop the engines
+            logger.warning("manual book mark failed: %s", exc)
         self._connection[sym] = {"status": "OK", "status_reason": "", "tick_source": source, "tick_ts": now.isoformat(),
                                  "ws_state": self.stream.ws_state, "active_contract": pair.m1.tradingsymbol,
                                  "expiry": str(pair.m1.expiry), "m2_contract": pair.m2.tradingsymbol if pair.m2 else None}
@@ -655,7 +665,8 @@ class LiveEngineRunner:
         reports: dict[str, Any] = {}
         for sym in self.symbols:
             try:
-                reports[sym] = await self.evaluate_symbol(sym)
+                async with self.trade_lock:
+                    reports[sym] = await self.evaluate_symbol(sym)
             except Exception as exc:  # noqa: BLE001
                 logger.exception("cycle error for %s", sym)
                 self.state.last_error = f"{sym}: {type(exc).__name__}: {exc}"

@@ -493,6 +493,44 @@ async def ctb_status() -> dict[str, Any]:
         return {"enabled": runner.ctb.enabled, "error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
+@app.get("/api/live/tick", status_code=status.HTTP_200_OK)
+async def live_tick() -> dict[str, Any]:
+    """Live price and the candle in progress for the charts (in memory, display only)."""
+    return _ensure_engine_runner().manual.tick()
+
+
+@app.get("/api/paper/trades", status_code=status.HTTP_200_OK)
+async def paper_trades_status() -> dict[str, Any]:
+    """Live price, every open paper trade (manual and auto) and today's manual trades (read only)."""
+    runner = _ensure_engine_runner()
+    return await asyncio.to_thread(runner.manual.status)
+
+
+async def _paper_action(fn: Any, *args: Any) -> dict[str, Any]:
+    runner = _ensure_engine_runner()
+    try:
+        async with runner.trade_lock:
+            return await asyncio.to_thread(fn, *args)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    except (RuntimeError, KeyError) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@app.post("/api/paper/order", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def paper_manual_order(payload: dict[str, Any]) -> dict[str, Any]:
+    """Manual PAPER trade at the live price: {"side": "BUY|SELL", "lots": 1}. Never a real order."""
+    runner = _ensure_engine_runner()
+    return await _paper_action(runner.manual.order, str(payload.get("side") or ""), payload.get("lots") or 1)
+
+
+@app.post("/api/paper/exit", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+async def paper_manual_exit(payload: dict[str, Any]) -> dict[str, Any]:
+    """Exit one open PAPER trade, manual or auto, at the live price: {"ledger": ..., "trade_id": ...}."""
+    runner = _ensure_engine_runner()
+    return await _paper_action(runner.manual.exit, str(payload.get("ledger") or ""), str(payload.get("trade_id") or ""))
+
+
 @app.get("/api/live/status", status_code=status.HTTP_200_OK)
 async def live_orders_status() -> dict[str, Any]:
     """Read-only status of the 1-lot live Kite order manager (positions, SL orders, static IP)."""

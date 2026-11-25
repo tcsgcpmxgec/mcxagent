@@ -207,7 +207,7 @@
     <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
       <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
         <h2 class="text-base font-semibold text-white">Live CMV chart <span id="chart-title" class="text-slate-300 font-mono font-normal text-sm"></span></h2>
-        <span id="chart-status" class="text-xs font-mono text-slate-200"></span>
+        <span class="tk-live text-xs font-mono font-bold"></span><span id="chart-status" class="text-xs font-mono text-slate-200"></span>
       </div>
       <div class="flex flex-wrap gap-3 text-[10px] font-mono text-slate-400 mb-2">
         <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#f59e0b"></span> MA fast</span>
@@ -216,7 +216,7 @@
         <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#fb7185"></span> breakout low</span>
         <span>dotted = BUY/SELL trigger, stop &bull; arrows = entries, circles = exits</span>
       </div>
-      <div id="chart-price" class="w-full" style="height:440px"></div>
+      <div id="chart-price" class="w-full" style="height:560px"></div>
       <div class="flex flex-wrap gap-3 text-[10px] font-mono text-slate-400 mt-2 mb-1">
         <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#a78bfa"></span> spread M1&minus;M2 (pts, right)</span>
         <span><span class="inline-block w-3 h-2 align-middle" style="background:#64748b"></span> curve value (left; green = tight, red = loose, dashed = &plusmn;level)</span>
@@ -237,29 +237,39 @@
           <select id="rb-day" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-slate-200"></select>
         </div>
       </div>
+      <div id="mp" class="rounded-lg border border-sky-500/40 bg-slate-950/70 p-3 mb-3 text-xs font-mono">
+        <div class="flex flex-wrap items-center gap-3">
+          <b class="text-white">Manual paper trade</b>
+          <span id="mp-price" class="text-base text-white">--</span>
+          <label class="flex items-center gap-1 text-slate-300">Lots <input id="mp-lots" type="number" min="1" max="10" value="1" class="w-14 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-center"></label>
+          <button id="mp-buy" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold">BUY</button>
+          <button id="mp-sell" class="px-4 py-1.5 rounded bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-bold">SELL</button>
+          <span id="mp-today" class="text-slate-400"></span>
+        </div>
+        <div id="mp-open" class="mt-2 space-y-1"></div>
+        <div id="mp-msg" class="mt-1 text-slate-400"></div>
+      </div>
       <div id="rb-looking" class="space-y-0.5 text-[11px] font-mono text-slate-300 mb-2"></div>
       <div id="rb-market" class="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-[11px] font-mono text-slate-300 mb-2"></div>
       <div id="rb-levels" class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-slate-300 mb-2"></div>
       <div id="rb-toggles" class="flex flex-wrap gap-1.5 mb-2 text-[11px]"></div>
+      <div class="relative flex flex-wrap items-center gap-1.5 mb-2 text-xs">
+        <button id="in-btn" class="px-3 py-1 rounded border border-slate-600 text-slate-100">Indicators &#9662;</button>
+        <button id="vp-add" class="hidden px-3 py-1 rounded border border-slate-600 text-slate-100">+ Add range</button>
+        <button id="vp-clear" class="hidden px-3 py-1 rounded border border-rose-500 text-rose-300">Clear profiles</button>
+        <button id="dl-btn" class="px-3 py-1 rounded border border-slate-600 text-slate-100" title="Draw a line: drag on the chart, or click two points">&#9998; Pencil</button>
+        <button id="dl-del" class="hidden px-3 py-1 rounded border border-rose-500 text-rose-300">Delete line</button>
+        <button id="dl-clear" class="hidden px-3 py-1 rounded border border-slate-600 text-slate-300">Clear lines</button>
+        <span id="dl-msg" class="text-[11px] text-slate-400"></span><div id="vp-msg" class="w-full space-y-1 text-[11px] font-mono text-sky-300"></div>
+        <div id="in-menu" class="hidden absolute left-0 top-full mt-1 z-30 rounded-lg border border-slate-600 bg-slate-900 p-3 space-y-2 shadow-xl"></div>
+      </div>
       <div class="flex flex-wrap justify-between gap-2 mb-1">
         <div id="rb-hover" class="text-[11px] font-mono text-slate-400 min-h-[1rem]">Hover a candle for its range and wicks.</div>
-        <div id="rb-live" class="text-[11px] font-mono text-slate-400"></div>
+        <div class="flex gap-3"><span class="tk-live text-[11px] font-mono font-bold"></span><div id="rb-live" class="text-[11px] font-mono text-slate-400"></div></div>
       </div>
-      <div id="rb-chart" class="w-full" style="height:460px"></div>
+      <div id="rb-chart" class="w-full" style="height:640px"></div>
       <div id="rb-empty" class="hidden my-2 rounded-lg border border-slate-700 bg-slate-950/60 text-sm text-slate-300 py-10 text-center"></div>
-      <div class="flex flex-wrap gap-3 text-[10px] font-mono text-slate-400 mt-2">
-        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#a78bfa"></span> India range</span>
-        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#38bdf8"></span> Europe range</span>
-        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#fbbf24"></span> US range</span>
-        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#2dd4bf"></span> immediate range (rolling 2 h, steps as it moves)</span>
-        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#e2e8f0"></span> day high / low so far</span>
-        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#f87171"></span> trade stop as it moved</span>
-        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#34d399"></span> targets</span>
-        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#94a3b8"></span> prior day H / L / C</span>
-        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#f472b6"></span> opening hour H / L</span>
-        <span><span class="inline-block w-3 h-0.5 align-middle" style="background:#f59e0b"></span><span class="inline-block w-3 h-0.5 align-middle ml-0.5" style="background:#38bdf8"></span><span class="inline-block w-3 h-0.5 align-middle ml-0.5" style="background:#c084fc"></span> MA20 / 40 / 60</span>
-        <span>faint = a session range carried forward as a level &bull; HH HL LH LL = swings &bull; arrows = entries, squares = exits &bull; faded arrows = signals not traded</span>
-      </div>
+      <div class="flex flex-wrap gap-4 text-xs font-mono text-slate-300 mt-2"><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#dc2626"></span> PH</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#ea580c"></span> UB</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#ca8a04"></span> PP</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#0284c7"></span> LB</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#16a34a"></span> PL</span><span>CPR from the previous day H / L / C &bull; HH HL LH LL = swings &bull; arrows = entries, squares = exits with points (prices are in the cards below) &bull; faded arrows = signals not traded &bull; trade entry, stop and target lines are drawn over the trade</span></div>
       <div id="rb-trades" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 mt-3"></div>
       <details class="mt-3" open>
         <summary class="cursor-pointer text-xs text-slate-300">Candle table <span class="text-slate-500">(range, wicks and what each candle said)</span></summary>
@@ -610,21 +620,21 @@
     let chartP = null, chartC = null, S = {}, chartFitted = '';
     function initCharts() {
       if (!window.LightweightCharts || chartP) return;
-      const opts = (h) => ({ height: h, layout: { background: { color: '#0b1220' }, textColor: '#cbd5e1', fontSize: 12 },
-        grid: { vertLines: { color: '#162033' }, horzLines: { color: '#162033' } },
-        rightPriceScale: { borderColor: '#475569', scaleMargins: { top: 0.14, bottom: 0.08 } },
-        timeScale: { borderColor: '#334155', timeVisible: true, secondsVisible: false }, crosshair: { mode: 0 } });
+      const opts = (h) => ({ height: h, layout: { background: { color: '#ffffff' }, textColor: '#0f172a', fontSize: 12 },
+        grid: { vertLines: { color: '#eef2f7' }, horzLines: { color: '#eef2f7' } },
+        rightPriceScale: { borderColor: '#94a3b8', scaleMargins: { top: 0.14, bottom: 0.08 } },
+        timeScale: { borderColor: '#94a3b8', timeVisible: true, secondsVisible: false }, crosshair: { mode: 0 } });
       const small = window.innerWidth < 640;
-      chartP = LightweightCharts.createChart(document.getElementById('chart-price'), opts(small ? 320 : 440));
-      chartC = LightweightCharts.createChart(document.getElementById('chart-curve'), { ...opts(small ? 150 : 170), leftPriceScale: { visible: true, borderColor: '#475569' } });
-      if (small) { document.getElementById('chart-price').style.height = '320px'; document.getElementById('chart-curve').style.height = '150px'; }
-      S.candles = chartP.addCandlestickSeries({ upColor: '#22c55e', downColor: '#ef4444', wickUpColor: '#86efac', wickDownColor: '#fca5a5',
-        borderVisible: true, borderUpColor: '#22c55e', borderDownColor: '#ef4444', priceLineVisible: false });
-      S.maF = chartP.addLineSeries({ color: '#f59e0b', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: 'MA fast' });
-      S.maS = chartP.addLineSeries({ color: '#38bdf8', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: 'MA slow' });
-      S.hi = chartP.addLineSeries({ color: '#4ade80', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
-      S.lo = chartP.addLineSeries({ color: '#f87171', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
-      S.spread = chartC.addLineSeries({ color: '#c4b5fd', lineWidth: 2, priceScaleId: 'right', title: 'spread' });
+      chartP = LightweightCharts.createChart(document.getElementById('chart-price'), opts(small ? 400 : 560));
+      chartC = LightweightCharts.createChart(document.getElementById('chart-curve'), { ...opts(small ? 150 : 170), leftPriceScale: { visible: true, borderColor: '#94a3b8' } });
+      if (small) { document.getElementById('chart-price').style.height = '400px'; document.getElementById('chart-curve').style.height = '150px'; }
+      S.candles = chartP.addCandlestickSeries({ upColor: '#16a34a', downColor: '#dc2626', wickUpColor: '#15803d', wickDownColor: '#b91c1c',
+        borderVisible: true, borderUpColor: '#16a34a', borderDownColor: '#dc2626', priceLineVisible: false, lastValueVisible: false });
+      S.maF = chartP.addLineSeries({ color: '#d97706', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: 'MA fast' });
+      S.maS = chartP.addLineSeries({ color: '#0284c7', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: 'MA slow' });
+      S.hi = chartP.addLineSeries({ color: '#16a34a', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+      S.lo = chartP.addLineSeries({ color: '#dc2626', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+      S.spread = chartC.addLineSeries({ color: '#7c3aed', lineWidth: 2, priceScaleId: 'right', title: 'spread' });
       S.value = chartC.addHistogramSeries({ priceScaleId: 'left', priceLineVisible: false });
       S.lines = [];
       chartP.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r) chartC.timeScale().setVisibleLogicalRange(r); });
@@ -632,6 +642,26 @@
         .observe(document.getElementById('chart-price'));
     }
 
+    // live ticks: the candle in progress on both charts, from the Kite feed, twice a second (display only)
+    const TK = { ok: false, price: null, bar: null, prev: null };
+    const tkBars = (lastT) => TK.ok ? [TK.prev, TK.bar].filter((b) => b && b.t > lastT) : [];  // prev = just closed, Kite's own candle not here yet
+    const tkCandle = (b) => ({ time: b.t + IST, open: b.o, high: b.h, low: b.l, close: b.c });  // a standard candle: it grows and shrinks with the price
+    async function refreshTick() {
+      if (refreshTick.busy) return; refreshTick.busy = true;
+      try {
+        const d = await (await fetch('/api/live/tick')).json();
+        TK.ok = Boolean(d.ok && d.bar);
+        if (TK.ok) {
+          if (TK.bar && d.bar.t > TK.bar.t) TK.prev = TK.bar;
+          TK.bar = d.bar; TK.price = d.price;
+          if (chartP && TK.cmvLast) { tkBars(TK.cmvLast).forEach((b) => S.candles.update(tkCandle(b))); if (S.live) S.live.applyOptions({ price: d.price }); }
+          if (RB.chart && RB.data && RB.data.live && RB.lastT) { tkBars(RB.lastT).forEach((b) => { RB.S.c.update(tkCandle(b)); rbTickCs(tkCandle(b)); }); if (RB.live) RB.live.applyOptions({ price: d.price }); }
+        }
+        const txt = d.ok ? 'LIVE ' + num(d.price, 0) + (d.source === 'KITE_WEBSOCKET' ? ' · ticks' : ' · Kite quote') + (d.bar && d.bar.checked ? ' · O ' + num(d.bar.o, 0) + ' H ' + num(d.bar.h, 0) + ' L ' + num(d.bar.l, 0) + ' matched to Kite' : '') : 'no live ticks: ' + (d.reason || '');
+        document.querySelectorAll('.tk-live').forEach((e) => { e.textContent = txt; e.style.color = d.ok ? '#34d399' : '#fbbf24'; });
+      } catch (err) { TK.ok = false; document.querySelectorAll('.tk-live').forEach((e) => { e.textContent = 'no connection'; e.style.color = '#fb7185'; }); }
+      refreshTick.busy = false;
+    }
     const tsOf = (iso) => Math.floor(new Date(iso).getTime() / 1000);
     function nearestBar(bars, t, tf) { const start = t - (t - bars[0].t) % (tf * 60); return start + IST; }
 
@@ -653,42 +683,47 @@
         const T = (b) => b.t + IST;
         const candles = bars.map((b) => ({ time: T(b), open: b.o, high: b.h, low: b.l, close: b.c }));
         // the bar in progress, built from live prices (display only; the engine decides on closed Kite bars)
-        if (f && f.t > bars[bars.length - 1].t) candles.push({ time: f.t + IST, open: f.o, high: f.h, low: f.l, close: f.c,
-          color: '#94a3b880', wickColor: '#cbd5e1', borderColor: f.c >= f.o ? '#22c55e' : '#ef4444' });
+        TK.cmvLast = bars[bars.length - 1].t;
+        const tb = tkBars(TK.cmvLast);
+        (tb.length ? tb : (f && f.t > TK.cmvLast ? [f] : [])).forEach((b) => candles.push(tkCandle(b)));
         S.candles.setData(candles);
         const line = (k) => bars.filter((b) => b[k] != null).map((b) => ({ time: T(b), value: b[k] }));
         S.maF.setData(line('ma_fast')); S.maS.setData(line('ma_slow')); S.hi.setData(line('range_high')); S.lo.setData(line('range_low'));
         S.spread.setData(line('spread'));
         const lvl = d.curve_level || 0.5;
         S.value.setData(bars.filter((b) => b.curve_value != null).map((b) => ({ time: T(b), value: b.curve_value,
-          color: b.curve_value >= lvl ? '#10b981' : (b.curve_value <= -lvl ? '#f43f5e' : '#64748b') })));
+          color: b.curve_value >= lvl ? '#059669' : (b.curve_value <= -lvl ? '#e11d48' : '#64748b') })));
         S.lines.forEach(([s, l]) => s.removePriceLine(l)); S.lines = [];
         const pl = (series, price, color, title, style) => { if (price != null) S.lines.push([series, series.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title })]); };
-        S.lines.push([S.value, S.value.createPriceLine({ price: lvl, color: '#10b98180', lineWidth: 1, lineStyle: 2, title: '' })]);
-        S.lines.push([S.value, S.value.createPriceLine({ price: -lvl, color: '#f43f5e80', lineWidth: 1, lineStyle: 2, title: '' })]);
-        pl(S.candles, d.ltp, '#f8fafc', 'LIVE', 0);
+        S.lines.push([S.value, S.value.createPriceLine({ price: lvl, color: '#05966980', lineWidth: 1, lineStyle: 2, title: '' })]);
+        S.lines.push([S.value, S.value.createPriceLine({ price: -lvl, color: '#e11d4880', lineWidth: 1, lineStyle: 2, title: '' })]);
+        S.live = null; const livePx = TK.ok ? TK.price : d.ltp;
+        if (livePx != null) { pl(S.candles, livePx, '#0f172a', 'LIVE', 0); S.live = S.lines[S.lines.length - 1][1]; }
         const w = d.watch || {};
-        if (w.buy && w.buy.ready) { pl(S.candles, w.buy.trigger, '#34d399', 'BUY >', 1); pl(S.candles, w.buy.stop, '#34d39980', 'buy stop', 3); }
-        if (w.sell && w.sell.ready) { pl(S.candles, w.sell.trigger, '#fb7185', 'SELL <', 1); pl(S.candles, w.sell.stop, '#fb718580', 'sell stop', 3); }
-        (d.open || []).forEach((p) => { pl(S.candles, p.entry, '#38bdf8', p.side + ' entry', 0); pl(S.candles, p.stop, '#f59e0b', 'stop', 1); });
+        if (w.buy && w.buy.ready) { pl(S.candles, w.buy.trigger, '#059669', 'BUY >', 1); pl(S.candles, w.buy.stop, '#05966980', 'buy stop', 3); }
+        if (w.sell && w.sell.ready) { pl(S.candles, w.sell.trigger, '#e11d48', 'SELL <', 1); pl(S.candles, w.sell.stop, '#e11d4880', 'sell stop', 3); }
+        (d.open || []).forEach((p) => { pl(S.candles, p.entry, '#0284c7', p.side + ' entry', 0); pl(S.candles, p.stop, '#d97706', 'stop', 1); });
         const tf = d.timeframe_min || 15, markers = [];
         (d.trades || []).concat((d.open || []).map((p) => ({ side: p.side, opened_at: p.opened_at, entry_price: p.entry }))).forEach((t) => {
           if (t.opened_at) markers.push({ time: nearestBar(bars, tsOf(t.opened_at), tf), position: t.side === 'LONG' ? 'belowBar' : 'aboveBar',
-            color: t.side === 'LONG' ? '#10b981' : '#f43f5e', shape: t.side === 'LONG' ? 'arrowUp' : 'arrowDown', text: (t.side === 'LONG' ? 'BUY ' : 'SELL ') + num(t.entry_price, 0) });
-          if (t.closed_at) markers.push({ time: nearestBar(bars, tsOf(t.closed_at), tf), position: 'inBar', color: Number(t.realized_pnl_inr) > 0 ? '#34d399' : '#fb7185',
+            color: t.side === 'LONG' ? '#059669' : '#e11d48', shape: t.side === 'LONG' ? 'arrowUp' : 'arrowDown', text: (t.side === 'LONG' ? 'BUY ' : 'SELL ') + num(t.entry_price, 0) });
+          if (t.closed_at) markers.push({ time: nearestBar(bars, tsOf(t.closed_at), tf), position: 'inBar', color: Number(t.realized_pnl_inr) > 0 ? '#059669' : '#e11d48',
             shape: 'circle', text: 'exit ' + num(t.exit_price, 0) });
         });
         const key = (d.m1 || '') + ':' + bars[0].t;
-        if (chartFitted !== key) { chartP.timeScale().fitContent(); chartC.timeScale().fitContent(); chartFitted = key; }
+        if (chartFitted !== key) { const w = document.getElementById('chart-price').clientWidth, full = w < 640 ? 34 : 80, n = candles.length + 8;
+          chartP.timeScale().setVisibleLogicalRange({ from: n - full, to: n }); chartFitted = key; }
         S.candles.setMarkers(markers.filter((m) => m.time >= bars[0].t + IST && m.time <= bars[bars.length - 1].t + IST).sort((a, b) => a.time - b.time));
       } catch (err) { console.error('Chart error:', err); }
     }
 
     // ---------------- rule books chart
     const RB = { chart: null, S: {}, extra: [], lines: [], data: null, day: '', fitted: '',
-      show: { ranges: true, imm: true, levels: true, swings: true, trades: true, signals: true, ma: false } };
-    const RB_COL = { India: '#a78bfa', Europe: '#38bdf8', US: '#fbbf24', imm: '#2dd4bf', prev: '#94a3b8',
-      REJ: '#f59e0b', SES: '#38bdf8', CMV: '#e2e8f0', VER: '#f472b6', STR: '#34d399', up: '#22c55e', down: '#ef4444' };
+      show: { zoom: false, ranges: false, imm: false, levels: false, cpr: true, swings: true, trades: true, signals: true, ma: false } };
+    const RB_COL = { India: '#a78bfa', Europe: '#38bdf8', US: '#fbbf24', imm: '#2dd4bf', prev: '#94a3b8', cpr: '#a3e635',
+      REJ: '#f59e0b', SES: '#38bdf8', CMV: '#e2e8f0', VER: '#f472b6', STR: '#34d399', EIA: '#a78bfa', CTB: '#fb923c', MAN: '#f8fafc', up: '#22c55e', down: '#ef4444' };
+    const RB_CH = { India: '#7c3aed', Europe: '#0284c7', US: '#b45309', imm: '#0d9488', prev: '#64748b', cpr: '#4d7c0f',  // the same names on the white chart
+      REJ: '#d97706', SES: '#0284c7', CMV: '#334155', VER: '#db2777', STR: '#059669', EIA: '#7c3aed', CTB: '#ea580c', MAN: '#0f172a', up: '#16a34a', down: '#dc2626' };
     const rbT = (iso) => Math.floor(new Date(iso).getTime() / 1000) + IST;
     const hm = (iso) => iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '--';
     const p0 = (v) => v == null ? '--' : Math.round(Number(v)).toLocaleString('en-IN');
@@ -697,21 +732,167 @@
       let k = null; for (const b of bars) { const s = Math.floor(new Date(b.t).getTime() / 1000); if (s <= t) k = s; else break; }
       return k == null ? null : k + IST;
     };
+    function rbCpr(prev) {  // central pivot range from the prior day's H/L/C (display only; same formulas as engine/indicators.py)
+      if (!prev || [prev.h, prev.l, prev.c].some((v) => v == null)) return null;
+      const p = (prev.h + prev.l + prev.c) / 3, bc = (prev.h + prev.l) / 2, tc = 2 * p - bc;
+      return { ph: prev.h, ub: Math.max(tc, bc), p, lb: Math.min(tc, bc), pl: prev.l };
+    }
+    // ---------------- volume profile on the rule books chart (display only, worked out in the browser)
+    const VP = { on: false, rows: 24, va: 70, picks: {}, pick: 0, a: null, upd: null, res: [] };
+    function rbTickCs(c) { const a = RB.cs; if (!a || !a.length) return; const l = a[a.length - 1];
+      if (c.time === l.time) a[a.length - 1] = c; else if (c.time > l.time) a.push(c); }
+    function vpCalc(bars, nRows, vaPct) {
+      bars = bars.filter((b) => b.v > 0); if (!bars.length) return null;
+      const hi = Math.max(...bars.map((b) => b.h)), lo = Math.min(...bars.map((b) => b.l)); if (!(hi > lo)) return null;
+      const step = (hi - lo) / nRows, vol = new Array(nRows).fill(0), buy = new Array(nRows).fill(0);
+      const bin = (p) => Math.max(0, Math.min(nRows - 1, Math.floor((p - lo) / step)));
+      bars.forEach((b) => { const r = b.h - b.l, up = b.c > b.o ? 1 : b.c < b.o ? 0 : 0.5;  // green candle = buy volume, red = sell, open = close is half each
+        if (r <= 0) { vol[bin(b.c)] += b.v; buy[bin(b.c)] += b.v * up; return; }  // volume spread evenly over the candle's high-low
+        for (let k = bin(b.l); k <= bin(b.h); k++) { const o = Math.min(b.h, lo + (k + 1) * step) - Math.max(b.l, lo + k * step); if (o > 0) { vol[k] += b.v * o / r; buy[k] += up * b.v * o / r; } } });
+      const total = vol.reduce((x, y) => x + y, 0), poc = vol.indexOf(Math.max(...vol));
+      let up = poc, dn = poc, cum = vol[poc];
+      while (cum < total * vaPct / 100 - 1e-9 && (up < nRows - 1 || dn > 0)) {
+        const u = up < nRows - 1 ? vol[up + 1] : -1, w = dn > 0 ? vol[dn - 1] : -1;
+        if (u >= w) cum += vol[++up]; else cum += vol[--dn]; }
+      return { hi, lo, step, vol, buy, total, poc, up, dn, pocP: lo + (poc + 0.5) * step, vah: lo + (up + 1) * step, val: lo + dn * step };
+    }
+    function vpSave() { try { localStorage.setItem('rb-vp', JSON.stringify({ on: VP.on, rows: VP.rows, va: VP.va, picks: VP.picks })); } catch (e) {} }
+    function vpRanges() {  // every range picked on this day, oldest first
+      const d = RB.data, p = (d && VP.picks[d.day]) || []; return typeof p[0] === 'number' ? [p] : p; }
+    function vpRemove(k) { const day = RB.data.day, p = vpRanges().filter((_, i) => i !== k); if (p.length) VP.picks[day] = p; else delete VP.picks[day]; vpSave(); vpDraw(); }
+    function vpDraw() {
+      const d = RB.data; VP.res = []; if (!RB.chart || !d) return;
+      let t = '';
+      const ps = VP.on ? vpRanges() : [];
+      ps.forEach((p, k) => {
+        const bars = (d.bars || []).filter((b) => rbT(b.t) >= p[0] && rbT(b.t) <= p[1]), r = vpCalc(bars, VP.rows, VP.va);
+        const x = ' <button data-vp="' + k + '" class="px-1.5 rounded border border-rose-500 text-rose-300" title="Remove this profile" aria-label="Remove profile ' + (k + 1) + '">&#10005;</button>';
+        if (!r) { t += '<div>' + (k + 1) + '. no volume in the candles for this range' + x + '</div>'; return; }
+        VP.res.push({ ...r, k: k + 1, from: rbT(bars[0].t), to: rbT(bars[bars.length - 1].t) });
+        const buy = r.buy.reduce((m, y) => m + y, 0);
+        t += '<div>' + (k + 1) + '. ' + hm(bars[0].t) + '–' + hm(bars[bars.length - 1].t) + ' (' + bars.length + ' closed candles) · POC ' + p0(r.pocP) + ' (zone ' + p0(r.lo + r.poc * r.step) + '–' + p0(r.lo + (r.poc + 1) * r.step) + ') · VAH ' + p0(r.vah) + ' · VAL ' + p0(r.val) +
+          ' · volume ' + p0(r.total) + ' (buy ' + p0(buy) + ', sell ' + p0(r.total - buy) + ')' + x + '</div>';
+      });
+      if (VP.on && !ps.length) t = 'Volume profile: press "Add range" in the Indicators menu.';
+      if (VP.pick) t = '<div class="text-amber-300">' + (VP.pick === 1 ? 'Click the first candle of the range. Esc to stop.' : 'Click the last candle of the range. Esc to stop.') + '</div>' + (ps.length ? t : '');
+      document.getElementById('vp-msg').innerHTML = t;
+      document.getElementById('vp-add').classList.toggle('hidden', !VP.on); document.getElementById('vp-clear').classList.toggle('hidden', !ps.length);
+      document.getElementById('in-btn').innerHTML = 'Indicators' + (VP.on ? ' (' + Math.max(1, ps.length) + ')' : '') + ' &#9662;';
+      if (VP.upd) VP.upd();
+    }
+    function vpPick(k) { VP.pick = k; document.getElementById('rb-chart').style.cursor = k ? 'crosshair' : ''; vpDraw(); }
+    function vpInit(el) {
+      try { const x = JSON.parse(localStorage.getItem('rb-vp') || '{}'); ['on', 'rows', 'va', 'picks'].forEach((k) => { if (x[k] != null) VP[k] = x[k]; }); } catch (e) {}
+      const btn = document.getElementById('in-btn'), menu = document.getElementById('in-menu'), g = (id) => document.getElementById(id);
+      const inp = 'bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-white', num1 = (id, lab, v, a, b) => '<label class="flex items-center justify-between gap-4 text-slate-300">' + lab + '<input id="' + id + '" type="number" min="' + a + '" max="' + b + '" value="' + v + '" class="w-20 text-center ' + inp + '"></label>';
+      menu.innerHTML = '<label class="flex items-center gap-2 text-slate-100 font-bold"><input id="vp-on" type="checkbox"> Volume profile</label>' +
+        num1('vp-rows', 'Rows', VP.rows, 5, 200) + num1('vp-va', 'Value area %', VP.va, 10, 100) +
+        '<button id="vp-pick" class="w-full px-3 py-1 rounded border border-slate-600 text-slate-100">Add range</button>';
+      const sync = () => { g('vp-on').checked = VP.on; g('vp-rows').value = VP.rows; g('vp-va').value = VP.va; };
+      VP.sync = sync; sync();
+      btn.addEventListener('click', () => menu.classList.toggle('hidden'));
+      document.addEventListener('click', (e) => { if (!menu.contains(e.target) && !btn.contains(e.target)) menu.classList.add('hidden'); });
+      menu.addEventListener('change', () => { const lim = (id, old) => { const i = g(id), v = Math.round(Number(i.value)); return v ? Math.min(Number(i.max), Math.max(Number(i.min), v)) : old; };
+        const was = VP.on; VP.on = g('vp-on').checked; VP.rows = lim('vp-rows', VP.rows); VP.va = lim('vp-va', VP.va); sync(); vpSave();
+        if (VP.on && !was && RB.data && !vpRanges().length) { dlMode(false); menu.classList.add('hidden'); vpPick(1); } else if (!VP.on && VP.pick) vpPick(0); else vpDraw(); });
+      g('vp-msg').addEventListener('click', (e) => { const b = e.target.closest('[data-vp]'); if (b) vpRemove(Number(b.dataset.vp)); });
+      g('vp-clear').addEventListener('click', () => { const b = g('vp-clear'); if (b.textContent === 'Clear profiles') { b.textContent = 'Click again to clear'; setTimeout(() => { b.textContent = 'Clear profiles'; }, 3000); return; }
+        b.textContent = 'Clear profiles'; delete VP.picks[RB.data.day]; vpSave(); vpPick(0); });
+      ['vp-pick', 'vp-add'].forEach((id) => g(id).addEventListener('click', () => { dlMode(false); menu.classList.add('hidden'); VP.on = true; sync(); vpSave(); vpPick(1); }));
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && VP.pick) vpPick(0); });
+      let down = null;
+      el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; }, true);
+      el.addEventListener('pointerup', (e) => {
+        if (!VP.pick || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 6) return;  // a drag still moves the chart
+        const bars = RB.data.bars || [], q = dlPoint(e); if (!q || !bars.length) return;
+        e.stopImmediatePropagation();
+        const t = Math.max(rbT(bars[0].t), Math.min(rbT(bars[bars.length - 1].t), q.t));
+        if (VP.pick === 1) { VP.a = t; vpPick(2); } else { VP.picks[RB.data.day] = vpRanges().concat([[Math.min(VP.a, t), Math.max(VP.a, t)]]); vpSave(); vpPick(0); } }, true);
+      const view = { zOrder: () => 'bottom', renderer: () => ({ draw: (target) => target.useMediaCoordinateSpace(({ context: c, mediaSize: ms }) => {
+        if (VP.pick === 2) { const x = dlT2X(VP.a); if (x != null) { c.fillStyle = 'rgba(37,99,235,0.25)'; c.fillRect(x - 4, 0, 8, ms.height); } }
+        VP.res.forEach((r) => {
+        const x0 = dlT2X(r.from), x1 = dlT2X(r.to); if (x0 == null || x1 == null) return;
+        const half = RB.chart.timeScale().options().barSpacing / 2, L = x0 - half, W = Math.max(40, x1 + half - L), max = r.vol[r.poc], Y = (p) => RB.S.c.priceToCoordinate(p);
+        const zt = Y(r.lo + (r.poc + 1) * r.step), zb = Y(r.lo + r.poc * r.step);  // POC zone: light block from the range to the right edge
+        if (zt != null && zb != null) { c.fillStyle = 'rgba(250,204,21,0.28)'; c.fillRect(L, zt, ms.width - L, Math.max(2, zb - zt)); }
+        r.vol.forEach((v, k) => { const a = Y(r.lo + (k + 1) * r.step), b = Y(r.lo + k * r.step); if (a == null || b == null) return;
+          const s = v - r.buy[k], al = k >= r.dn && k <= r.up ? 0.5 : 0.22;  // stronger inside the value area
+          c.fillStyle = Math.abs(r.buy[k] - s) < 1e-6 * (v || 1) ? 'rgba(100,116,139,' + al + ')' : r.buy[k] > s ? 'rgba(22,163,74,' + al + ')' : 'rgba(220,38,38,' + al + ')';
+          c.fillRect(L, a + 0.5, W * 0.5 * v / max, Math.max(1, b - a - 1)); });
+        c.font = '10px sans-serif'; c.textAlign = 'left';
+        [['POC', r.pocP, '#0f172a'], ['VAH', r.vah, '#1d4ed8'], ['VAL', r.val, '#1d4ed8']].forEach(([n, p, col]) => { const y = Y(p); if (y == null) return;
+          c.strokeStyle = c.fillStyle = col; c.lineWidth = 1.5; c.setLineDash(n === 'POC' ? [] : [5, 3]); c.beginPath(); c.moveTo(L, y); c.lineTo(L + W, y); c.stroke(); c.setLineDash([]);
+          c.fillText((VP.res.length > 1 ? r.k + ' ' : '') + n + ' ' + Math.round(p), Math.min(L + W + 4, ms.width - 60), y + 3); });
+        });
+      }) }) };
+      RB.S.c.attachPrimitive({ attached: (p) => { VP.upd = p.requestUpdate; }, detached: () => { VP.upd = null; }, updateAllViews: () => {}, paneViews: () => [view] });
+    }
+
+    // ---------------- pencil: lines drawn by hand, kept in this browser for each day
+    const DL = { on: false, a: null, b: null, down: null, sel: -1, all: {}, upd: null };
+    const dlLines = () => (RB.data && DL.all[RB.data.day]) || [];
+    function dlT2X(t) { const a = RB.cs || []; if (!a.length) return null; let k = 0; while (k + 1 < a.length && a[k + 1].time <= t) k++;
+      const f = (t - a[k].time) / 900; return RB.chart.timeScale().logicalToCoordinate(k + (k + 1 < a.length && f > 0 ? Math.min(f, 1) : f)); }
+    function dlPoint(e) { const a = RB.cs || [], r = document.getElementById('rb-chart').getBoundingClientRect();
+      const g = RB.chart.timeScale().coordinateToLogical(e.clientX - r.left), price = RB.S.c.coordinateToPrice(e.clientY - r.top);
+      if (!a.length || g == null || price == null) return null;
+      const t = g < 0 ? a[0].time + g * 900 : g < a.length ? a[g].time : a[a.length - 1].time + (g - a.length + 1) * 900;
+      return { t, p: Math.round(price * 10) / 10 }; }
+    const dlXY = (q) => ({ x: dlT2X(q.t), y: RB.S.c.priceToCoordinate(q.p) });
+    function dlSave() { try { localStorage.setItem('rb-lines', JSON.stringify(DL.all)); } catch (e) {} }
+    function dlDraw() { document.getElementById('dl-del').classList.toggle('hidden', DL.sel < 0 || !dlLines()[DL.sel]);
+      document.getElementById('dl-clear').classList.toggle('hidden', !dlLines().length); if (DL.upd) DL.upd(); }
+    function dlMode(on) { DL.on = on; DL.a = DL.b = DL.down = null; DL.second = false; if (on) DL.sel = -1;
+      const el = document.getElementById('rb-chart'); el.style.cursor = on ? 'crosshair' : ''; el.style.touchAction = on ? 'none' : '';
+      RB.chart.applyOptions({ handleScroll: !on, handleScale: !on });
+      document.getElementById('dl-btn').className = 'px-3 py-1 rounded border ' + (on ? 'border-amber-400 bg-amber-500 text-slate-950 font-bold' : 'border-slate-600 text-slate-100');
+      document.getElementById('dl-msg').textContent = on ? 'Drag on the chart, or click two points. Esc to stop.' : ''; dlDraw(); }
+    function dlFinish() { const day = RB.data.day; (DL.all[day] = DL.all[day] || []).push({ a: DL.a, b: DL.b }); dlSave(); dlMode(false); }
+    function dlDelete() { const L = dlLines(); if (DL.sel >= 0 && L[DL.sel]) { L.splice(DL.sel, 1); if (!L.length) delete DL.all[RB.data.day]; DL.sel = -1; dlSave(); dlDraw(); } }
+    function dlHit(e) { const r = document.getElementById('rb-chart').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, L = dlLines();
+      for (let i = L.length - 1; i >= 0; i--) { const a = dlXY(L[i].a), b = dlXY(L[i].b); if ([a.x, a.y, b.x, b.y].some((q) => q == null)) continue;
+        const dx = b.x - a.x, dy = b.y - a.y, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        if (Math.hypot(x - a.x - u * dx, y - a.y - u * dy) <= 7) return i; }
+      return -1; }
+    function dlInit(el) {
+      try { DL.all = JSON.parse(localStorage.getItem('rb-lines') || '{}') || {}; } catch (e) {}
+      const view = { zOrder: () => 'top', renderer: () => ({ draw: (target) => target.useMediaCoordinateSpace(({ context: c }) => {
+        const one = (l, hot) => { const a = dlXY(l.a), b = dlXY(l.b); if ([a.x, a.y, b.x, b.y].some((q) => q == null)) return;
+          c.strokeStyle = c.fillStyle = hot ? '#dc2626' : '#1d4ed8'; c.lineWidth = hot ? 2.5 : 2;
+          c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+          if (hot) [a, b].forEach((q) => { c.beginPath(); c.arc(q.x, q.y, 4, 0, 7); c.fill(); }); };
+        dlLines().forEach((l, i) => one(l, i === DL.sel)); if (DL.a && DL.b) one(DL, true); }) }) };
+      RB.S.c.attachPrimitive({ attached: (p) => { DL.upd = p.requestUpdate; }, detached: () => { DL.upd = null; }, updateAllViews: () => {}, paneViews: () => [view] });
+      document.getElementById('dl-btn').addEventListener('click', () => { if (VP.pick) vpPick(0); dlMode(!DL.on); });
+      document.getElementById('dl-del').addEventListener('click', dlDelete);
+      document.getElementById('dl-clear').addEventListener('click', () => { const b = document.getElementById('dl-clear'); if (b.textContent === 'Clear lines') { b.textContent = 'Click again to clear'; setTimeout(() => { b.textContent = 'Clear lines'; }, 3000); return; } b.textContent = 'Clear lines'; delete DL.all[RB.data.day]; DL.sel = -1; dlSave(); dlDraw(); });
+      document.addEventListener('keydown', (e) => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+        if (e.key === 'Escape') { DL.sel = -1; dlMode(false); } if (e.key === 'Delete' || e.key === 'Backspace') dlDelete(); });
+      el.addEventListener('pointerdown', (e) => { if (e.button > 0) return; DL.down = { x: e.clientX, y: e.clientY };
+        if (!DL.on) return; const q = dlPoint(e); if (!q) return; e.preventDefault(); e.stopPropagation();
+        try { el.setPointerCapture(e.pointerId); } catch (x) {}
+        if (!DL.a) DL.a = q; DL.b = q; DL.upd && DL.upd(); }, true);
+      el.addEventListener('pointermove', (e) => { if (!DL.on || !DL.a) return; const q = dlPoint(e); if (q) { DL.b = q; DL.upd && DL.upd(); } }, true);
+      el.addEventListener('pointerup', (e) => { const still = DL.down && Math.hypot(e.clientX - DL.down.x, e.clientY - DL.down.y) < 6; DL.down = null;
+        if (DL.on) { const q = dlPoint(e); if (q && DL.a) DL.b = q;
+          if (DL.a && DL.b && (DL.a.t !== DL.b.t || DL.a.p !== DL.b.p) && (!still || DL.second)) { DL.second = false; dlFinish(); } else if (DL.a) DL.second = true; }
+        else if (still) { DL.sel = dlHit(e); dlDraw(); } }, true);
+    }
     function rbInit() {
       if (!window.LightweightCharts || RB.chart) return;
       const el = document.getElementById('rb-chart');
       const small = window.innerWidth < 640;
-      if (small) el.style.height = '360px';
-      RB.chart = LightweightCharts.createChart(el, { height: small ? 360 : 460,
-        layout: { background: { color: '#0b1220' }, textColor: '#cbd5e1', fontSize: 11 },
-        grid: { vertLines: { color: '#131c2e' }, horzLines: { color: '#131c2e' } },
-        rightPriceScale: { borderColor: '#475569', scaleMargins: { top: 0.1, bottom: 0.08 } },
-        timeScale: { borderColor: '#334155', timeVisible: true, secondsVisible: false }, crosshair: { mode: 0 } });
-      RB.S.c = RB.chart.addCandlestickSeries({ upColor: RB_COL.up, downColor: RB_COL.down, wickUpColor: '#86efac', wickDownColor: '#fca5a5',
-        borderUpColor: RB_COL.up, borderDownColor: RB_COL.down, priceLineVisible: false, lastValueVisible: true });
-      RB.S.ma20 = RB.chart.addLineSeries({ color: '#f59e0b', lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
-      RB.S.ma40 = RB.chart.addLineSeries({ color: '#38bdf8', lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
-      RB.S.ma60 = RB.chart.addLineSeries({ color: '#c084fc', lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+      if (small) el.style.height = '460px';
+      RB.chart = LightweightCharts.createChart(el, { height: small ? 460 : 640,
+        layout: { background: { color: '#ffffff' }, textColor: '#0f172a', fontSize: 10 },
+        grid: { vertLines: { color: '#eef2f7' }, horzLines: { color: '#eef2f7' } },
+        rightPriceScale: { borderColor: '#94a3b8', scaleMargins: { top: 0.07, bottom: 0.07 } }, localization: { priceFormatter: (v) => Math.round(v).toString() },
+        timeScale: { borderColor: '#94a3b8', timeVisible: true, secondsVisible: false }, crosshair: { mode: 0 } });
+      RB.S.c = RB.chart.addCandlestickSeries({ upColor: RB_CH.up, downColor: RB_CH.down, wickUpColor: '#15803d', wickDownColor: '#b91c1c',
+        borderUpColor: RB_CH.up, borderDownColor: RB_CH.down, priceLineVisible: false, lastValueVisible: false });
+      RB.S.ma20 = RB.chart.addLineSeries({ color: '#d97706', lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+      RB.S.ma40 = RB.chart.addLineSeries({ color: '#0284c7', lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+      RB.S.ma60 = RB.chart.addLineSeries({ color: '#9333ea', lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
       new ResizeObserver(() => RB.chart.applyOptions({ width: el.clientWidth })).observe(el);
       RB.chart.subscribeCrosshairMove((p) => {
         const d = RB.data; if (!d || !p || !p.time) return;
@@ -721,16 +902,17 @@
           ' | MA20 ' + p0(b.ma20) + ' MA40 ' + p0(b.ma40) + ' MA60 ' + p0(b.ma60) + ' | trend ' + b.trend +
           (b.tags.length ? ' | <span class="text-slate-200">' + esc(b.tags.join(', ')) + '</span>' : '');
       });
+      vpInit(el); dlInit(el);
       const tg = document.getElementById('rb-toggles');
-      const names = { ranges: 'Session ranges', imm: 'Immediate range', levels: 'Levels', swings: 'HH / HL / LH / LL', trades: 'Trades', signals: 'Signals', ma: 'MA20 / MA40 / MA60' };
-      try { Object.assign(RB.show, JSON.parse(localStorage.getItem('rb-show') || '{}')); } catch (e) {}
+      const names = { zoom: 'Zoom to candles', ranges: 'Session ranges', levels: 'Levels', cpr: 'CPR', swings: 'HH / HL / LH / LL', trades: 'Trades', signals: 'Signals', ma: 'MA20 / MA40 / MA60' };
+      try { Object.assign(RB.show, JSON.parse(localStorage.getItem('rb-show-cpr') || '{}')); } catch (e) {}
       tg.innerHTML = Object.entries(names).map(([k, n]) => '<button data-k="' + k + '" class="rb-tg px-2 py-0.5 rounded-full border">' + n + '</button>').join('');
       const paint = () => tg.querySelectorAll('.rb-tg').forEach((b) => { const on = RB.show[b.dataset.k];
         b.className = 'rb-tg px-2 py-0.5 rounded-full border ' + (on ? 'border-slate-400 text-slate-100 bg-slate-800' : 'border-slate-700 text-slate-500'); });
       paint();
       tg.addEventListener('click', (e) => { const b = e.target.closest('.rb-tg'); if (!b) return; RB.show[b.dataset.k] = !RB.show[b.dataset.k];
-        try { localStorage.setItem('rb-show', JSON.stringify(RB.show)); } catch (x) {} paint(); rbDraw(); });
-      document.getElementById('rb-day').addEventListener('change', (e) => { RB.day = e.target.value; refreshRb(); });
+        try { localStorage.setItem('rb-show-cpr', JSON.stringify(RB.show)); } catch (x) {} paint(); rbDraw(); });
+      document.getElementById('rb-day').addEventListener('change', (e) => { RB.day = e.target.value; DL.sel = -1; dlMode(false); if (VP.pick) vpPick(0); refreshRb(); });
       document.getElementById('rb-only').addEventListener('change', rbTable);
       document.getElementById('rb-table').addEventListener('click', (e) => { const r = e.target.closest('tr[data-t]'); if (!r) return;
         const t = Number(r.dataset.t); RB.sel = RB.sel === t ? null : t; rbDraw(); rbTable();
@@ -747,59 +929,66 @@
       RB.lines.forEach((l) => RB.S.c.removePriceLine(l)); RB.lines = [];
       const cs = bars.map((b) => ({ time: rbT(b.t), open: b.o, high: b.h, low: b.l, close: b.c }));
       const f = d.forming;  // the candle still forming, from live prices (display only)
-      if (f) cs.push({ time: rbT(f.t), open: f.o, high: f.h, low: f.l, close: f.c, color: '#94a3b880', wickColor: '#cbd5e1', borderColor: f.c >= f.o ? RB_COL.up : RB_COL.down });
-      RB.S.c.setData(cs);
+      RB.lastT = bars.length ? rbT(bars[bars.length - 1].t) - IST : null;
+      const tb = d.live && RB.lastT ? tkBars(RB.lastT) : [];
+      (tb.length ? tb : (f ? [{ ...f, t: rbT(f.t) - IST }] : [])).forEach((b) => cs.push(tkCandle(b)));
+      RB.S.c.setData(cs); RB.cs = cs; vpDraw(); dlDraw();
       const ma = (k) => RB.show.ma ? bars.filter((b) => b[k] != null).map((b) => ({ time: rbT(b.t), value: b[k] })) : [];
       RB.S.ma20.setData(ma('ma20')); RB.S.ma40.setData(ma('ma40')); RB.S.ma60.setData(ma('ma60'));
-      const pl = (price, color, title, style) => { if (price != null) RB.lines.push(RB.S.c.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title })); };
-      if (d.live && d.ltp != null) pl(d.ltp, '#f8fafc', 'LIVE', 0);
+      const pl = (price, color, title, style, width) => { if (price != null) RB.lines.push(RB.S.c.createPriceLine({ price, color, lineWidth: width || 1, lineStyle: style, axisLabelVisible: true, title })); };
+      RB.live = null; const livePx = TK.ok ? TK.price : d.ltp;
+      if (d.live && livePx != null) { pl(livePx, '#0f172a', 'LIVE', 0); RB.live = RB.lines[RB.lines.length - 1]; }
       const span = (from, to) => bars.filter((b) => b.t >= from && (!to || b.t <= to)).map((b) => rbT(b.t));
       const last = bars.length ? bars[bars.length - 1].t : null;
       if (RB.show.ranges) (d.ranges || []).forEach((r) => { const ts = span(r.from, r.to); if (!ts.length) return;
-        const c = RB_COL[r.name];
+        const c = RB_CH[r.name];
         rbSeg(c, ts.map((t) => ({ time: t, value: r.h })), true); rbSeg(c, ts.map((t) => ({ time: t, value: r.l })), true);
         if (r.name === 'India') rbSeg(c + '88', ts.map((t) => ({ time: t, value: (r.h + r.l) / 2 })), true);
         const after = span(r.to, last);  // the range stays a level after its session: faint until the day ends
         if (after.length > 1) { rbSeg(c + '55', after.map((t) => ({ time: t, value: r.h })), true); rbSeg(c + '55', after.map((t) => ({ time: t, value: r.l })), true); } });
       const step = (color, k, dash, w) => { const s = RB.chart.addLineSeries({ color, lineWidth: w || 1, lineStyle: dash ? 2 : 0, lineType: 1,
         priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }); s.setData(bars.filter((b) => b[k] != null).map((b) => ({ time: rbT(b.t), value: b[k] }))); RB.extra.push(s); };
-      if (RB.show.imm) { step(RB_COL.imm, 'imm_h', false); step(RB_COL.imm, 'imm_l', false); }
+      if (RB.show.imm) { step(RB_CH.imm, 'imm_h', false); step(RB_CH.imm, 'imm_l', false); }
       const lv = d.levels || {};
       if (RB.show.levels) {
-        if (lv.prev) { pl(lv.prev.h, '#94a3b8aa', 'prev H', 3); pl(lv.prev.l, '#94a3b8aa', 'prev L', 3); pl(lv.prev.c, '#94a3b8', 'prev C', 1); }
-        if (lv.opening) { pl(lv.opening.h, '#f472b6aa', 'open-hr H', 2); pl(lv.opening.l, '#f472b6aa', 'open-hr L', 2); }
-        step('#e2e8f066', 'day_h', true); step('#e2e8f066', 'day_l', true);
+        if (lv.prev) { if (!RB.show.cpr) { pl(lv.prev.h, '#94a3b8aa', 'prev H', 3); pl(lv.prev.l, '#94a3b8aa', 'prev L', 3); } pl(lv.prev.c, '#94a3b8', 'prev C', 1); }
+        if (lv.opening) { pl(lv.opening.h, '#db2777aa', 'open-hr H', 2); pl(lv.opening.l, '#db2777aa', 'open-hr L', 2); }
+        step('#33415588', 'day_h', true); step('#33415588', 'day_l', true);
       }
+      const cpr = RB.show.cpr ? rbCpr(lv.prev) : null;
+      RB.S.c.applyOptions({ autoscaleInfoProvider: (orig) => { const r = orig(); if (r && cpr && !RB.show.zoom) { r.priceRange.minValue = Math.min(r.priceRange.minValue, cpr.pl); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, cpr.ph); } return r; } });  // keep all five lines in view
+      if (cpr) { pl(cpr.ph, '#dc2626', 'PH', 0, 2); pl(cpr.ub, '#ea580c', 'UB', 0, 2); pl(cpr.p, '#ca8a04', 'PP', 0, 2); pl(cpr.lb, '#0284c7', 'LB', 0, 2); pl(cpr.pl, '#16a34a', 'PL', 0, 2); }
       const m = [];
       if (RB.show.trades) (d.trades || []).forEach((t) => {  // the trade drawn on the candles: entry line, stop as it moved, targets
-        const c = RB_COL[t.book];
+        const c = RB_CH[t.book];
         const te = barOf(bars, t.opened_at, 20), tx = t.closed_at ? barOf(bars, t.closed_at, 20) : null;
         const ts = t.path && t.path.length ? t.path.map((p) => rbT(p.t)) : bars.map((b) => rbT(b.t)).filter((x) => te && x >= te && (!tx || x <= tx));
         if (ts.length) rbSeg(c, ts.map((x) => ({ time: x, value: t.entry })), false);
-        if (!(t.path && t.path.length) && ts.length && t.stop) rbSeg('#f8717199', ts.map((x) => ({ time: x, value: t.stop })), true);
-        if (t.path && t.path.length) { const s = RB.chart.addLineSeries({ color: '#f87171', lineWidth: 1, lineStyle: 1, lineType: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        if (!(t.path && t.path.length) && ts.length && t.stop) rbSeg('#dc262699', ts.map((x) => ({ time: x, value: t.stop })), true);
+        if (t.path && t.path.length) { const s = RB.chart.addLineSeries({ color: '#dc2626', lineWidth: 1, lineStyle: 1, lineType: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
           s.setData(t.path.map((p) => ({ time: rbT(p.t), value: p.stop }))); RB.extra.push(s); }
-        if (t.targets && ts.length) t.targets.forEach((x) => rbSeg('#34d39988', ts.map((y) => ({ time: y, value: x })), true));
-        (t.events || []).forEach((e) => m.push({ time: rbT(e.t), position: t.side === 'LONG' ? 'aboveBar' : 'belowBar', color: '#34d399', shape: 'circle', size: 0.5, text: t.book + ' ' + e.text }));
+        if (t.targets && ts.length) t.targets.forEach((x) => rbSeg('#05966988', ts.map((y) => ({ time: y, value: x })), true));
+        (t.events || []).forEach((e) => m.push({ time: rbT(e.t), position: t.side === 'LONG' ? 'aboveBar' : 'belowBar', color: '#059669', shape: 'circle', size: 0.4, text: String(e.text).split(' ')[0] }));
         const L = t.side === 'LONG';
         if (te) m.push({ time: te, position: L ? 'belowBar' : 'aboveBar', color: c, shape: L ? 'arrowUp' : 'arrowDown',
-          text: t.book + ' ' + (L ? 'BUY ' : 'SELL ') + p0(t.entry) + (t.signal_stop != null ? ' stop ' + p0(t.signal_stop) : '') });
+          size: 0.8, text: t.book });
         if (!t.open && tx) { const pts = (L ? 1 : -1) * (t.exit - t.entry);
-          m.push({ time: tx, position: L ? 'aboveBar' : 'belowBar', color: pts >= 0 ? '#34d399' : '#fb7185', shape: 'square',
-            text: t.book + ' EXIT ' + p0(t.exit) + ' (' + (pts >= 0 ? '+' : '') + Math.round(pts) + ' pts, ' + String(t.reason || '').toLowerCase().replace(/_/g, ' ') + ')' }); }
-        if (t.open) { pl(t.entry, c, t.book + ' entry', 0); pl(t.stop, '#f87171', t.book + ' stop', 1);
-          (t.targets || []).forEach((x, i) => pl(x, '#34d39999', 'T' + (i + 1), 2)); }
+          m.push({ time: tx, position: L ? 'aboveBar' : 'belowBar', color: pts >= 0 ? '#059669' : '#e11d48', shape: 'square',
+            size: 0.5, text: (pts >= 0 ? '+' : '') + Math.round(pts) }); }
+        if (t.open) { pl(t.entry, c, t.book + ' entry', 0); pl(t.stop, '#dc2626', t.book + ' stop', 1);
+          (t.targets || []).forEach((x, i) => pl(x, '#05966999', 'T' + (i + 1), 2)); }
       });
       if (RB.show.swings) (d.swings || []).forEach((s) => m.push({ time: rbT(s.t), position: s.kind === 'high' ? 'aboveBar' : 'belowBar',
-        color: /HH|HL/.test(s.label) ? '#86efac' : (/LH|LL/.test(s.label) ? '#fca5a5' : '#94a3b8'), shape: 'circle', size: 0.4, text: s.label }));
+        color: /HH|HL/.test(s.label) ? '#15803d' : (/LH|LL/.test(s.label) ? '#b91c1c' : '#94a3b8'), shape: 'circle', size: 0.4, text: s.label }));
       if (RB.show.signals) (d.signals || []).filter((s) => !s.taken || !RB.show.trades).forEach((s) => m.push({ time: rbT(s.t),
-        position: s.side === 'LONG' ? 'belowBar' : 'aboveBar', color: RB_COL[s.rule] + '99', shape: s.side === 'LONG' ? 'arrowUp' : 'arrowDown',
-        text: s.rule + (s.chart === '5m' ? ' 5m' : '') + ' ' + (s.side === 'LONG' ? 'buy' : 'sell') + (s.market_skip ? ' skipped (market)' : ' signal') + (s.best_pts != null ? ' (best ' + (s.best_pts >= 0 ? '+' : '') + Math.round(s.best_pts) + ')' : '') }));
-      if (RB.sel) m.push({ time: RB.sel, position: 'aboveBar', color: '#facc15', shape: 'arrowDown', text: 'selected' });
+        position: s.side === 'LONG' ? 'belowBar' : 'aboveBar', color: RB_CH[s.rule] + '99', shape: s.side === 'LONG' ? 'arrowUp' : 'arrowDown',
+        size: 0.6, text: s.rule }));
+      if (RB.sel) m.push({ time: RB.sel, position: 'aboveBar', color: '#ca8a04', shape: 'arrowDown', text: 'selected' });
       const seen = new Set();
       RB.S.c.setMarkers(m.sort((a, b) => a.time - b.time || (a.shape === 'circle') - (b.shape === 'circle'))
         .filter((x) => { const k = x.time + x.text; if (seen.has(k)) return false; seen.add(k); return true; }));
-      if (RB.fitted !== d.day) { RB.chart.timeScale().fitContent(); RB.fitted = d.day; }
+      if (RB.fitted !== d.day) { const w = document.getElementById('rb-chart').clientWidth, full = w < 640 ? 30 : 66, n = cs.length + 5;
+        RB.chart.timeScale().setVisibleLogicalRange(n <= full ? { from: -1, to: full } : { from: n - full, to: n }); RB.fitted = d.day; }
     }
     function rbCards() {
       const d = RB.data || {}, bars = d.bars || [];
@@ -866,13 +1055,14 @@
         const empty = document.getElementById('rb-empty');
         empty.classList.toggle('hidden', bars.length > 0); document.getElementById('rb-chart').classList.toggle('hidden', bars.length === 0);
         empty.textContent = d.error ? 'Could not load: ' + d.error : (d.note || 'No candles for this day.');
-        const lv = d.levels || {}, rg = (d.ranges || []);
+        const lv = d.levels || {}, rg = (d.ranges || []), cpr = rbCpr(lv.prev);
         document.getElementById('rb-levels').innerHTML = bars.length ? [
           d.stats ? '<span>Open <b class="text-white">' + p0(d.stats.open) + '</b> · High <b class="text-white">' + p0(d.stats.high) + '</b> (' + hm(d.stats.high_t) +
             ') · Low <b class="text-white">' + p0(d.stats.low) + '</b> (' + hm(d.stats.low_t) + ') · ' + (d.live ? 'Last' : 'Close') + ' <b class="text-white">' + p0(d.stats.close) +
             '</b> · Range <b class="text-white">' + Math.round(d.stats.range) + ' pts</b> · ATR 15m ' + d.stats.atr_min + '–' + d.stats.atr_max + '</span>' : null,
           lv.opening ? '<span style="color:#f472b6">Opening hour ' + p0(lv.opening.l) + '–' + p0(lv.opening.h) + '</span>' : null,
           lv.prev ? '<span style="color:#94a3b8">Prev H ' + p0(lv.prev.h) + ' · L ' + p0(lv.prev.l) + ' · C ' + p0(lv.prev.c) + '</span>' : '',
+          cpr ? '<span style="color:' + RB_COL.cpr + '">CPR PH ' + p0(cpr.ph) + ' · UB ' + p0(cpr.ub) + ' · PP ' + p0(cpr.p) + ' · LB ' + p0(cpr.lb) + ' · PL ' + p0(cpr.pl) + ' <span class="text-slate-500">(' + (cpr.ub - cpr.lb).toFixed(1) + ' wide)</span></span>' : '',
           ...rg.map((r) => '<span style="color:' + RB_COL[r.name] + '">' + r.name + ' ' + p0(r.l) + '–' + p0(r.h) + ' <span class="text-slate-500">(' + Math.round(r.h - r.l) + ')</span></span>'),
           lv.immediate ? '<span style="color:#2dd4bf">Immediate 2h ' + p0(lv.immediate.l) + '–' + p0(lv.immediate.h) + '</span>' : ''].filter(Boolean).join('') : '';
         try {
@@ -930,6 +1120,46 @@
         rbDraw(); rbCards(); rbTable();
       } catch (err) { console.error('Rule book chart error:', err); }
     }
+
+    // ---------------- manual paper trading (paper only; the server fills at a live price read at the click)
+    const mpEl = (i) => document.getElementById(i);
+    let mpBusy = false, mpSig = '';
+    function mpMsg(t, bad) { mpEl('mp-msg').textContent = t; mpEl('mp-msg').className = 'mt-1 ' + (bad ? 'text-rose-400' : 'text-emerald-300'); }
+    async function refreshManual() {
+      try {
+        const d = await (await fetch('/api/paper/trades')).json();
+        const lv = d.live || {};
+        mpEl('mp-price').textContent = lv.ok ? lv.contract + ' ' + num(lv.price, 0) : (lv.reason || 'no live price');
+        mpEl('mp-price').className = lv.ok ? 'text-base text-white' : 'text-amber-300';
+        const man = (d.open || []).some((t) => t.manual);
+        mpEl('mp-buy').disabled = mpEl('mp-sell').disabled = !lv.ok || man || mpBusy;
+        mpEl('mp-today').textContent = 'manual today: ' + (d.manual_today || []).length + ' closed, ' + money(d.manual_today_inr);
+        const html = (d.open || []).map((t) => '<div class="flex flex-wrap items-center gap-3"><span style="color:' + (RB_COL[t.book] || '#e2e8f0') + '" class="w-20">' +
+          (t.manual ? 'MANUAL' : 'AUTO ' + esc(t.book)) + '</span><span class="' + (t.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400') + '">' + (t.side === 'LONG' ? 'BUY' : 'SELL') + '</span><span>' +
+          esc(t.lots) + ' lot @ ' + num(t.entry, 0) + (t.stop != null ? ' · stop ' + num(t.stop, 0) : '') + '</span><span class="' + tone(t.pnl_inr) + '">' + money(t.pnl_inr) +
+          '</span><button data-l="' + esc(t.ledger) + '" data-id="' + esc(t.trade_id) + '" data-n="' + (t.manual ? 'your manual' : esc(t.book) + ' auto') + '" class="mp-exit px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">EXIT</button></div>').join('') ||
+          '<span class="text-slate-500">No open trade, manual or auto.</span>';
+        if (html !== mpSig) { mpEl('mp-open').innerHTML = html; mpSig = html; }
+      } catch (err) { mpEl('mp-price').textContent = 'no connection'; mpEl('mp-buy').disabled = mpEl('mp-sell').disabled = true; }
+    }
+    async function mpSend(url, body, what) {
+      if (mpBusy) return;
+      mpBusy = true; mpMsg(what + '...');
+      try {
+        const res = await fetch(url, { method: 'POST', headers: adminHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+        const d = await res.json();
+        if (res.status === 401 || res.status === 403) { try { sessionStorage.removeItem('adminKey'); } catch (e) {} }
+        if (!res.ok) mpMsg('Refused: ' + (typeof d.detail === 'string' ? d.detail : res.status), true);
+        else if (d.action === 'OPENED') mpMsg(d.side + ' ' + d.lots + ' lot ' + d.contract + ' @ ' + num(d.entry, 0) + ' (live ' + num(d.live_price, 0) + ')');
+        else mpMsg(d.book + ' closed @ ' + num(d.exit, 0) + ' (live ' + num(d.live_price, 0) + '): ' + num(d.pts, 0) + ' pts, ' + money(d.pnl_inr));
+      } catch (err) { mpMsg('No answer from the server. Check the open trades list before pressing again.', true); }
+      mpBusy = false; await refreshManual(); refreshRb();
+    }
+    mpEl('mp-buy').addEventListener('click', () => mpSend('/api/paper/order', { side: 'BUY', lots: Number(mpEl('mp-lots').value || 1) }, 'Buying'));
+    mpEl('mp-sell').addEventListener('click', () => mpSend('/api/paper/order', { side: 'SELL', lots: Number(mpEl('mp-lots').value || 1) }, 'Selling'));
+    mpEl('mp-open').addEventListener('click', (e) => { const b = e.target.closest('.mp-exit'); if (!b) return;
+      if (b.dataset.l !== 'MAN' && !window.confirm('Exit the ' + b.dataset.n + ' paper trade now at the live price?')) return;
+      mpSend('/api/paper/exit', { ledger: b.dataset.l, trade_id: b.dataset.id }, 'Exiting'); });
 
     // ---------------- feeds
     const feedItems = { agent: [], market: [] };
@@ -1214,6 +1444,9 @@
     })();
     refreshAll();
     setInterval(refreshToday, 5000);
+    setInterval(refreshTick, 500);
+    refreshManual();
+    setInterval(refreshManual, 2000);
     setInterval(refreshChart, 5000);
     setInterval(refreshFeed, 5000);
     setInterval(refreshLedger, 15000);

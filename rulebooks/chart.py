@@ -131,7 +131,7 @@ def day_chart(bars: Sequence[Bar], day: date) -> dict[str, Any]:
                 tg = [round(s.level + (1 if s.side == "LONG" else -1) * n * s.range_h, 1) for n in (1, 2, 3)]
                 signals_out.append({"t": b.start.isoformat(), "fill_t": b.end.isoformat(), "rule": "SES", "side": s.side,
                                     "price": b.c, "stop": s.stop, "targets": tg, "why": s.why})
-        rows.append({"t": b.start.isoformat(), "o": b.o, "h": b.h, "l": b.l, "c": b.c, "atr": round(a, 1),
+        rows.append({"t": b.start.isoformat(), "o": b.o, "h": b.h, "l": b.l, "c": b.c, "v": b.v, "atr": round(a, 1),
                      "ma20": _ma(closes, i, 20), "ma40": _ma(closes, i, 40), "ma60": _ma(closes, i, 60), "range": round(rng, 1),
                      "body": round(b.c - b.o, 1), "up_wick": round(up_w, 1), "lo_wick": round(lo_w, 1),
                      "up_pct": round(up_w / rng * 100) if rng else 0, "lo_pct": round(lo_w / rng * 100) if rng else 0,

@@ -3,7 +3,7 @@ bars from stored 5-minute candles, anchored at the 09:00 IST session open. Only 
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Iterable
 
@@ -18,6 +18,7 @@ class Bar:
     l: float
     c: float
     minutes: int
+    v: float = field(default=0.0, compare=False)  # volume, for the chart only
 
     @property
     def end(self) -> datetime:
@@ -36,7 +37,8 @@ def _ts(r: dict[str, Any]) -> datetime:
 
 def from_rows(rows: Iterable[dict[str, Any]], minutes: int) -> list[Bar]:
     """Rows already at the working interval (e.g. Kite 15minute candles)."""
-    return [Bar(_ts(r), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"]), minutes) for r in rows]
+    return [Bar(_ts(r), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"]), minutes,
+                float(r.get("volume") or 0)) for r in rows]
 
 
 def closed(bars: list[Bar], now: datetime) -> list[Bar]:

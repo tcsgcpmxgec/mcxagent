@@ -873,6 +873,9 @@ class RuleBooks:
         ctb_runner = getattr(self.o, "ctb", None)
         if ctb_runner is not None and getattr(ctb_runner, "enabled", False) and getattr(ctb_runner, "book", None) is not None:
             books.append(("CTB", ctb_runner.book))
+        manual = getattr(self.o, "manual", None)
+        if manual is not None:
+            books.append(("MAN", manual.book))
         for name, rc in books:
             for t in rc.list_closed_trades(limit=200):
                 o = parse_timestamp(t.get("opened_at"))
@@ -883,7 +886,8 @@ class RuleBooks:
                     continue
                 c = parse_timestamp(t.get("closed_at"))
                 trades.append({"book": bk, "side": t.get("side"), "lots": t.get("lots"), "entry": float(t.get("entry_price") or 0),
-                               "exit": float(t.get("exit_price") or 0), "stop": float(t.get("stop_loss") or 0),
+                               "exit": float(t.get("exit_price") or 0),
+                               "stop": None if bk == "MAN" else float(t.get("stop_loss") or 0),
                                "opened_at": o.isoformat(), "closed_at": c.isoformat() if c else None,
                                "reason": t.get("exit_reason"), "pts": float(t.get("realized_points") or 0),
                                "pnl_inr": float(t.get("realized_pnl_inr") or 0), "open": False})
@@ -895,7 +899,8 @@ class RuleBooks:
                 if bk is None:
                     continue
                 trades.append({"book": bk, "side": p.side, "lots": p.lots, "entry": float(p.entry_price),
-                               "stop": float(p.stop_loss), "initial_stop": float(p.initial_stop or p.stop_loss),
+                               "stop": None if bk == "MAN" else float(p.stop_loss),
+                               "initial_stop": None if bk == "MAN" else float(p.initial_stop or p.stop_loss),
                                "opened_at": o.isoformat(), "open": True, "pnl_inr": float(p.unrealized_pnl_inr),
                                "log": str(p.management_log or "")[-300:]})
         # merge partial exits of one CMV trade is not needed for display: each close is shown as its own exit

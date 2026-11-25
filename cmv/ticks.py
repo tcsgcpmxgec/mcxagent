@@ -9,6 +9,7 @@ changes the access token) the engine keeps running on REST quotes and reports th
 
 from __future__ import annotations
 
+from collections import deque
 from datetime import datetime, timedelta
 import logging
 import threading
@@ -20,6 +21,7 @@ from data_feed import NoLiveDataError
 logger = logging.getLogger("mcxagent.cmv.ticks")
 
 WS_MAX_AGE_S: Final[float] = 10.0     # a WebSocket price older than this is not used
+KITE_LAG_S: Final[float] = 10.0      # ticks this recent may not be in Kite's in-progress candle yet
 QUOTE_MAX_AGE_S: Final[float] = 90.0  # an exchange timestamp older than this fails closed
 
 
@@ -29,6 +31,8 @@ class PriceStream:
         self._clock = clock or (lambda: datetime.now(IST_TZ))
         self._lock = threading.Lock()
         self._cache: dict[int, tuple[float, datetime]] = {}
+        self._recent: dict[int, deque[tuple[datetime, float]]] = {}
+        self._tick_bar: dict[int, dict[str, Any]] = {}  # display only: the 15m candle in progress from every tick
         self._ticker: Any = None
         self._tokens: list[int] = []
         self._ws_token: str = ""
@@ -101,6 +105,7 @@ class PriceStream:
                     for t in ticks:
                         if t.get("last_price"):
                             self._cache[int(t["instrument_token"])] = (float(t["last_price"]), now)
+                            self._add_tick(int(t["instrument_token"]), float(t["last_price"]), now)
 
             def on_close(ws: Any, code: Any, reason: Any) -> None:
                 self.ws_state = f"CLOSED ({code})"
@@ -115,6 +120,35 @@ class PriceStream:
         except Exception as exc:  # noqa: BLE001 - the WebSocket is an optimisation; REST is the fallback
             self.ws_state = f"REST_ONLY ({type(exc).__name__})"
             logger.warning("KiteTicker unavailable, using REST quotes: %s", exc)
+
+    def _add_tick(self, token: int, px: float, now: datetime) -> None:
+        start = int(now.timestamp()) // 900 * 900
+        self._recent.setdefault(token, deque(maxlen=200)).append((now, px))
+        b = self._tick_bar.get(token)
+        if not b or b["t"] != start:
+            self._tick_bar[token] = {"t": start, "o": px, "h": px, "l": px, "c": px, "kite": False}
+        else:
+            b.update(h=max(b["h"], px), l=min(b["l"], px), c=px)
+
+    def set_kite_bar(self, token: int, bar: dict[str, Any], asked_at: datetime) -> None:
+        """Display only: replace the candle in progress with Kite's own (true open, every trade's high and low), then put back
+        the ticks Kite may not have included yet (the last seconds before the request and everything after it)."""
+        with self._lock:
+            cur = self._tick_bar.get(token)
+            if cur and cur["t"] > bar["t"]:
+                return                                   # a new candle has started meanwhile
+            b = {"t": bar["t"], "o": bar["o"], "h": bar["h"], "l": bar["l"], "c": bar["c"], "kite": True}
+            since = asked_at - timedelta(seconds=KITE_LAG_S)
+            for at, px in self._recent.get(token, ()):
+                # a tick in the first 2 s may belong to the previous candle: Kite's own bar decides about those
+                if at >= since and bar["t"] + 2 <= at.timestamp() < bar["t"] + 900:
+                    b.update(h=max(b["h"], px), l=min(b["l"], px), c=px)
+            self._tick_bar[token] = b
+
+    def tick_bar(self, token: int) -> dict[str, Any] | None:
+        with self._lock:
+            b = self._tick_bar.get(token)
+            return dict(b) if b else None
 
     # ---------------------------------------------------------------- prices
     def prices(self, contracts: list[tuple[str, int]]) -> tuple[dict[str, float], str]:
