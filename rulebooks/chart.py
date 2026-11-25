@@ -54,6 +54,22 @@ def swings(day: Sequence[Bar], k: int = 2) -> list[dict[str, Any]]:
     return out
 
 
+def plain_rows(bars: Sequence[Bar], day: date) -> list[dict[str, Any]]:
+    """The day's candles of any interval with the same per-candle numbers as day_chart, without levels or signals."""
+    atrs, closes, out = sg.atr_series(bars), [b.c for b in bars], []
+    for i, b in enumerate(bars):
+        if _d(b) != day:
+            continue
+        rng, up_w, lo_w = b.h - b.l, b.h - max(b.o, b.c), min(b.o, b.c) - b.l
+        m20, m40, m60 = (_ma(closes, i, n) for n in (20, 40, 60))
+        out.append({"t": b.start.astimezone(IST_TZ).isoformat(), "o": b.o, "h": b.h, "l": b.l, "c": b.c, "v": b.v,
+                    "atr": round(atrs[i], 1), "ma20": m20, "ma40": m40, "ma60": m60, "range": round(rng, 1),
+                    "body": round(b.c - b.o, 1), "up_wick": round(up_w, 1), "lo_wick": round(lo_w, 1),
+                    "up_pct": round(up_w / rng * 100) if rng else 0, "lo_pct": round(lo_w / rng * 100) if rng else 0,
+                    "tags": [], "trend": _trend(b.c, m20, m40)})
+    return out
+
+
 def day_chart(bars: Sequence[Bar], day: date) -> dict[str, Any]:
     """bars: continuous closed 15m candles (several sessions, oldest first)."""
     atrs_all = sg.atr_series(bars)

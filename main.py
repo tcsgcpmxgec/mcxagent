@@ -493,6 +493,22 @@ async def ctb_status() -> dict[str, Any]:
         return {"enabled": runner.ctb.enabled, "error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
+@app.get("/api/v1/rulebooks/candles", status_code=status.HTTP_200_OK)
+async def rulebooks_candles(day: str, tf: int, symbol: str = "CRUDEOILM") -> dict[str, Any]:
+    """5-minute or 1-hour candles of one day for the Rule books chart (display only)."""
+    runner = _ensure_engine_runner()
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="day must be YYYY-MM-DD") from exc
+    if tf not in (5, 60) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise HTTPException(status_code=400, detail="tf must be 5 or 60 and day YYYY-MM-DD")
+    try:
+        return await asyncio.to_thread(runner.rules.candles, normalize_base_symbol(symbol), day, tf)
+    except Exception as exc:  # noqa: BLE001 - the panel shows what it has
+        return {"bars": [], "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
 @app.get("/api/live/tick", status_code=status.HTTP_200_OK)
 async def live_tick() -> dict[str, Any]:
     """Live price and the candle in progress for the charts (in memory, display only)."""

@@ -98,7 +98,7 @@ class ManualPaper:
             bar = {"t": start, "o": parts[0]["o"] if parts else px, "h": max([b["h"] for b in parts] + [px]),
                    "l": min([b["l"] for b in parts] + [px]), "c": px,
                    "checked": bool(parts and parts[0].get("kite"))}
-        return {**live, "symbol": sym, "bar": bar, "websocket": getattr(self.o.stream, "ws_state", "")}
+        return {**live, "symbol": sym, "bar": bar, "now": int(self.o._clock().timestamp()), "websocket": getattr(self.o.stream, "ws_state", "")}
 
     def sync_candle(self, sym: str, token: int) -> None:
         """Read Kite's own in-progress 15m candle and correct the chart's live candle with it. Display only; never raises."""

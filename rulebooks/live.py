@@ -21,6 +21,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 import logging
 import os
+import threading
 from typing import Any, Final
 
 from cmv.bars import Bar, closed, from_rows
@@ -78,6 +79,7 @@ class RuleBooks:
         self.report: dict[str, dict[str, Any]] = {}
         self._bars: dict[str, list[Bar]] = {}               # symbol -> the latest closed 15m candles (for the chart)
         self._bars5: dict[str, list[Bar]] = {}              # symbol -> today's closed 5m candles (str 5m add-on, chart)
+        self._tf_lock, self._tf_cache = threading.Lock(), {}  # 5m / 1h chart candles (display only)
         self._saved_days: tuple[float, list[str]] = (0.0, [])  # daily backups in the bucket (cached 10 minutes)
         if self.enabled:
             for b in names:
@@ -941,6 +943,37 @@ class RuleBooks:
         self._signal_best(out)
         out["symbol"] = sym
         return out
+
+    def candles(self, sym: str, day: str, tf: int) -> dict[str, Any]:
+        """5-minute or 1-hour candles of one day for the chart (display only: reads Kite, touches no engine state)."""
+        import time as _time
+        from rulebooks.chart import plain_rows
+        interval, back = {5: ("5minute", 5), 60: ("60minute", 15)}[tf]
+        now = self.o._clock().astimezone(IST_TZ)
+        d = datetime.fromisoformat(day).replace(tzinfo=IST_TZ)
+        key, today = (sym, day, tf), d.date() == now.date()
+        with self._tf_lock:
+            hit = self._tf_cache.get(key)
+            if hit and _time.monotonic() - hit[0] < (10 if today else 600):
+                return hit[1]
+            kite = getattr(getattr(self.o, "data_feed", None), "kite", None)
+            if kite is None:
+                return {"day": day, "tf": tf, "bars": [], "error": "Kite is not logged in"}
+            pair = self.o._pair(sym, now.date())
+            rows = kite.historical_data(instrument_token=pair.m1.instrument_token, from_date=d - timedelta(days=back),
+                                        to_date=min(now, d + timedelta(hours=23, minutes=59)), interval=interval)
+            every = from_rows(rows or [], tf)
+            done = [b for b in every if b.end <= now or b.start.astimezone(IST_TZ).date() < now.date()]
+            live = [b for b in every if b.start <= now < b.end]
+            out: dict[str, Any] = {"day": day, "tf": tf, "bars": plain_rows(done, d.date()), "forming": None}
+            if live and today:
+                f = live[-1]
+                out["forming"] = {"t": f.start.astimezone(IST_TZ).isoformat(), "o": f.o, "h": f.h, "l": f.l, "c": f.c}
+            if len(self._tf_cache) > 40:
+                self._tf_cache.clear()
+            if out["bars"] or out["forming"]:
+                self._tf_cache[key] = (_time.monotonic(), out)
+            return out
 
     def status(self) -> dict[str, Any]:
         if not self.enabled:
