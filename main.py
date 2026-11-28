@@ -509,6 +509,22 @@ async def rulebooks_candles(day: str, tf: int, symbol: str = "CRUDEOILM", earlie
         return {"bars": [], "error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
+@app.get("/api/v1/rulebooks/patterns", status_code=status.HTTP_200_OK)
+async def rulebooks_patterns(day: str, tf: int = 15, symbol: str = "CRUDEOILM", basis: str = "PRIOR_DAY") -> dict[str, Any]:
+    """Chart patterns, prior vs live CPR and long / short trade plans for the Rule books chart (research, display only)."""
+    runner = _ensure_engine_runner()
+    if tf not in (5, 15, 60) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or basis not in ("PRIOR_DAY", "SESSION"):
+        raise HTTPException(status_code=400, detail="tf must be 5, 15 or 60, day YYYY-MM-DD, basis PRIOR_DAY or SESSION")
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="day must be YYYY-MM-DD") from exc
+    try:
+        return await asyncio.to_thread(runner.rules.patterns, normalize_base_symbol(symbol), day, tf, basis)
+    except Exception as exc:  # noqa: BLE001 - the panel shows what it has
+        return {"patterns": [], "plans": None, "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
 @app.get("/api/live/tick", status_code=status.HTTP_200_OK)
 async def live_tick() -> dict[str, Any]:
     """Live price and the candle in progress for the charts (in memory, display only)."""

@@ -286,6 +286,7 @@
       <div id="rb-chart" class="w-full" style="height:640px"></div>
       <div id="rb-empty" class="hidden my-2 rounded-lg border border-slate-700 bg-slate-950/60 text-sm text-slate-300 py-10 text-center"></div>
       <div class="flex flex-wrap gap-4 text-xs font-mono text-slate-300 mt-2"><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#dc2626"></span> PH</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#ea580c"></span> UB</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#ca8a04"></span> PP</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#0284c7"></span> LB</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#16a34a"></span> PL</span><span>CPR from the previous day H / L / C &bull; HH HL LH LL = swings &bull; arrows = entries, squares = exits with points (prices are in the cards below) &bull; faded arrows = signals not traded &bull; trade entry, stop and target lines are drawn over the trade</span></div>
+      <div id="rb-pat" class="hidden mt-3"></div>
       <div id="rb-trades" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 mt-3"></div>
       <details class="mt-3" open>
         <summary class="cursor-pointer text-xs text-slate-300">Candle table <span class="text-slate-500">(range, wicks and what each candle said)</span></summary>
@@ -674,6 +675,7 @@
           TK.now = d.now;
           if (RB.chart && RB.data && RB.data.live && RB.tf !== 15) { const c = rbAltTick(); if (c) RB.S.c.update(c); if (RB.live) RB.live.applyOptions({ price: d.price }); }
           else if (RB.chart && RB.data && RB.data.live && RB.lastT) { tkBars(RB.lastT).forEach((b) => { RB.S.c.update(tkCandle(b)); rbTickCs(tkCandle(b)); }); if (RB.live) RB.live.applyOptions({ price: d.price }); }
+          patTick();
         }
         const txt = d.ok ? 'LIVE ' + num(d.price, 0) + (d.source === 'KITE_WEBSOCKET' ? ' · ticks' : ' · Kite quote') + (d.bar && d.bar.checked ? ' · O ' + num(d.bar.o, 0) + ' H ' + num(d.bar.h, 0) + ' L ' + num(d.bar.l, 0) + ' matched to Kite' : '') : 'no live ticks: ' + (d.reason || '');
         document.querySelectorAll('.tk-live').forEach((e) => { e.textContent = txt; e.style.color = d.ok ? '#34d399' : '#fbbf24'; });
@@ -737,7 +739,7 @@
 
     // ---------------- rule books chart
     const RB = { chart: null, S: {}, extra: [], lines: [], data: null, day: '', fitted: '', tf: 15, alt: null, seq: 0,
-      show: { zoom: false, ranges: false, imm: false, levels: false, cpr: true, swings: true, trades: true, signals: true, ma: false } };
+      show: { zoom: false, ranges: false, imm: false, levels: false, cpr: true, swings: true, trades: true, signals: true, ma: false, pat: false } };
     const RB_COL = { India: '#a78bfa', Europe: '#38bdf8', US: '#fbbf24', imm: '#2dd4bf', prev: '#94a3b8', cpr: '#a3e635',
       REJ: '#f59e0b', SES: '#38bdf8', CMV: '#e2e8f0', VER: '#f472b6', STR: '#34d399', EIA: '#a78bfa', CTB: '#fb923c', MAN: '#f8fafc', up: '#22c55e', down: '#ef4444' };
     const RB_CH = { India: '#7c3aed', Europe: '#0284c7', US: '#b45309', imm: '#0d9488', prev: '#64748b', cpr: '#4d7c0f',  // the same names on the white chart
@@ -785,6 +787,114 @@
       if (!prev || [prev.h, prev.l, prev.c].some((v) => v == null)) return null;
       const p = (prev.h + prev.l + prev.c) / 3, bc = (prev.h + prev.l) / 2, tc = 2 * p - bc;
       return { ph: prev.h, ub: Math.max(tc, bc), p, lb: Math.min(tc, bc), pl: prev.l };
+    }
+    // ---------------- Patterns & Levels (research, display only): chart patterns, prior vs live CPR, long / short plans.
+    // The server recomputes the patterns once per closed candle; between closes the live price moves the status here.
+    const PAT = { data: null, key: '', basis: 'PRIOR_DAY', hi: null, lo: null };
+    try { PAT.basis = localStorage.getItem('rb-pat-basis') || 'PRIOR_DAY'; } catch (e) {}
+    const PAT_COL = (b) => b === 'BULLISH' ? '#16a34a' : b === 'BEARISH' ? '#dc2626' : '#64748b';
+    async function rbPat(d) {
+      if (!RB.show.pat || !d.day) return;
+      const tf = RB.tf, key = d.day + ':' + tf + ':' + PAT.basis;
+      try { const x = await (await fetch('/api/v1/rulebooks/patterns?symbol=CRUDEOILM&day=' + d.day + '&tf=' + tf + '&basis=' + PAT.basis)).json();
+        if (RB.tf !== tf) return;
+        if (PAT.key !== key || !PAT.data || PAT.data.last_closed_t !== x.last_closed_t) PAT.hi = PAT.lo = null;  // a new close: the server status covers it
+        PAT.data = x; PAT.key = key;
+      } catch (e) { PAT.data = { error: 'Could not load the patterns.' }; PAT.key = key; }
+      patPanel(); }
+    const patOn = () => RB.show.pat && PAT.data && RB.data && PAT.key.startsWith(RB.data.day + ':' + RB.tf + ':');
+    const patPx = () => { const x = PAT.data || {}; return TK.ok && x.market === 'LIVE' ? TK.price : x.ltp; };
+    function patLive(side) {  // status from the closed candles (server), moved by the live price since the last close
+      const x = PAT.data || {}, s = (x.track || {})[side] || { status: 'WAITING_TRIGGER' }, p = (x.plans || {})[side] || {}, up = side === 'long';
+      const act = /_ACTIVE|T1_HIT/.test(s.status), px = patPx();
+      const lv = act ? { entry: s.entry, stop: s.stop, t1: s.t1, t2: s.t2 } : { entry: p.entry, stop: p.stop_loss, t1: p.target_1, t2: p.target_2 };
+      let st = s.status, live = false, pending = false;
+      if (act && x.market === 'LIVE' && PAT.hi != null) {
+        if (up ? PAT.lo <= lv.stop : PAT.hi >= lv.stop) { st = 'STOPPED_OUT'; live = true; }
+        else if (up ? PAT.hi >= lv.t2 : PAT.lo <= lv.t2) { st = 'T2_HIT'; live = true; }
+        else if (s.status !== 'T1_HIT' && (up ? PAT.hi >= lv.t1 : PAT.lo <= lv.t1)) { st = 'T1_HIT'; live = true; }
+      }
+      if (!act && lv.entry != null && px != null && x.market === 'LIVE') pending = up ? px > lv.entry : px < lv.entry;
+      return { st, live, pending, lv, px, since: s.since, act };
+    }
+    function patTick() { if (!patOn()) return; if (TK.ok && PAT.data.market === 'LIVE' && TK.price != null) {
+      PAT.hi = PAT.hi == null ? TK.price : Math.max(PAT.hi, TK.price); PAT.lo = PAT.lo == null ? TK.price : Math.min(PAT.lo, TK.price); } patPanel(); }
+    function patPanel() {
+      const el = document.getElementById('rb-pat'); if (!el) return;
+      el.classList.toggle('hidden', !RB.show.pat); if (!RB.show.pat) return;
+      const x = PAT.data; if (!x) { el.innerHTML = '<div class="text-slate-400 text-xs">Loading patterns…</div>'; return; }
+      if (x.error) { el.innerHTML = '<div class="rounded-lg border border-amber-700 bg-amber-950/40 text-amber-200 text-xs px-3 py-2">Patterns: ' + esc(x.error) + '</div>'; return; }
+      const tfN = x.tf === 60 ? '1 hour' : x.tf + ' min', px = patPx(), c = x.cpr || {}, pl = x.plans || {};
+      const tagCol = { WAITING_TRIGGER: 'bg-slate-700 text-slate-200', LONG_ACTIVE: 'bg-sky-700 text-white', SHORT_ACTIVE: 'bg-sky-700 text-white',
+        T1_HIT: 'bg-emerald-700 text-white', T2_HIT: 'bg-emerald-500 text-black', STOPPED_OUT: 'bg-rose-700 text-white' };
+      const where = (tc, bc) => px == null || tc == null ? '--' : px > tc ? 'ABOVE' : px < bc ? 'BELOW' : 'INSIDE';
+      const banner = '<div class="flex flex-wrap items-center gap-2 mb-2 text-xs">' +
+        '<span class="px-2 py-0.5 rounded font-bold ' + (pl.basis === 'PRIOR_DAY' ? 'bg-violet-700 text-white' : 'bg-amber-500 text-black') + '">Plan levels: ' + esc(pl.basis_label || '--') +
+        (pl.basis === 'PRIOR_DAY' && c.prev_from_day ? ' (' + esc(c.prev_from_day) + ' H/L/C)' : c.live_from_day ? ' (' + esc(c.live_from_day) + ' running H/L/C)' : '') + '</span>' +
+        '<button id="pat-basis" class="px-2 py-0.5 rounded border border-slate-600 text-slate-200">use ' + (PAT.basis === 'PRIOR_DAY' ? 'session CPR' : 'prior-day CPR') + '</button>' +
+        '<span class="' + (x.market === 'LIVE' ? 'text-emerald-300' : 'text-amber-300') + '">' + (x.market === 'LIVE' ? '&#9679; live ' + p0(px) : esc(x.note)) + '</span>' +
+        '<span class="text-slate-500">patterns recomputed on each ' + tfN + ' close (last ' + hm(x.last_closed_t) + '); status moves with each tick · research, display only, not backtested</span></div>';
+      const pats = (x.patterns || []);
+      const ptab = '<div class="overflow-auto"><table class="w-full text-[11px] font-mono mb-2"><thead class="text-slate-400 border-b border-slate-800"><tr><th class="text-left py-1">pattern</th><th class="text-left">bias</th><th class="text-left">status</th><th class="text-right">conf</th><th class="text-right">neckline</th><th class="text-right">T1</th><th class="text-right">T2</th><th class="text-right">invalid</th><th class="text-right">from</th><th class="text-right">to</th></tr></thead><tbody>' +
+        (pats.length ? pats.map((p) => '<tr class="border-b border-slate-800/60"><td class="py-0.5 text-white">' + esc(p.pattern_name) + '</td><td style="color:' + PAT_COL(p.bias) + '">' + esc(p.bias) + '</td><td>' + esc(p.status) +
+          (p.t2_hit ? ' · T2 too' : '') + '</td><td class="text-right">' + Math.round(p.confidence * 100) + '%</td><td class="text-right">' + p0(p.neckline_or_boundary) + '</td><td class="text-right">' + p0(p.measured_target_1) + '</td><td class="text-right">' + p0(p.measured_target_2) +
+          '</td><td class="text-right">' + p0(p.invalidation_price) + '</td><td class="text-right text-slate-400">' + esc(String(p.vertices[0].t).slice(5, 16).replace('T', ' ')) + '</td><td class="text-right text-slate-400">' + esc(String(p.vertices[p.vertices.length - 1].t).slice(5, 16).replace('T', ' ')) + '</td></tr>').join('')
+          : '<tr><td colspan="10" class="text-slate-500 py-1">No pattern in the last candles.</td></tr>') + '</tbody></table></div>';
+      const row = (k, v, cls) => '<div class="flex justify-between"><span class="text-slate-400">' + k + '</span><b class="' + (cls || 'text-white') + '">' + v + '</b></div>';
+      const card = (side) => { const p = pl[side] || {}, L = patLive(side), up = side === 'long';
+        const st = L.st === 'WAITING_TRIGGER' ? 'WAITING_TRIGGER' : L.st;
+        const list = (up ? p.resistances : p.supports) || [];
+        const dist = L.lv.entry != null && px != null ? Math.round(Math.abs(L.lv.entry - px)) + ' pts away' : '';
+        return '<div class="rounded-lg border ' + (up ? 'border-emerald-700' : 'border-rose-700') + ' bg-slate-950/60 px-3 py-2 text-[12px] font-mono">' +
+          '<div class="flex items-center justify-between mb-1"><b class="' + (up ? 'text-emerald-300' : 'text-rose-300') + '">' + (up ? 'LONG' : 'SHORT') + '</b>' +
+          '<span class="px-1.5 py-0.5 rounded text-[11px] ' + (tagCol[st] || '') + '">' + esc(st) + (L.live ? ' (live)' : '') + '</span></div>' +
+          (p.entry == null && !L.act ? '<div class="text-slate-400">' + esc(p.note || 'no plan') + '</div>' :
+          row('Entry', p0(L.lv.entry) + ' <span class="text-slate-400 font-normal">' + (L.act ? 'since ' + hm(L.since) : esc(p.trigger || '') + ' (' + tfN + ' close)') + '</span>') +
+          (L.pending ? '<div class="text-amber-300 text-[11px]">price is past the trigger: needs the candle to close there</div>' : (!L.act && dist ? '<div class="text-slate-500 text-[11px] text-right">' + dist + '</div>' : '')) +
+          row('Target 1', p0(L.lv.t1), 'text-emerald-300') + row('Target 2', p0(L.lv.t2), 'text-emerald-300') + row('Stop', p0(L.lv.stop), 'text-rose-300') +
+          row('Immediate support', p0(p.immediate_support) + ' <span class="text-slate-500 font-normal">' + esc(p.immediate_support_name || '') + '</span>') +
+          row('Immediate resistance', p0(p.immediate_resistance) + ' <span class="text-slate-500 font-normal">' + esc(p.immediate_resistance_name || '') + '</span>') +
+          row(up ? 'Resistance' : 'Support', list.slice(0, 4).map((r) => p0(r.price)).join(' · ') || '--') +
+          '<div class="text-slate-500 text-[11px] mt-1">from ' + esc(p.source || '') + (p.target_source ? ' · targets ' + esc(p.target_source) : '') + (p.risk_pts != null ? ' · risk ' + Math.round(p.risk_pts) + ' pts · T1 ' + p.rr_t1 + 'R' : '') + '</div>') + '</div>'; };
+      const cr = (k, nm) => '<tr class="border-b border-slate-800/60"><td class="py-0.5 text-slate-400">' + nm + '</td><td class="text-right">' + p0(c['prev_' + k]) + '</td><td class="text-right">' + p0(c['live_' + k]) + '</td></tr>';
+      const cprTab = '<table class="w-full text-[11px] font-mono"><thead class="text-slate-400 border-b border-slate-800"><tr><th class="text-left py-1"></th><th class="text-right">Prior-day CPR<br><span class="font-normal">' + esc(c.prev_from_day || '--') + ' H/L/C</span></th><th class="text-right">Live session CPR<br><span class="font-normal">' + esc(c.live_from_day || '--') + ' running = next session</span></th></tr></thead><tbody>' +
+        cr('ph', 'PH') + cr('tc', 'TC') + cr('pp', 'PP') + cr('bc', 'BC') + cr('pl', 'PL') +
+        '<tr class="border-b border-slate-800/60"><td class="py-0.5 text-slate-400">width</td><td class="text-right">' + esc(c.prev_width_class || '--') + ' ' + (c.prev_width_pct != null ? c.prev_width_pct.toFixed(2) + '%' : '') + '</td><td class="text-right">' + esc(c.live_width_class || '--') + ' ' + (c.live_width_pct != null ? c.live_width_pct.toFixed(2) + '%' : '') + '</td></tr>' +
+        '<tr><td class="py-0.5 text-slate-400">price is</td><td class="text-right text-white">' + where(c.prev_tc, c.prev_bc) + '</td><td class="text-right text-white">' + where(c.live_tc, c.live_bc) + '</td></tr></tbody></table>' +
+        '<div class="text-[11px] text-slate-500 mt-1">width class against the median of ' + (c.history_sessions || 0) + ' earlier sessions (narrow &lt; 0.6x, wide &gt; 1.4x)</div>';
+      const ev = ((x.track || {}).events || []).slice(-8).reverse().map((e) => hm(e.t) + ' ' + e.side + ' ' + e.event + ' ' + p0(e.price)).join(' · ');
+      el.innerHTML = '<div class="rounded-lg border border-slate-700 bg-slate-900/60 p-3"><div class="text-sm font-bold text-white mb-1">Live pattern &amp; trade setup <span class="text-slate-500 font-normal text-xs">(' + tfN + ' candles)</span></div>' + banner + ptab +
+        '<div class="grid grid-cols-1 md:grid-cols-3 gap-2">' + card('long') + card('short') + '<div class="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2">' + cprTab + '</div></div>' +
+        (ev ? '<div class="text-[11px] font-mono text-slate-400 mt-2">Today on this candle size (closed candles, newest first): ' + esc(ev) + '</div>' : '') + '</div>';
+      const b = document.getElementById('pat-basis'); if (b) b.onclick = () => { PAT.basis = PAT.basis === 'PRIOR_DAY' ? 'SESSION' : 'PRIOR_DAY';
+        try { localStorage.setItem('rb-pat-basis', PAT.basis); } catch (e) {} PAT.data = null; patPanel(); refreshRb(); };
+    }
+    function patDraw(m, pl) {  // pattern lines, necklines, callouts, plan trigger / target / stop lines and projection paths
+      if (!patOn() || PAT.data.error) return;
+      const x = PAT.data;
+      const ser = (data, color, dash, w) => { if (data.length < 2) return; const s = RB.chart.addLineSeries({ color, lineWidth: w || 2, lineStyle: dash ? 2 : 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        const mp = new Map(); data.forEach((p) => mp.set(p.time, p.value)); s.setData([...mp].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value }))); RB.extra.push(s); };
+      const pts = (a) => a.filter((p) => p && p.t && p.price != null).map((p) => ({ time: rbT(p.t), value: p.price }));
+      (x.patterns || []).forEach((p) => { const c = PAT_COL(p.bias) + (p.status === 'TARGET_REACHED' ? '77' : '');
+        ser(pts(p.vertices), c, false, 2);
+        if (p.boundary_line) ser(pts([p.boundary_line.from, p.boundary_line.to]), c, true, 1);
+        if (p.lower_line) ser(pts([p.lower_line.from, p.lower_line.to]), c, true, 1);
+        const v = p.vertices[p.vertices.length - 1];
+        m.push({ time: rbT(v.t), position: p.bias === 'BEARISH' ? 'aboveBar' : 'belowBar', color: PAT_COL(p.bias), shape: 'square', size: 0.3,
+          text: p.pattern_name + ' · ' + p.status.replace(/_/g, ' ').toLowerCase() + ' ' + Math.round(p.confidence * 100) + '%' });
+        if (p.breakout_t) m.push({ time: rbT(p.breakout_t), position: p.bias === 'BEARISH' ? 'aboveBar' : 'belowBar', color: PAT_COL(p.bias),
+          shape: p.bias === 'BEARISH' ? 'arrowDown' : 'arrowUp', size: 0.6, text: 'breakout' }); });
+      const last = RB.cs && RB.cs[RB.cs.length - 1], px = patPx(), stp = RB.tf * 60;
+      ['long', 'short'].forEach((k) => { const L = patLive(k), up = k === 'long', c = up ? '#16a34a' : '#dc2626', n = up ? 'L' : 'S';
+        if (L.lv.entry == null) return;
+        pl(L.lv.entry, c, (up ? 'LONG' : 'SHORT') + (L.act ? ' entry' : ' trigger'), 2, 2); pl(L.lv.t1, c + 'bb', n + ' T1', 1); pl(L.lv.t2, c + '77', n + ' T2', 1); pl(L.lv.stop, '#7f1d1d', n + ' SL', 3);
+        if (last && px != null && L.lv.t1 != null) {  // the path the plan needs: to the trigger, then T1 and T2
+          const path = L.act ? [{ time: last.time, value: px }, { time: last.time + 4 * stp, value: L.lv.t1 }, { time: last.time + 8 * stp, value: L.lv.t2 }]
+            : [{ time: last.time, value: px }, { time: last.time + 2 * stp, value: L.lv.entry }, { time: last.time + 6 * stp, value: L.lv.t1 }, { time: last.time + 9 * stp, value: L.lv.t2 }];
+          ser(path, c + '99', true, 2); } });
+      const P0 = (x.plans || {}).long || {};
+      if (P0.immediate_support != null) pl(P0.immediate_support, '#0f766e', 'support floor', 0, 3);
+      if (P0.immediate_resistance != null) pl(P0.immediate_resistance, '#9a3412', 'imm resistance', 0, 1);
     }
     // ---------------- volume profile on the rule books chart (display only, worked out in the browser)
     const VP = { on: false, rows: 24, va: 70, picks: {}, pick: 0, a: null, upd: null, res: [] };
@@ -1078,14 +1188,14 @@
         RB.tf = Number(b.dataset.tf); RB.alt = null; try { localStorage.setItem('rb-tf', String(RB.tf)); } catch (x) {}
         dlMode(false); lsMode(''); if (VP.pick) vpPick(0); tfPaint(); refreshRb(); });
       const tg = document.getElementById('rb-toggles');
-      const names = { zoom: 'Zoom to candles', ranges: 'Session ranges', levels: 'Levels', cpr: 'CPR', swings: 'HH / HL / LH / LL', trades: 'Trades', signals: 'Signals', ma: 'MA20 / MA40 / MA60' };
+      const names = { zoom: 'Zoom to candles', ranges: 'Session ranges', levels: 'Levels', cpr: 'CPR', swings: 'HH / HL / LH / LL', trades: 'Trades', signals: 'Signals', ma: 'MA20 / MA40 / MA60', pat: 'Patterns & Levels' };
       try { Object.assign(RB.show, JSON.parse(localStorage.getItem('rb-show-cpr') || '{}')); } catch (e) {}
       tg.innerHTML = Object.entries(names).map(([k, n]) => '<button data-k="' + k + '" class="rb-tg px-2 py-0.5 rounded-full border">' + n + '</button>').join('');
       const paint = () => tg.querySelectorAll('.rb-tg').forEach((b) => { const on = RB.show[b.dataset.k];
         b.className = 'rb-tg px-2 py-0.5 rounded-full border ' + (on ? 'border-slate-400 text-slate-100 bg-slate-800' : 'border-slate-700 text-slate-500'); });
       paint();
       tg.addEventListener('click', (e) => { const b = e.target.closest('.rb-tg'); if (!b) return; RB.show[b.dataset.k] = !RB.show[b.dataset.k];
-        try { localStorage.setItem('rb-show-cpr', JSON.stringify(RB.show)); } catch (x) {} paint(); rbDraw(); });
+        try { localStorage.setItem('rb-show-cpr', JSON.stringify(RB.show)); } catch (x) {} paint(); rbDraw(); patPanel(); if (b.dataset.k === 'pat' && RB.show.pat) refreshRb(); });
       document.getElementById('rb-day').addEventListener('change', (e) => { RB.day = e.target.value; DL.sel = LS.sel = -1; LS.drag = null; dlMode(false); lsMode(''); if (VP.pick) vpPick(0); refreshRb(); });
       document.getElementById('rb-only').addEventListener('change', rbTable);
       document.getElementById('rb-table').addEventListener('click', (e) => { const r = e.target.closest('tr[data-t]'); if (!r) return;
@@ -1169,6 +1279,7 @@
         position: s.side === 'LONG' ? 'belowBar' : 'aboveBar', color: RB_CH[s.rule] + '99', shape: s.side === 'LONG' ? 'arrowUp' : 'arrowDown',
         size: 0.6, text: s.rule }));
       if (RB.sel) m.push({ time: at(RB.sel), position: 'aboveBar', color: '#ca8a04', shape: 'arrowDown', text: 'selected' });
+      if (RB.show.pat) patDraw(m, pl);
       const seen = new Set();
       RB.S.c.setMarkers(m.filter((x) => x.time != null).sort((a, b) => a.time - b.time || (a.shape === 'circle') - (b.shape === 'circle'))
         .filter((x) => { const k = x.time + x.text; if (seen.has(k)) return false; seen.add(k); return true; }));
@@ -1232,7 +1343,7 @@
         rbInit();
         const q = RB.day ? '&day=' + encodeURIComponent(RB.day) : '';
         const d = await (await fetch('/api/v1/rulebooks/chart?symbol=CRUDEOILM' + q)).json();
-        const [tfErr] = await Promise.all([rbTf(d), rbHist(d)]);
+        const [tfErr] = await Promise.all([rbTf(d), rbHist(d), rbPat(d)]);
         if (seq !== RB.seq) return;  // the day or candle size changed while loading
         RB.data = d; document.getElementById('tf-msg').textContent = tfErr;
         const bars = d.bars || [];

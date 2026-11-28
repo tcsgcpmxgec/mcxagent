@@ -1,0 +1,273 @@
+"""rulebooks/patterns.py: swings, pattern breakout / invalidation, prior vs live CPR, long / short plans, plan tracking.
+Synthetic zig-zag candles for the shapes; the real 13-17 Nov 2026 CRUDEOILM 15m candles for an end-to-end run."""
+
+import json
+import os
+import unittest
+from datetime import date, datetime, timedelta
+
+from cmv.bars import Bar, from_rows
+from core.freshness import IST_TZ
+from rulebooks import patterns as pt
+from rulebooks.signals import atr_series
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DAY = date(2026, 11, 20)
+
+
+def zig(points, n=5, day=DAY, start_hhmm=(9, 0), wick=2.0):
+    """Candles whose closes walk straight between the given prices, n candles per leg (15m, from 09:00)."""
+    closes = [points[0]]
+    for a, b in zip(points, points[1:]):
+        closes += [a + (b - a) * k / n for k in range(1, n + 1)]
+    t0 = datetime(day.year, day.month, day.day, *start_hhmm, tzinfo=IST_TZ)
+    out, prev = [], closes[0]
+    for i, c in enumerate(closes):
+        o = prev
+        # the candle that makes the turn reaches a full wick past it, the next one half: one strict swing per turn
+        h = max(o, c) + (wick if c >= o else wick / 2)
+        lo = min(o, c) - (wick if c <= o else wick / 2)
+        out.append(Bar(t0 + timedelta(minutes=15 * i), o, h, lo, c, 15))
+        prev = c
+    return out
+
+
+def names(r):
+    return {p["pattern_name"]: p for p in r["patterns"] + r["invalidated"]}
+
+
+class Swings(unittest.TestCase):
+    def test_labels_and_no_repaint(self):
+        bars = zig([1000, 1100, 1050, 1150, 1080, 1120])
+        piv = pt.fractal_swings(bars)
+        self.assertEqual([(p.kind, p.label) for p in piv], [("H", "H"), ("L", "L"), ("H", "HH"), ("L", "HL")])
+        self.assertEqual(piv[0].price, 1102.0)
+        # a swing needs 2 closed candles after it: the top of the last leg is not a swing on its own candle
+        top = next(i for i, b in enumerate(bars) if b.h == 1152.0)  # the 1150 turn
+        self.assertFalse(any(p.i == top for p in pt.fractal_swings(bars, upto=top + 1)))
+        self.assertTrue(any(p.i == top for p in pt.fractal_swings(bars, upto=top + 2)))
+
+    def test_alternate_keeps_extreme(self):
+        P = pt.Pivot
+        t = datetime(2026, 11, 20, tzinfo=IST_TZ)
+        a = pt.alternate([P(1, t, 10, "H", "H"), P(3, t, 12, "H", "HH"), P(5, t, 5, "L", "L")])
+        self.assertEqual([(p.i, p.price) for p in a], [(3, 12), (5, 5)])
+
+
+class Patterns(unittest.TestCase):
+    def setUp(self):
+        self.bars = zig([1000, 1100, 1040, 1100, 1000, 940])
+
+    def at(self, upto):
+        atrs = atr_series(self.bars)
+        return pt.analyze(self.bars, DAY, upto=upto, atrs=atrs)
+
+    def test_double_top_forming_breakout_target(self):
+        neck_cross = next(i for i, b in enumerate(self.bars) if i > 16 and b.c < 1038)
+        dt = names(self.at(neck_cross - 1))["Double Top"]
+        self.assertEqual((dt["status"], dt["bias"]), ("FORMING", "BEARISH"))
+        self.assertEqual(dt["neckline_or_boundary"], 1038.0)
+        self.assertEqual(dt["invalidation_price"], 1102.0)
+        self.assertEqual(dt["measured_target_1"], 1038.0 - 64.0)
+        self.assertEqual(len(dt["vertices"]), 3)
+        dt = names(self.at(neck_cross))["Double Top"]
+        self.assertEqual(dt["status"], "BREAKOUT_CONFIRMED")
+        self.assertIsNotNone(dt["breakout_t"])
+        dt = names(self.at(len(self.bars) - 1))["Double Top"]
+        self.assertEqual(dt["status"], "TARGET_REACHED")
+
+    def test_double_top_invalidated_by_close_above_tops(self):
+        bars = zig([1000, 1100, 1040, 1100, 1060, 1130])
+        r = pt.analyze(bars, DAY)
+        self.assertEqual(names(r)["Double Top"]["status"], "INVALIDATED")
+        self.assertNotIn("Double Top", [p["pattern_name"] for p in r["patterns"]])
+
+    def test_double_bottom_mirror(self):
+        bars = zig([1100, 1000, 1060, 1000, 1100, 1160])
+        db = names(pt.analyze(bars, DAY))["Double Bottom"]
+        self.assertEqual((db["bias"], db["status"]), ("BULLISH", "TARGET_REACHED"))
+
+    def test_head_and_shoulders_breaks_sloped_neckline(self):
+        bars = zig([1000, 1080, 1030, 1140, 1030, 1080, 980])
+        hs = names(pt.analyze(bars, DAY))["Head & Shoulders"]
+        self.assertEqual(hs["bias"], "BEARISH")
+        self.assertIn(hs["status"], ("BREAKOUT_CONFIRMED", "TARGET_REACHED"))
+        self.assertEqual(len(hs["vertices"]), 5)
+        self.assertEqual(hs["invalidation_price"], 1082.0)
+
+    def test_inverse_head_and_shoulders(self):
+        bars = zig([1140, 1060, 1110, 1000, 1110, 1060, 1160])
+        ih = names(pt.analyze(bars, DAY))["Inverse Head & Shoulders"]
+        self.assertEqual(ih["bias"], "BULLISH")
+        self.assertIn(ih["status"], ("BREAKOUT_CONFIRMED", "TARGET_REACHED"))
+
+    def test_symmetrical_triangle_takes_the_breakout_side(self):
+        bars = zig([1000, 1120, 1020, 1100, 1040, 1085, 1050, 1160], n=4)
+        tri = names(pt.analyze(bars, DAY)).get("Symmetrical Triangle")
+        self.assertIsNotNone(tri)
+        self.assertEqual(tri["bias"], "BULLISH")
+        self.assertIn(tri["status"], ("BREAKOUT_CONFIRMED", "TARGET_REACHED"))
+
+
+class Cpr(unittest.TestCase):
+    def test_prior_vs_live_and_rollover(self):
+        d1 = zig([1000, 1100, 1050], day=date(2026, 11, 19))           # H 1102, L 998, C 1050
+        d2 = zig([1060, 1080, 1020], day=DAY)
+        bars = d1 + d2
+        c = pt.cpr_levels(bars, DAY, ltp=1020)
+        pp, bc = (1102 + 998 + 1050) / 3, (1102 + 998) / 2
+        self.assertAlmostEqual(c["prev_pp"], round(pp, 1))
+        self.assertAlmostEqual(c["prev_tc"], round(max(2 * pp - bc, bc), 1))
+        self.assertEqual((c["prev_ph"], c["prev_pl"], c["prev_from_day"]), (1102, 998, "2026-11-19"))
+        self.assertEqual(c["prev_position"], "BELOW")
+        h2, l2 = max(b.h for b in d2), min(b.l for b in d2)
+        self.assertEqual((c["live_ph"], c["live_pl"], c["live_from_day"]), (h2, l2, "2026-11-20"))
+        self.assertAlmostEqual(c["live_pp"], round((h2 + l2 + d2[-1].c) / 3, 1))
+        # first candle of the new session: live CPR is that candle alone, prior CPR is yesterday's
+        c0 = pt.cpr_levels(d1 + d2[:1], DAY, ltp=None)
+        self.assertEqual(c0["live_ph"], d2[0].h)
+        self.assertEqual(c0["prev_ph"], 1102)
+
+    def test_width_class(self):
+        self.assertEqual(pt._width_class(0.1, [0.3, 0.3, 0.3]), "NARROW")
+        self.assertEqual(pt._width_class(0.3, [0.3, 0.3, 0.3]), "NORMAL")
+        self.assertEqual(pt._width_class(0.6, [0.3, 0.3, 0.3]), "WIDE")
+        self.assertEqual(pt._width_class(0.6, [0.3]), "UNKNOWN")
+
+
+class Plans(unittest.TestCase):
+    def test_long_and_short_levels_on_each_side(self):
+        bars = zig([1000, 1100, 1040], day=date(2026, 11, 19)) + zig([1050, 1090, 1030, 1070, 1055], day=DAY)
+        r = pt.analyze(bars, DAY)
+        L, S, ltp = r["plans"]["long"], r["plans"]["short"], r["plans"]["ltp"]
+        self.assertEqual(r["plans"]["basis"], "PRIOR_DAY")
+        self.assertGreater(L["entry"], ltp)
+        self.assertLess(L["stop_loss"], L["entry"])
+        self.assertGreater(L["target_1"], L["entry"])
+        self.assertGreater(L["target_2"], L["target_1"])
+        self.assertLess(S["entry"], ltp)
+        self.assertGreater(S["stop_loss"], S["entry"])
+        self.assertLess(S["target_1"], S["entry"])
+        self.assertLess(S["target_2"], S["target_1"])
+        self.assertEqual(L["immediate_resistance"], r["plans"]["levels"][[x["price"] > ltp for x in r["plans"]["levels"]].index(True)]["price"])
+        self.assertEqual([x["price"] for x in L["resistances"]], sorted(x["price"] for x in L["resistances"]))
+        self.assertEqual([x["price"] for x in S["supports"]], sorted((x["price"] for x in S["supports"]), reverse=True))
+        self.assertTrue(all("prior" in x["name"] for x in r["plans"]["levels"] if x["name"].split()[-1] in ("PP", "TC", "BC")))
+
+    def test_session_basis_when_no_prior_day(self):
+        r = pt.analyze(zig([1000, 1100, 1040, 1080]), DAY)
+        self.assertEqual(r["plans"]["basis"], "SESSION")
+        self.assertEqual(r["plans"]["basis_label"], "Recalculated session CPR")
+
+
+class Tracking(unittest.TestCase):
+    PLAN = {"entry": 100.0, "stop_loss": 90.0, "target_1": 110.0, "target_2": 120.0, "source": "levels"}
+    T = datetime(2026, 11, 20, 10, 0, tzinfo=IST_TZ)
+
+    def bar(self, k, o, h, l, c):
+        return Bar(self.T + timedelta(minutes=15 * k), o, h, l, c, 15)
+
+    def run_bars(self, bars, up=True):
+        s, ev = {"status": "WAITING_TRIGGER"}, []
+        for b in bars:
+            pt._track_step(s, b, self.PLAN, up, ev)
+        return s, [e["event"] for e in ev]
+
+    def test_trigger_t1_t2(self):
+        s, ev = self.run_bars([self.bar(0, 98, 103, 97, 102), self.bar(1, 102, 111, 101, 108), self.bar(2, 108, 121, 107, 119)])
+        self.assertEqual(ev, ["LONG_ACTIVE", "T1_HIT", "T2_HIT"])
+        self.assertEqual(s["status"], "T2_HIT")
+
+    def test_close_on_entry_is_not_a_trigger(self):
+        s, ev = self.run_bars([self.bar(0, 98, 103, 97, 100)])
+        self.assertEqual((s["status"], ev), ("WAITING_TRIGGER", []))
+
+    def test_stop_first_when_one_candle_touches_both(self):
+        s, ev = self.run_bars([self.bar(0, 98, 103, 97, 102), self.bar(1, 102, 115, 89, 95)])
+        self.assertEqual(ev, ["LONG_ACTIVE", "STOPPED_OUT"])
+
+    def test_gap_past_t1_is_missed(self):
+        s, ev = self.run_bars([self.bar(0, 109, 113, 108, 112)])
+        self.assertEqual((s["status"], ev), ("WAITING_TRIGGER", ["MISSED"]))
+
+    def test_short_side_and_reset_after_stop(self):
+        plan = {"entry": 100.0, "stop_loss": 110.0, "target_1": 90.0, "target_2": 80.0}
+        s, ev = {"status": "WAITING_TRIGGER"}, []
+        for b in [self.bar(0, 102, 103, 97, 98), self.bar(1, 98, 111, 97, 105), self.bar(2, 105, 106, 101, 103)]:
+            pt._track_step(s, b, plan, False, ev)
+        self.assertEqual([e["event"] for e in ev], ["SHORT_ACTIVE", "STOPPED_OUT"])
+        self.assertEqual(s["status"], "WAITING_TRIGGER")
+
+
+class RealCandles(unittest.TestCase):
+    def test_replay_17_nov(self):
+        bars = from_rows(json.load(open(os.path.join(HERE, "data_crude_15m_2026-11-13_17.json"))), 15)
+        r = pt.replay(bars, date(2026, 11, 17))
+        self.assertTrue(r["cpr"]["prev_pp"] and r["cpr"]["live_pp"])
+        for p in r["patterns"]:
+            self.assertIn(p["status"], ("FORMING", "BREAKOUT_CONFIRMED", "TARGET_REACHED"))
+            self.assertTrue(0 <= p["confidence"] <= 1)
+            self.assertTrue(p["vertices"])
+        L, S = r["plans"]["long"], r["plans"]["short"]
+        if L.get("entry"):
+            self.assertTrue(L["stop_loss"] < L["entry"] < L["target_1"] < L["target_2"])
+        if S.get("entry"):
+            self.assertTrue(S["stop_loss"] > S["entry"] > S["target_1"] > S["target_2"])
+        for e in r["track"]["events"]:
+            self.assertIn(e["event"], ("LONG_ACTIVE", "SHORT_ACTIVE", "T1_HIT", "T2_HIT", "STOPPED_OUT", "MISSED"))
+
+    def test_empty(self):
+        self.assertEqual(pt.replay([], DAY)["patterns"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class LiveMethod(unittest.TestCase):
+    """RuleBooks.patterns: heavy part cached per closed candle, market LIVE / CLOSED, Kite errors passed through."""
+
+    def make(self, rows_before, rows_day, forming=None, error=None):
+        import threading
+        from types import SimpleNamespace
+        from rulebooks.live import RuleBooks
+        rb = RuleBooks.__new__(RuleBooks)
+        rb._pat_lock, rb._pat_cache = threading.Lock(), {}
+        rb.o = SimpleNamespace(_clock=lambda: datetime(2026, 11, 20, 12, 0, tzinfo=IST_TZ))
+        rb.calls = 0
+
+        def candles(sym, day, tf, earlier=False):
+            if error:
+                return {"bars": [], "error": error}
+            return {"bars": rows_before if earlier else rows_day, "forming": None if earlier else forming}
+        rb.candles = candles
+        return rb
+
+    @staticmethod
+    def rows(bars):
+        return [{"t": b.start.isoformat(), "o": b.o, "h": b.h, "l": b.l, "c": b.c} for b in bars]
+
+    def test_closed_market_and_cache(self):
+        before = self.rows(zig([1000, 1100, 1040], day=date(2026, 11, 19)))
+        day = self.rows(zig([1050, 1090, 1030, 1070], day=DAY))
+        rb = self.make(before, day)
+        r = rb.patterns("CRUDEOILM", "2026-11-20", 15)
+        self.assertEqual(r["market"], "CLOSED")
+        self.assertIn("market closed", r["note"])
+        self.assertEqual(r["ltp"], day[-1]["c"])
+        self.assertEqual(len(rb._pat_cache), 1)
+        rb.patterns("CRUDEOILM", "2026-11-20", 15)
+        self.assertEqual(len(rb._pat_cache), 1)          # same closed candle: no recompute
+        day.append({"t": "2026-11-20T14:00:00+05:30", "o": 1070, "h": 1075, "l": 1060, "c": 1062})
+        rb.patterns("CRUDEOILM", "2026-11-20", 15)
+        self.assertEqual(len(rb._pat_cache), 2)          # a new close: recomputed
+
+    def test_live_uses_forming_price(self):
+        rb = self.make(self.rows(zig([1000, 1100, 1040], day=date(2026, 11, 19))), self.rows(zig([1050, 1090], day=DAY)),
+                       forming={"t": "2026-11-20T10:30:00+05:30", "o": 1090, "h": 1095, "l": 1085, "c": 1093})
+        r = rb.patterns("CRUDEOILM", "2026-11-20", 15)
+        self.assertEqual((r["market"], r["ltp"]), ("LIVE", 1093))
+
+    def test_kite_error(self):
+        r = self.make([], [], error="Kite is not logged in").patterns("CRUDEOILM", "2026-11-20", 15)
+        self.assertEqual(r["error"], "Kite is not logged in")

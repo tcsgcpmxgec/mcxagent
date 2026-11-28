@@ -80,6 +80,7 @@ class RuleBooks:
         self._bars: dict[str, list[Bar]] = {}               # symbol -> the latest closed 15m candles (for the chart)
         self._bars5: dict[str, list[Bar]] = {}              # symbol -> today's closed 5m candles (str 5m add-on, chart)
         self._tf_lock, self._tf_cache = threading.Lock(), {}  # 5m / 1h chart candles (display only)
+        self._pat_lock, self._pat_cache = threading.Lock(), {}  # chart patterns / CPR / plans, one per closed candle (display only)
         self._saved_days: tuple[float, list[str]] = (0.0, [])  # daily backups in the bucket (cached 10 minutes)
         if self.enabled:
             for b in names:
@@ -974,6 +975,33 @@ class RuleBooks:
             if out["bars"] or out["forming"]:
                 self._tf_cache[key] = (_time.monotonic(), out)
             return out
+
+    def patterns(self, sym: str, day: str, tf: int, basis: str = "PRIOR_DAY") -> dict[str, Any]:
+        """Chart patterns, prior vs live CPR and the long / short plans for the chart (research, display only).
+        The heavy part (swings, patterns, the day's plan replay) runs once per closed candle; between closes the answer
+        is the cached one plus the candle in progress, and the browser moves the live status with each tick."""
+        from rulebooks import patterns as pt
+        earlier, now_day = self.candles(sym, day, tf, True), self.candles(sym, day, tf, False)
+        err = earlier.get("error") or now_day.get("error")
+        if err:
+            return {"day": day, "tf": tf, "error": err, "patterns": [], "plans": None}
+        rows = (earlier.get("bars") or []) + (now_day.get("bars") or [])
+        forming = now_day.get("forming")
+        key = (sym, day, tf, basis, rows[-1]["t"] if rows else None, len(rows))
+        with self._pat_lock:
+            heavy = self._pat_cache.get(key)
+            if heavy is None:
+                bars = [Bar(datetime.fromisoformat(r["t"]), r["o"], r["h"], r["l"], r["c"], tf, r.get("v") or 0) for r in rows]
+                heavy = pt.replay(bars, datetime.fromisoformat(day).date(), basis)
+                heavy["computed_at"] = self.o._clock().astimezone(IST_TZ).isoformat()
+                if len(self._pat_cache) > 20:
+                    self._pat_cache.clear()
+                self._pat_cache[key] = heavy
+        live = bool(forming)
+        ltp = forming["c"] if forming else (rows[-1]["c"] if rows else None)
+        return {**heavy, "day": day, "tf": tf, "basis": basis, "market": "LIVE" if live else "CLOSED",
+                "note": "" if live else "no live ticks: market closed (last stored candles)",
+                "ltp": ltp, "forming": forming, "last_closed_t": rows[-1]["t"] if rows else None}
 
     def status(self) -> dict[str, Any]:
         if not self.enabled:
