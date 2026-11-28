@@ -32,6 +32,9 @@ COST_PTS, BAND, LOOKBACK, WATCH, BUF = 8.0, 10.0, 10, 24, 10.0
 FIRST_ENTRY, LAST_ENTRY, FLAT_AT = time(9, 15), time(22, 30), time(23, 15)
 ENTRY = "retest"
 EXIT = "targets"
+# EXIT "adaptive" (owner 28 Nov): at entry, CHOP14 > 61.8 on the candles = chop -> all out at the far edge of the
+# fixed-range volume profile of the last 24 candles (VAH for a long, VAL for a short; the next zone if that is < 10
+# points away), stop unchanged; otherwise trend -> the "levels" stop below.
 # EXIT "levels" (owner 28 Nov): no targets; the stop sits 1 point past the nearest zone behind the close (below a long,
 # above a short) and moves each time a candle closes past the next zone; out at that stop or 23:15.   # targets: half at T1, rest at T2 / stop / CHoCH / 23:15; structure: no targets, the stop trails each new
                    # lower high (short) / higher low (long), out on the stop, a CHoCH against, or 23:15; hybrid: half at T1, the rest trails
@@ -83,15 +86,17 @@ def run_day(hist: Sequence[Bar], day_bars: Sequence[Bar], zones: list[dict[str, 
             if (b.l <= pos["stop"]) if up else (b.h >= pos["stop"]):
                 done = (pos["stop"], "stop" if not pos.get("trailed") else "trailing stop")
             else:
-                if EXIT not in ("structure", "levels") and not pos["t1_hit"] and ((b.h >= pos["t1"]) if up else (b.l <= pos["t1"])):
+                if EXIT not in ("structure", "levels", "adaptive") and not pos["t1_hit"] and ((b.h >= pos["t1"]) if up else (b.l <= pos["t1"])):
                     pos["t1_hit"] = True
                 if EXIT == "targets" and ((b.h >= pos["t2"]) if up else (b.l <= pos["t2"])):
                     done = (pos["t2"], "T2")
-                elif EXIT != "levels" and any(e["kind"] == "CHoCH" and e["dir"] == ("DOWN" if up else "UP") for e in evs):
+                elif EXIT == "adaptive" and pos.get("mode") == "chop" and ((b.h >= pos["chop_target"]) if up else (b.l <= pos["chop_target"])):
+                    done = (pos["chop_target"], "range edge (chop)")
+                elif EXIT not in ("levels", "adaptive") and any(e["kind"] == "CHoCH" and e["dir"] == ("DOWN" if up else "UP") for e in evs):
                     done = (b.c, "CHoCH against")
                 elif tm >= FLAT_AT or n == len(day_bars) - 1:
                     done = (b.c, "day end")
-            if not done and EXIT == "levels":  # the stop follows the zone just behind the close
+            if not done and (EXIT == "levels" or (EXIT == "adaptive" and pos.get("mode") == "trend")):  # the stop follows the zone just behind the close
                 behind = [x for x in zones if ((x["hi"] < b.c) if up else (x["lo"] > b.c))]
                 if behind:
                     zb = max(behind, key=lambda x: x["hi"]) if up else min(behind, key=lambda x: x["lo"])
@@ -136,6 +141,8 @@ def run_day(hist: Sequence[Bar], day_bars: Sequence[Bar], zones: list[dict[str, 
                     pos = _open(b, up, stop, zones, "breakout", z)
                     if pos:
                         pos["_j"] = j
+                        if EXIT == "adaptive":
+                            _mode(bars, j, pos, zones)
                 continue
             if w["phase"] == "watch":
                 away = any(e["dir"] == ("DOWN" if below else "UP") for e in evs) and ((b.c < z["lo"]) if below else (b.c > z["hi"]))
@@ -149,6 +156,8 @@ def run_day(hist: Sequence[Bar], day_bars: Sequence[Bar], zones: list[dict[str, 
                     pos = _open(b, up, (w["ext"] + BUF) if below else (w["ext"] - BUF), zones, "reversal", z)
                     if pos:
                         pos["_j"] = j
+                        if EXIT == "adaptive":
+                            _mode(bars, j, pos, zones)
                     watch.remove(w)
                 else:
                     w.update(phase="retest", rn=n)
@@ -163,8 +172,41 @@ def run_day(hist: Sequence[Bar], day_bars: Sequence[Bar], zones: list[dict[str, 
                     pos = _open(b, up, (max(w["ext"], z["hi"]) + BUF) if below else (min(w["ext"], z["lo"]) - BUF), zones, "reversal", z)
                     if pos:
                         pos["_j"] = j
+                        if EXIT == "adaptive":
+                            _mode(bars, j, pos, zones)
                     watch.remove(w)
     return trades
+
+
+def chop14(bars: Sequence[Bar], j: int, n: int = 14) -> float | None:
+    """Choppiness index: 100 x log10(sum of true ranges / (highest high - lowest low)) / log10(n). > 61.8 = chop."""
+    import math
+    if j < n:
+        return None
+    seg = bars[j - n + 1:j + 1]
+    tr = sum(max(b.h - b.l, abs(b.h - bars[j - n + k].c), abs(b.l - bars[j - n + k].c)) for k, b in enumerate(seg))
+    rng = max(b.h for b in seg) - min(b.l for b in seg)
+    return 100 * math.log10(tr / rng) / math.log10(n) if rng > 0 else None
+
+
+def _mode(bars: Sequence[Bar], j: int, pos: dict[str, Any], zones: list[dict[str, Any]]) -> None:
+    """Adaptive exit: decide chop or trend once, at the entry candle."""
+    ch = chop14(bars, j)
+    pos["chop"] = None if ch is None else round(ch, 1)
+    if ch is None or ch <= 61.8:
+        pos["mode"] = "trend"
+        return
+    prof = pt.volume_profile(bars[max(0, j - 23):j + 1])
+    up, c = pos["up"], pos["fill"]
+    tgt = None
+    if prof:
+        edge = prof["vah"] if up else prof["val"]
+        if (edge - c) * (1 if up else -1) >= 10:
+            tgt = edge
+    if tgt is None:
+        ahead = [x["mid"] for x in zones if ((x["lo"] > c) if up else (x["hi"] < c))]
+        tgt = (min(ahead) if up else max(ahead)) if ahead else c + (30 if up else -30)
+    pos["mode"], pos["chop_target"] = "chop", round(tgt, 1)
 
 
 def _open(b: Bar, up: bool, stop: float, zones: list[dict[str, Any]], setup: str, z: dict[str, Any]) -> dict[str, Any] | None:
