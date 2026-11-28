@@ -154,6 +154,15 @@ class Plans(unittest.TestCase):
         self.assertEqual([x["price"] for x in S["supports"]], sorted((x["price"] for x in S["supports"]), reverse=True))
         self.assertTrue(all("prior" in x["name"] for x in r["plans"]["levels"] if x["name"].split()[-1] in ("PP", "TC", "BC")))
 
+    def test_pattern_neckline_kept_when_the_close_sits_on_it(self):
+        bars = zig([1000, 1100, 1040, 1100, 1040], day=date(2026, 11, 19)) + zig([1040, 1050, 1040], day=DAY, n=2)
+        bars[-1] = Bar(bars[-1].start, bars[-1].o, bars[-1].h, bars[-1].l, 1038.0, 15)   # close exactly on the 1038 neckline
+        r = pt.analyze(bars, DAY)
+        dt = names(r).get("Double Top")
+        if dt and dt["status"] == "FORMING":
+            self.assertEqual(r["plans"]["short"]["entry"], 1038.0)
+            self.assertEqual(r["plans"]["short"]["source"], "Double Top")
+
     def test_session_basis_when_no_prior_day(self):
         r = pt.analyze(zig([1000, 1100, 1040, 1080]), DAY)
         self.assertEqual(r["plans"]["basis"], "SESSION")

@@ -764,7 +764,7 @@ def trade_plans(bars: Sequence[Bar], atrs: Sequence[float], end: int, day: date,
 
     def plan(up: bool) -> dict[str, Any]:
         cand = [p for p in pats if p["status"] == "FORMING" and p["_up"] is up and p["neckline_or_boundary"] is not None
-                and ((p["neckline_or_boundary"] > ltp) if up else (p["neckline_or_boundary"] < ltp))
+                and ((p["neckline_or_boundary"] >= ltp) if up else (p["neckline_or_boundary"] <= ltp))  # not yet closed past it (sitting on it counts)
                 and abs(p["neckline_or_boundary"] - ltp) <= 3 * at]
         cand.sort(key=lambda p: -p["confidence"])
         out: dict[str, Any] = {"side": "LONG" if up else "SHORT", "immediate_support": imm_s and imm_s[0],
