@@ -186,6 +186,7 @@ def _pattern(bars: Sequence[Bar], name: str, bias: str, conf: float, verts: Sequ
             "vertices": [{"t": _iso(bars[i]), "price": _r(p)} for i, p in verts],
             "boundary_line": line, "lower_line": low_line,
             "breakout_t": _iso(bars[st["break_i"]]) if broke else None, "t2_hit": bool(st.get("t2_hit")),
+            "breakout_volume_x": _vol_ratio(bars, st["break_i"]) if broke else None,
             "_last_i": max(i for i, _ in verts), "_first_i": min(i for i, _ in verts), "_up": up}
 
 
@@ -482,9 +483,40 @@ def active_patterns(found: Sequence[dict[str, Any]], end: int) -> tuple[list[dic
         if any(q["pattern_name"] == p["pattern_name"] and p["_first_i"] <= q["_last_i"] and q["_first_i"] <= p["_last_i"] for q in kept):
             continue
         kept.append(p)
+    kept = resolve_conflicts([p for p in kept if p["status"] != "INVALIDATED"]) + [p for p in kept if p["status"] == "INVALIDATED"]
     rank = {"BREAKOUT_CONFIRMED": 0, "FORMING": 1, "TARGET_REACHED": 2, "INVALIDATED": 3}
     keep = sorted(kept, key=lambda p: (rank[p["status"]], -p["confidence"], -p["_last_i"]))
     return [p for p in keep if p["status"] != "INVALIDATED"], [p for p in keep if p["status"] == "INVALIDATED"]
+
+
+# how specific a shape is: a head & shoulders or a triple top explains more than the double top inside it
+_SPECIFIC = {"Head & Shoulders": 0, "Inverse Head & Shoulders": 0, "Triple Top": 1, "Triple Bottom": 1, "Cup & Handle": 2,
+             "Rounding Top": 2, "Double Top": 3, "Double Bottom": 3, "V-Top": 4, "V-Bottom": 4, "Bull Flag": 5, "Bear Flag": 5,
+             "Bull Pennant": 5, "Bear Pennant": 5}
+
+
+def _conflict(p: dict[str, Any], q: dict[str, Any]) -> bool:
+    """Two patterns drawn on the same swings (2+ shared points), or two still-live patterns over overlapping candles that
+    point opposite ways. A finished pattern (target reached) never blocks a newer one."""
+    shared = {v["t"] for v in p["vertices"]} & {v["t"] for v in q["vertices"]}
+    if len(shared) >= 2:
+        return True
+    if p["_last_i"] < q["_first_i"] or q["_last_i"] < p["_first_i"]:
+        return False
+    live = ("FORMING", "BREAKOUT_CONFIRMED")
+    return p["status"] in live and q["status"] in live and {p["bias"], q["bias"]} == {"BULLISH", "BEARISH"}
+
+
+def resolve_conflicts(pats: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep one of every pair of conflicting patterns: the one built on more swings (it explains more), then the one
+    whose breakout happened, then the more specific shape, then the higher confidence."""
+    broke = {"BREAKOUT_CONFIRMED": 0, "TARGET_REACHED": 0, "FORMING": 1, "INVALIDATED": 2}
+    order = sorted(pats, key=lambda p: (-len(p["vertices"]), broke[p["status"]], _SPECIFIC.get(p["pattern_name"], 6), -p["confidence"], -p["_last_i"]))
+    out: list[dict[str, Any]] = []
+    for p in order:
+        if not any(_conflict(p, q) for q in out):
+            out.append(p)
+    return out
 
 
 # ---------------------------------------------------------------- CPR
@@ -915,6 +947,88 @@ def detect_sweeps(bars: Sequence[Bar], atrs: Sequence[float], day: date, end: in
     return out
 
 
+
+# ---------------------------------------------------------------- structure (BOS / CHoCH), volume, candle confirmation
+VOL_N, VOL_X = 20, 1.2          # the trigger candle's volume vs the 20 candles before it
+CONTROL_SHARE = 0.6             # buyers (sellers) in control of a candle: >= 60 % of its volume on their side
+BODY_SHARE, OUTER = 0.5, 1 / 3  # a confirming candle: body >= half its range, close in the outer third
+
+
+def _vol_ratio(bars: Sequence[Bar], j: int, n: int = VOL_N) -> float | None:
+    prev = [b.v for b in bars[max(0, j - n):j]]
+    avg = sum(prev) / len(prev) if prev else 0
+    return round(bars[j].v / avg, 2) if avg > 0 else None
+
+
+def buy_share(b: Bar) -> float:
+    """Share of a candle's volume taken as buying: where the close sits in its range (1 = at the high)."""
+    return (b.c - b.l) / (b.h - b.l) if b.h > b.l else 0.5
+
+
+def volume_control(bars: Sequence[Bar], end: int, n: int = VOL_N) -> dict[str, Any]:
+    """Who is in control over the last n candles: volume split by each close's place in its range."""
+    seg = bars[max(0, end - n + 1):end + 1]
+    tot = sum(b.v for b in seg)
+    if tot <= 0:
+        return {"control": "NO VOLUME", "buy_pct": None, "candles": len(seg)}
+    sh = sum(b.v * buy_share(b) for b in seg) / tot
+    return {"control": "BUYERS" if sh >= 0.55 else ("SELLERS" if sh <= 0.45 else "BALANCED"), "buy_pct": round(sh * 100), "candles": len(seg),
+            "last_volume_x": _vol_ratio(bars, end)}
+
+
+def structure_events(bars: Sequence[Bar], piv: Sequence[Pivot], end: int | None = None) -> list[dict[str, Any]]:
+    """BOS / CHoCH on the confirmed swings: a close past the last swing high (low). The first break against the current
+    structure is a CHoCH (change of character), a break with it a BOS (break of structure). A swing counts from the
+    candle after the one that confirmed it, and each swing can be broken once."""
+    end = len(bars) - 1 if end is None else end
+    order = sorted(piv, key=lambda p: p.i)
+    out: list[dict[str, Any]] = []
+    trend, hi, lo, n = None, None, None, 0
+    for j in range(end + 1):
+        while n < len(order) and order[n].i + K <= j - 1:
+            p = order[n]
+            if p.kind == "H":
+                hi = [p, False]
+            else:
+                lo = [p, False]
+            n += 1
+        c = bars[j].c
+        if hi and not hi[1] and c > hi[0].price:
+            out.append({"t": _iso(bars[j]), "i": j, "dir": "UP", "kind": "CHoCH" if trend == "DOWN" else "BOS",
+                        "level": hi[0].price, "from_t": _iso(bars[hi[0].i])})
+            trend, hi[1] = "UP", True
+        if lo and not lo[1] and c < lo[0].price:
+            out.append({"t": _iso(bars[j]), "i": j, "dir": "DOWN", "kind": "CHoCH" if trend == "UP" else "BOS",
+                        "level": lo[0].price, "from_t": _iso(bars[lo[0].i])})
+            trend, lo[1] = "DOWN", True
+    return out
+
+
+def confirm_entry(bars: Sequence[Bar], j: int, up: bool, level: float | None, events: Sequence[dict[str, Any]],
+                  source: str | None = None) -> dict[str, Any]:
+    """The checklist on a trigger candle j. Pattern / level say where the plan came from; candle, volume and structure
+    must all pass for the entry."""
+    b = bars[j]
+    rng = b.h - b.l
+    body_ok = rng > 0 and abs(b.c - b.o) >= BODY_SHARE * rng and ((b.c > b.o) if up else (b.c < b.o))
+    outer_ok = rng > 0 and ((b.c >= b.h - OUTER * rng) if up else (b.c <= b.l + OUTER * rng))
+    past = level is None or ((b.c > level) if up else (b.c < level))
+    vx = _vol_ratio(bars, j)
+    bs = buy_share(b)
+    ctrl = (bs >= CONTROL_SHARE) if up else (bs <= 1 - CONTROL_SHARE)
+    ev = [e for e in events if e["i"] <= j]
+    last = ev[-1] if ev else None
+    st_ok = bool(last and last["dir"] == ("UP" if up else "DOWN"))
+    checks = {
+        "pattern": bool(source and source != "levels"),
+        "level": level is not None,
+        "candle": bool(body_ok and outer_ok and past),
+        "volume": bool(vx is not None and vx >= VOL_X and ctrl),
+        "structure": st_ok,
+    }
+    return {**checks, "ok": checks["candle"] and checks["volume"] and checks["structure"], "volume_x": vx,
+            "buy_pct": round(bs * 100), "structure_event": (last["kind"] + " " + ("up" if last["dir"] == "UP" else "down")) if last else None}
+
 # ---------------------------------------------------------------- the whole reading, and the day's replay
 def _public(p: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in p.items() if not k.startswith("_")}
@@ -934,7 +1048,8 @@ def analyze(bars: Sequence[Bar], day: date, upto: int | None = None, ltp: float 
     return {"patterns": pats, "invalidated": dead[:5], "cpr": cp, "plans": plans, "key_levels": kl, "_found": found}
 
 
-def _track_step(s: dict[str, Any], b: Bar, plan: dict[str, Any], up: bool, events: list) -> None:
+def _track_step(s: dict[str, Any], b: Bar, plan: dict[str, Any], up: bool, events: list,
+                confirm: Callable[[], dict[str, Any]] | None = None) -> None:
     """One closed candle for one side. s: {status, entry, stop, t1, t2, since}; plan: the plan made on the candle before."""
     side = "LONG" if up else "SHORT"
     st = s["status"]
@@ -946,13 +1061,19 @@ def _track_step(s: dict[str, Any], b: Bar, plan: dict[str, Any], up: bool, event
             if (b.c >= plan["target_1"]) if up else (b.c <= plan["target_1"]):  # the close is already past T1: too late
                 events.append({"t": _iso(b), "side": side, "event": "MISSED", "price": b.c, "entry": e})
                 return
+            cf = confirm() if confirm else None
+            if cf is not None and not cf["ok"]:  # candle, volume and structure must all agree
+                events.append({"t": _iso(b), "side": side, "event": "NOT_CONFIRMED", "price": b.c, "entry": e, "checks": cf})
+                return
             sg = 1 if up else -1  # T1 30-40 points from the FILL (the trigger close), T2 at least 10 past it
             d1 = min(T1_MAX_PTS, max(T1_MIN_PTS, (plan["target_1"] - b.c) * sg))
             t1 = b.c + sg * d1
             t2 = plan["target_2"] if (plan["target_2"] - t1) * sg >= 10 else b.c + sg * 2 * d1
             s.update(status=f"{side}_ACTIVE", entry=e, fill=b.c, stop=plan["stop_loss"], t1=round(t1, 1), t2=round(t2, 1),
                      since=_iso(b), source=plan.get("source"))
-            events.append({"t": _iso(b), "side": side, "event": f"{side}_ACTIVE", "price": b.c, "entry": e, "t1": round(t1, 1), "t2": round(t2, 1)})
+            events.append({"t": _iso(b), "side": side, "event": f"{side}_ACTIVE", "price": b.c, "entry": e, "t1": round(t1, 1), "t2": round(t2, 1),
+                           "checks": cf})
+            s["checks"] = cf
         return
     hit_stop = (b.l <= s["stop"]) if up else (b.h >= s["stop"])
     hit1 = (b.h >= s["t1"]) if up else (b.l <= s["t1"])
@@ -980,17 +1101,21 @@ def replay(bars: Sequence[Bar], day: date, basis: str = "PRIOR_DAY", ltp: float 
     idx = [i for i, b in enumerate(bars) if _day(b) == day]
     states = {"long": {"status": "WAITING_TRIGGER"}, "short": {"status": "WAITING_TRIGGER"}}
     events: list[dict[str, Any]] = []
+    sev = structure_events(bars, piv)
     for j in idx:
         if j == 0:
             continue
         prev = analyze(bars, day, j - 1, None, basis, atrs, [p for p in piv if p.i + K <= j - 1])["plans"]
-        _track_step(states["long"], bars[j], prev["long"], True, events)
-        _track_step(states["short"], bars[j], prev["short"], False, events)
+        for side, up in (("long", True), ("short", False)):
+            pl = prev[side]
+            _track_step(states[side], bars[j], pl, up, events,
+                        lambda pl=pl, up=up, j=j: confirm_entry(bars, j, up, pl.get("entry"), sev, pl.get("source")))
     last = analyze(bars, day, len(bars) - 1, ltp, basis, atrs, piv)
     lo_i = max(0, len(bars) - 1 - LOOKBACK)
     sweeps = detect_sweeps(bars, atrs, day, len(bars) - 1, piv) if idx else []
     return {"patterns": [_public(p) for p in last["patterns"]], "invalidated": [_public(p) for p in last["invalidated"]],
             "cpr": last["cpr"], "plans": last["plans"], "key_levels": last["key_levels"], "sweeps": sweeps,
+            "structure": [e for e in sev if e["i"] >= lo_i], "volume": volume_control(bars, len(bars) - 1),
             "track": {"long": states["long"], "short": states["short"], "events": events},
             "swings": [{"t": _iso(bars[p.i]), "kind": "high" if p.kind == "H" else "low", "label": p.label, "price": p.price}
                        for p in piv if p.i >= lo_i]}

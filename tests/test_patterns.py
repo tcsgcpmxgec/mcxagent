@@ -232,11 +232,83 @@ class NewPatterns(unittest.TestCase):
         self.assertEqual(r["bias"], "BULLISH")   # neutral until it broke up
 
     def test_all_live_patterns_kept(self):
-        found = [{"pattern_name": "Double Top", "_first_i": 0, "_last_i": 10, "confidence": 0.6, "status": "FORMING"},
-                 {"pattern_name": "Double Top", "_first_i": 20, "_last_i": 30, "confidence": 0.6, "status": "FORMING"},
-                 {"pattern_name": "Double Top", "_first_i": 25, "_last_i": 32, "confidence": 0.5, "status": "FORMING"}]
+        v = lambda *ts: [{"t": f"T{t}", "price": 1.0} for t in ts]  # noqa: E731
+        found = [{"pattern_name": "Double Top", "_first_i": 0, "_last_i": 10, "confidence": 0.6, "status": "FORMING", "bias": "BEARISH", "vertices": v(0, 5, 10)},
+                 {"pattern_name": "Double Top", "_first_i": 20, "_last_i": 30, "confidence": 0.6, "status": "FORMING", "bias": "BEARISH", "vertices": v(20, 25, 30)},
+                 {"pattern_name": "Double Top", "_first_i": 25, "_last_i": 32, "confidence": 0.5, "status": "FORMING", "bias": "BEARISH", "vertices": v(25, 28, 32)}]
         live, _ = pt.active_patterns(found, 40)
         self.assertEqual(sorted(p["_last_i"] for p in live), [10, 32])  # two apart in time both kept; the overlap merged
+
+
+class Conflicts(unittest.TestCase):
+    @staticmethod
+    def p(name, bias, status, first, last, verts, conf=0.6):
+        return {"pattern_name": name, "bias": bias, "status": status, "_first_i": first, "_last_i": last, "confidence": conf,
+                "vertices": [{"t": f"T{t}", "price": 1.0} for t in verts]}
+
+    def test_same_swings_keep_the_fuller_shape(self):
+        dt = self.p("Double Top", "BEARISH", "FORMING", 0, 10, (0, 5, 10))
+        vt = self.p("V-Top", "BEARISH", "BREAKOUT_CONFIRMED", 5, 10, (5, 10), conf=0.9)
+        self.assertEqual([x["pattern_name"] for x in pt.resolve_conflicts([vt, dt])], ["Double Top"])
+
+    def test_opposite_live_patterns_keep_one(self):
+        a = self.p("Bull Flag", "BULLISH", "BREAKOUT_CONFIRMED", 0, 10, (0, 4))
+        b = self.p("Double Top", "BEARISH", "FORMING", 2, 12, (2, 7, 12))
+        kept = pt.resolve_conflicts([a, b])
+        self.assertEqual(len(kept), 1)
+
+    def test_finished_pattern_does_not_block_a_new_one(self):
+        old = self.p("V-Bottom", "BULLISH", "TARGET_REACHED", 0, 6, (0, 6))
+        new = self.p("Double Top", "BEARISH", "FORMING", 4, 14, (4, 9, 14))
+        self.assertEqual(len(pt.resolve_conflicts([old, new])), 2)
+
+    def test_real_day_has_no_conflicts_left(self):
+        bars = from_rows(json.load(open(os.path.join(HERE, "data_crude_15m_2026-11-13_17.json"))), 15)
+        pats = pt.analyze(bars, date(2026, 11, 17))["patterns"]
+        for i, x in enumerate(pats):
+            for y in pats[i + 1:]:
+                self.assertFalse(pt._conflict(x, y), (x["pattern_name"], y["pattern_name"]))
+
+
+class StructureAndVolume(unittest.TestCase):
+    def test_bos_and_choch(self):
+        # up: HH / HL, then a lower low (CHoCH down), then a break of the next swing low (BOS down)
+        bars = zig([1000, 1100, 1050, 1150, 1080, 1120, 1000, 1060, 950], n=4)
+        ev = pt.structure_events(bars, pt.fractal_swings(bars))
+        kinds = [(e["kind"], e["dir"]) for e in ev]
+        self.assertIn(("BOS", "UP"), kinds)
+        i = kinds.index(("CHoCH", "DOWN"))
+        self.assertIn(("BOS", "DOWN"), kinds[i + 1:])
+        self.assertTrue(all(e["level"] for e in ev))
+
+    def test_volume_control(self):
+        t = datetime(2026, 11, 20, 10, 0, tzinfo=IST_TZ)
+        up = [Bar(t + timedelta(minutes=15 * i), 100, 110, 99, 109, 15, 100.0) for i in range(10)]
+        self.assertEqual(pt.volume_control(up, 9)["control"], "BUYERS")
+        dn = [Bar(t + timedelta(minutes=15 * i), 110, 111, 100, 101, 15, 100.0) for i in range(10)]
+        self.assertEqual(pt.volume_control(dn, 9)["control"], "SELLERS")
+        self.assertEqual(pt.volume_control([Bar(t, 1, 2, 0, 1, 15)], 0)["control"], "NO VOLUME")
+
+    def test_entry_checklist(self):
+        t = datetime(2026, 11, 20, 10, 0, tzinfo=IST_TZ)
+        bars = [Bar(t + timedelta(minutes=15 * i), 100, 103, 97, 101, 15, 100.0) for i in range(21)]
+        strong = Bar(t + timedelta(minutes=15 * 21), 101, 112, 100, 111, 15, 200.0)      # big green, close at the high, 2x volume
+        weak = Bar(t + timedelta(minutes=15 * 21), 101, 112, 100, 103, 15, 200.0)        # long upper wick
+        thin = Bar(t + timedelta(minutes=15 * 21), 101, 112, 100, 111, 15, 80.0)         # no volume
+        up_ev = [{"i": 5, "dir": "UP", "kind": "BOS"}]
+        c = pt.confirm_entry(bars + [strong], 21, True, 105.0, up_ev, "levels")
+        self.assertTrue(c["ok"] and c["candle"] and c["volume"] and c["structure"])
+        self.assertFalse(c["pattern"])
+        self.assertFalse(pt.confirm_entry(bars + [weak], 21, True, 105.0, up_ev)["candle"])
+        self.assertFalse(pt.confirm_entry(bars + [thin], 21, True, 105.0, up_ev)["volume"])
+        self.assertFalse(pt.confirm_entry(bars + [strong], 21, True, 105.0, [{"i": 5, "dir": "DOWN", "kind": "CHoCH"}])["structure"])
+
+    def test_unconfirmed_trigger_is_not_entered(self):
+        s, ev = {"status": "WAITING_TRIGGER"}, []
+        b = Bar(datetime(2026, 11, 20, 10, 0, tzinfo=IST_TZ), 98, 103, 97, 102, 15)
+        plan = {"entry": 100.0, "stop_loss": 80.0, "target_1": 135.0, "target_2": 150.0}
+        pt._track_step(s, b, plan, True, ev, lambda: {"ok": False, "candle": True, "volume": False, "structure": True})
+        self.assertEqual((s["status"], ev[0]["event"]), ("WAITING_TRIGGER", "NOT_CONFIRMED"))
 
 
 class Levels(unittest.TestCase):
@@ -340,7 +412,7 @@ class RealCandles(unittest.TestCase):
         if S.get("entry"):
             self.assertTrue(S["stop_loss"] > S["entry"] > S["target_1"] > S["target_2"])
         for e in r["track"]["events"]:
-            self.assertIn(e["event"], ("LONG_ACTIVE", "SHORT_ACTIVE", "T1_HIT", "T2_HIT", "STOPPED_OUT", "MISSED"))
+            self.assertIn(e["event"], ("LONG_ACTIVE", "SHORT_ACTIVE", "T1_HIT", "T2_HIT", "STOPPED_OUT", "MISSED", "NOT_CONFIRMED"))
 
     def test_empty(self):
         self.assertEqual(pt.replay([], DAY)["patterns"], [])

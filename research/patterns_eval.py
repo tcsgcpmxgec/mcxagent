@@ -133,6 +133,7 @@ def pattern_stats(bars: list[Bar], days: set[date], tf: int) -> list[dict[str, A
 
 # ------------------------------------------------------------ 2. plans
 SWEEPS: list[dict[str, Any]] = []   # filled by plan_trades (one replay per day gives both)
+NOTCONF: list[dict[str, Any]] = []  # triggers the candle / volume / structure checks turned down
 
 
 def plan_trades(bars: list[Bar], days: list[date], basis: str = "PRIOR_DAY") -> list[dict[str, Any]]:
@@ -152,6 +153,7 @@ def plan_trades(bars: list[Bar], days: list[date], basis: str = "PRIOR_DAY") -> 
         for x in r.get("sweeps") or []:
             SWEEPS.append(dict(x, day=str(day)))
         open_by_side: dict[str, dict[str, Any]] = {}
+        NOTCONF.extend(e for e in r["track"]["events"] if e["event"] == "NOT_CONFIRMED")
         for e in r["track"]["events"]:
             s = e["side"]
             if e["event"].endswith("_ACTIVE"):
@@ -242,7 +244,7 @@ def run(nov: str, dec: str, start: date) -> dict[str, Any]:
         report["segments"].append({"name": name, "days": len(days), "from": str(days[0]), "to": str(days[-1])})
     for tf in (5, 15, 60):
         pats, trades = [], []
-        SWEEPS.clear()
+        SWEEPS.clear(); NOTCONF.clear()
         for name, rows, days in segs:
             bars = _bars5(rows) if tf == 5 else resample_v(rows, tf)
             pats += pattern_stats(bars, set(days), tf)
@@ -263,7 +265,8 @@ def run(nov: str, dec: str, start: date) -> dict[str, Any]:
                                "pattern_list": pats,
                                "plans": {"all": score_trades(trades), "long": score_trades(long_t), "short": score_trades(short_t)},
                                "plans_by_day": dict(Counter(t["day"] for t in trades)),
-                               "sweeps": score_sweeps(list(SWEEPS))}
+                               "sweeps": score_sweeps(list(SWEEPS)),
+                               "not_confirmed": {"n": len(NOTCONF), "failed": dict(Counter(k for e in NOTCONF for k in ("candle", "volume", "structure") if not e["checks"][k]))}}
         print(f"tf {tf}: {len(pats)} patterns, {len(trades)} plan trades", flush=True)
     return report
 
