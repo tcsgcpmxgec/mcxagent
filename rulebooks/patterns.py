@@ -6,16 +6,24 @@ Pure functions on candles (cmv.bars.Bar); the caller fetches the candles (Kite) 
 Swings    2-candle fractals (k=2) on CLOSED candles, labelled HH / LH / HL / LL against the previous swing of the same kind.
           The forming candle never confirms a swing (no repainting); it only gives the live price.
 Patterns  found on the alternating swing list (high, low, high, ...), every size measured in the candle size's ATR(14):
-          double top / bottom, head & shoulders and inverse, V-bottom, bull / bear flag, ascending / descending /
-          symmetrical triangle, rising / falling wedge, cup & handle.
+          double / triple top and bottom, head & shoulders and inverse, V-bottom / V-top, bull / bear flag and pennant,
+          ascending / descending / symmetrical triangle, rising / falling wedge, rectangle, rising / falling channel,
+          broadening formation, cup & handle, rounding top. Every live pattern is kept (one per name and time span).
           status FORMING -> BREAKOUT_CONFIRMED (a candle CLOSES past the neckline / boundary) -> TARGET_REACHED
           (T1 touched); INVALIDATED when a candle closes past the invalidation price.
           Measured targets: T1 = breakout level +/- 1.0 x pattern height, T2 = +/- 1.618 x height.
 CPR       prior session CPR (from the previous trading day's H/L/C) and live session CPR (from the running H/L/C of the
           day shown; at the close it is the next session's CPR). Width NARROW / NORMAL / WIDE against the median width of
           up to 10 earlier sessions; price ABOVE / INSIDE / BELOW each CPR.
+Levels    PDH / PDL / PDC, floor pivots R1 R2 S1 S2, previous week high / low and weekly CPR (when that week is in the
+          candles), this week's high / low, virgin CPR, VWAP, prior-session POC / VAH / VAL, today's finished session
+          ranges (India / Europe), round numbers (every 50), equal highs / lows; all join the plans' support / resistance.
+Sweeps    failed breakout / liquidity sweep: a wick past a clear level (PDH, PDL, swing, week extreme, CPR band, pivot,
+          round 100, equal highs / lows) by a little, then a close back inside within 1-3 candles; five signs scored;
+          reversal trade at that close, stop 1 point past the sweep's extreme, T1 30-40 points, T2 PP / mid-range.
 Plans     LONG: a candle close above the immediate resistance (or a forming bullish pattern's neckline) -> entry;
-          SHORT mirror. Stop / targets from the pattern when one is used, else from the levels, else 1R / 2R.
+          SHORT mirror. Stop from the pattern or the levels. T1 = a level 30-40 points away (else 35 points), set again
+          from the fill on the trigger; T2 = the next level at least 10 points past T1 (else twice T1's distance).
 Tracking  replay of the day candle by candle: WAITING_TRIGGER -> LONG_ACTIVE / SHORT_ACTIVE (trigger close) ->
           T1_HIT -> T2_HIT, or STOPPED_OUT (stop first when a candle touches both). Levels freeze on the trigger.
           A trigger candle that already closes past T1 (a gap) is MISSED, not entered.
@@ -39,7 +47,9 @@ K = 2                 # fractal half-width
 LOOKBACK = 150        # candles the patterns are searched in
 RECENT = 80           # a pattern's last swing must be inside the last RECENT candles
 T1_X, T2_X = 1.0, 1.618
-MIN_GAP_ATR = 0.5     # plan stop / targets at least 0.5 ATR from the entry
+MIN_GAP_ATR = 0.5     # plan stop at least 0.5 ATR from the entry
+T1_MIN_PTS, T1_MAX_PTS, T1_DEFAULT_PTS = 30.0, 40.0, 35.0   # owner 28 Nov: take T1 30-40 points
+ROUND_STEP = 50
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,7 +185,7 @@ def _pattern(bars: Sequence[Bar], name: str, bias: str, conf: float, verts: Sequ
             "vertices": [{"t": _iso(bars[i]), "price": _r(p)} for i, p in verts],
             "boundary_line": line, "lower_line": low_line,
             "breakout_t": _iso(bars[st["break_i"]]) if broke else None, "t2_hit": bool(st.get("t2_hit")),
-            "_last_i": max(i for i, _ in verts), "_up": up}
+            "_last_i": max(i for i, _ in verts), "_first_i": min(i for i, _ in verts), "_up": up}
 
 
 def _flat(v: float) -> Callable[[int], float]:
@@ -224,6 +234,18 @@ def detect_patterns(bars: Sequence[Bar], atrs: Sequence[float], upto: int | None
                         conf = 0.35 + 0.25 * (1 - diff / at) + 0.2 * min(1, rounded / 6) + 0.1 * min(1, cdepth / (5 * at))
                         out.append(_pattern(bars, "Cup & Handle", "BULLISH", conf, [(a.i, a.price), (m.i, m.price), (b.i, b.price)],
                                             st, _flat(rim), a.i, None, cdepth, handle_floor, end))
+            if a.kind == "L":  # rounding top: the cup upside down, a slow rounded top between two similar lows
+                span, rdepth, diff = b.i - a.i, m.price - max(a.price, b.price), abs(a.price - b.price)
+                if diff <= 1.0 * at and rdepth >= 2.5 * at and span >= 12 and 0.25 <= (m.i - a.i) / span <= 0.75:
+                    roof = m.price - 0.3 * rdepth
+                    rounded = sum(1 for x in bars[a.i:b.i + 1] if x.h >= roof)
+                    if rounded >= 3:
+                        rim = min(a.price, b.price)
+                        ceil = b.price + 0.5 * rdepth
+                        st = _evaluate(bars, b.i + 1, end, False, _flat(rim), None, rdepth, ceil)
+                        conf = 0.35 + 0.25 * (1 - diff / at) + 0.2 * min(1, rounded / 6) + 0.1 * min(1, rdepth / (5 * at))
+                        out.append(_pattern(bars, "Rounding Top", "BEARISH", conf, [(a.i, a.price), (m.i, m.price), (b.i, b.price)],
+                                            st, _flat(rim), a.i, None, rdepth, ceil, end))
             if a.kind == "L" and b.i - a.i >= 4:
                 diff, depth = abs(a.price - b.price), m.price - max(a.price, b.price)
                 if diff <= 0.5 * at and depth >= 1.5 * at and b.i - a.i <= 60:
@@ -254,6 +276,39 @@ def detect_patterns(bars: Sequence[Bar], atrs: Sequence[float], upto: int | None
                     conf = 0.45 + 0.25 * (1 - abs(s1.price - s2.price) / at) + 0.2 * min(1, h / (4 * at))
                     out.append(_pattern(bars, "Inverse Head & Shoulders", "BULLISH", conf,
                                         [(x.i, x.price) for x in (s1, n1, hd, n2, s2)], st, neck, n1.i, None, h, s2.price, end))
+        # ---- triple top / bottom: three highs (lows) within 0.5 ATR, the neckline at the lower (higher) of the two lows
+        if q >= 4:
+            w = P[q - 4:q + 1]
+            at = A(w[4].i)
+            tops = [w[0].price, w[2].price, w[4].price]
+            if w[0].kind == "H" and max(tops) - min(tops) <= 0.5 * at:
+                neck = min(w[1].price, w[3].price)
+                h = sum(tops) / 3 - neck
+                if h >= 1.5 * at:
+                    st = _evaluate(bars, w[4].i + 1, end, False, _flat(neck), None, h, max(tops))
+                    conf = 0.5 + 0.25 * (1 - (max(tops) - min(tops)) / (0.5 * at)) + 0.15 * min(1, h / (4 * at))
+                    out.append(_pattern(bars, "Triple Top", "BEARISH", conf, [(x.i, x.price) for x in w], st, _flat(neck),
+                                        w[0].i, None, h, max(tops), end))
+            if w[0].kind == "L" and max(tops) - min(tops) <= 0.5 * at:
+                neck = max(w[1].price, w[3].price)
+                h = neck - sum(tops) / 3
+                if h >= 1.5 * at:
+                    st = _evaluate(bars, w[4].i + 1, end, True, _flat(neck), None, h, min(tops))
+                    conf = 0.5 + 0.25 * (1 - (max(tops) - min(tops)) / (0.5 * at)) + 0.15 * min(1, h / (4 * at))
+                    out.append(_pattern(bars, "Triple Bottom", "BULLISH", conf, [(x.i, x.price) for x in w], st, _flat(neck),
+                                        w[0].i, None, h, min(tops), end))
+        # ---- V-top: a fast rally of >= 3 ATR, then a fast drop back over 38.2 % of it (mirror of the V-bottom)
+        if q >= 1 and P[q - 1].kind == "L" and p.kind == "H":
+            l0, h1 = P[q - 1], p
+            at, rise = A(h1.i), h1.price - l0.price
+            if rise >= 3 * at and h1.i - l0.i <= 10:
+                stop_j = min(end, h1.i + 10)
+                if min(x.l for x in bars[h1.i:stop_j + 1]) <= h1.price - 0.382 * rise:
+                    trig = h1.price - 0.618 * rise
+                    st = _evaluate(bars, h1.i + 1, end, False, _flat(trig), None, 0.382 * rise / T1_X, h1.price)
+                    conf = 0.4 + 0.3 * min(1, rise / (6 * at)) + 0.2 * (1 - (h1.i - l0.i) / 10)
+                    out.append(_pattern(bars, "V-Top", "BEARISH", conf, [(l0.i, l0.price), (h1.i, h1.price)],
+                                        st, _flat(trig), h1.i, None, 0.382 * rise / T1_X, h1.price, end))
         # ---- V-bottom: a fast drop of >= 3 ATR, then a fast rally back over 38.2 % of it
         if q >= 1 and P[q - 1].kind == "H" and p.kind == "L":
             h0, l1 = P[q - 1], p
@@ -275,10 +330,10 @@ def detect_patterns(bars: Sequence[Bar], atrs: Sequence[float], upto: int | None
             if pole >= 3 * at and t.i - o.i <= 10:
                 f = _flag(bars, t.i, end, bull, pole, at)
                 if f:
-                    up_l, lo_l, st, last = f
+                    up_l, lo_l, st, last, kind = f
                     conf = 0.4 + 0.3 * min(1, pole / (6 * at)) + 0.2 * min(1, (last - t.i) / 6)
                     inv = t.price - 0.5 * pole if bull else t.price + 0.5 * pole
-                    out.append(_pattern(bars, "Bull Flag" if bull else "Bear Flag", "BULLISH" if bull else "BEARISH", conf,
+                    out.append(_pattern(bars, ("Bull " if bull else "Bear ") + kind, "BULLISH" if bull else "BEARISH", conf,
                                         [(o.i, o.price), (t.i, t.price)], st, up_l if bull else lo_l, t.i,
                                         lo_l if bull else up_l, pole, inv, end))
     # ---- triangles and wedges on the last 4..6 alternating swings ending at each swing
@@ -287,7 +342,7 @@ def detect_patterns(bars: Sequence[Bar], atrs: Sequence[float], upto: int | None
         for w in (6, 5, 4):
             if q - w + 1 < 0:
                 continue
-            r = _converging(bars, P[q - w + 1:q + 1], atrs, end)
+            r = _converging(bars, P[q - w + 1:q + 1], atrs, end) or _parallel(bars, P[q - w + 1:q + 1], atrs, end)
             if r:
                 best = r
                 break
@@ -297,7 +352,8 @@ def detect_patterns(bars: Sequence[Bar], atrs: Sequence[float], upto: int | None
 
 
 def _flag(bars: Sequence[Bar], ti: int, end: int, bull: bool, pole: float, at: float):
-    """The flag channel after the pole top `ti`; returns (upper, lower, state, last index of the channel) or None."""
+    """The flag channel after the pole top `ti`; returns (upper, lower, state, last index, "Flag" / "Pennant") or None.
+    A pennant is the same drift with the two lines closing in (highs falling, lows rising)."""
     tip = bars[ti].h if bull else bars[ti].l
     best = None
     for e in range(ti + 3, min(end, ti + 20) + 1):
@@ -308,6 +364,7 @@ def _flag(bars: Sequence[Bar], ti: int, end: int, bull: bool, pole: float, at: f
         lo_l = lambda j, a=a_l, s=s_l: a + s * j  # noqa: E731
         width = max(x.h for x in win) - min(x.l for x in win)
         drift_ok = s_h <= 0.05 * at if bull else s_l >= -0.05 * at
+        kind = "Pennant" if s_h < -0.03 * at and s_l > 0.03 * at and len(win) >= 4 else "Flag"
         retrace = (tip - min(x.l for x in win)) if bull else (max(x.h for x in win) - tip)
         if not drift_ok or retrace > 0.5 * pole or width > 0.6 * pole:
             break
@@ -328,8 +385,8 @@ def _flag(bars: Sequence[Bar], ti: int, end: int, bull: bool, pole: float, at: f
                         break
                 if st["status"] == "TARGET_REACHED" and ((bull and b.h >= st["t2"]) or (not bull and b.l <= st["t2"])):
                     st["t2_hit"] = True
-            return up_l, lo_l, st, e
-        best = (up_l, lo_l, {"status": "FORMING", "break_i": None, "up": bull}, e)
+            return up_l, lo_l, st, e, kind
+        best = (up_l, lo_l, {"status": "FORMING", "break_i": None, "up": bull}, e, kind)
     if best and best[3] == end:   # still inside the channel on the last closed candle
         return best
     if best and end < best[3] + 1:
@@ -377,17 +434,55 @@ def _converging(bars: Sequence[Bar], piv: Sequence[Pivot], atrs: Sequence[float]
     return _pattern(bars, name, bias, conf, [(p.i, p.price) for p in piv], st, up, i0, lo, w0, inval_now, end)
 
 
+def _parallel(bars: Sequence[Bar], piv: Sequence[Pivot], atrs: Sequence[float], end: int) -> dict[str, Any] | None:
+    """Rectangle (both lines flat), rising / falling channel (parallel, both sloped), broadening (lines spreading)."""
+    hs = [(p.i, p.price) for p in piv if p.kind == "H"]
+    ls = [(p.i, p.price) for p in piv if p.kind == "L"]
+    if len(hs) < 2 or len(ls) < 2:
+        return None
+    at = atrs[piv[-1].i] or 1.0
+    a_h, s_h = _fit(hs)
+    a_l, s_l = _fit(ls)
+    up = lambda j: a_h + s_h * j  # noqa: E731
+    lo = lambda j: a_l + s_l * j  # noqa: E731
+    if any(abs(pr - up(i)) > 0.35 * at for i, pr in hs) or any(abs(pr - lo(i)) > 0.35 * at for i, pr in ls):
+        return None
+    i0, i1 = piv[0].i, piv[-1].i
+    w0, w1 = up(i0) - lo(i0), up(i1) - lo(i1)
+    if w0 <= 0 or w1 <= 0:
+        return None
+    flat = 0.03 * at
+    if abs(s_h - s_l) <= 0.02 * at and 0.8 <= w1 / w0 <= 1.25 and min(w0, w1) >= 1.5 * at:
+        if abs(s_h) <= flat and abs(s_l) <= flat:
+            name = "Rectangle"
+        elif s_h > flat and s_l > flat:
+            name = "Rising Channel"
+        elif s_h < -flat and s_l < -flat:
+            name = "Falling Channel"
+        else:
+            return None
+        h = (w0 + w1) / 2
+    elif s_h > flat and s_l < -flat and w1 >= 1.25 * w0 and w1 >= 2 * at:
+        name, h = "Broadening Formation", w1
+    else:
+        return None
+    last_h, last_l = hs[-1][1], ls[-1][1]
+    st = _evaluate(bars, i1 + 1, end, None, up, lo, h, lambda u: last_l if u else last_h)
+    conf = 0.35 + 0.1 * min(3, len(hs) + len(ls) - 4) + 0.15 * min(1, h / (4 * at))
+    return _pattern(bars, name, "NEUTRAL", conf, [(p.i, p.price) for p in piv], st, up, i0, lo, h, last_l, end)
+
+
 def active_patterns(found: Sequence[dict[str, Any]], end: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """The latest pattern of each name inside the recent window (patterns, invalidated)."""
-    latest: dict[str, dict[str, Any]] = {}
-    for p in found:
-        if p["_last_i"] < end - RECENT:
+    """Every pattern inside the recent window; of two with the same name over overlapping candles the newer one
+    (then the more confident) is kept (patterns, invalidated)."""
+    cand = sorted((p for p in found if p["_last_i"] >= end - RECENT), key=lambda p: (-p["_last_i"], -p["confidence"]))
+    kept: list[dict[str, Any]] = []
+    for p in cand:
+        if any(q["pattern_name"] == p["pattern_name"] and p["_first_i"] <= q["_last_i"] and q["_first_i"] <= p["_last_i"] for q in kept):
             continue
-        old = latest.get(p["pattern_name"])
-        if old is None or p["_last_i"] > old["_last_i"] or (p["_last_i"] == old["_last_i"] and p["confidence"] > old["confidence"]):
-            latest[p["pattern_name"]] = p
+        kept.append(p)
     rank = {"BREAKOUT_CONFIRMED": 0, "FORMING": 1, "TARGET_REACHED": 2, "INVALIDATED": 3}
-    keep = sorted(latest.values(), key=lambda p: (rank[p["status"]], -p["confidence"], -p["_last_i"]))
+    keep = sorted(kept, key=lambda p: (rank[p["status"]], -p["confidence"], -p["_last_i"]))
     return [p for p in keep if p["status"] != "INVALIDATED"], [p for p in keep if p["status"] == "INVALIDATED"]
 
 
@@ -397,6 +492,11 @@ def cpr(h: float, l: float, c: float) -> dict[str, float]:
     tc = 2 * pp - bc
     tc, bc = max(tc, bc), min(tc, bc)
     return {"tc": tc, "pp": pp, "bc": bc, "ph": h, "pl": l, "width": tc - bc, "width_pct": (tc - bc) / pp * 100 if pp else 0.0}
+
+
+def floor_pivots(h: float, l: float, c: float) -> dict[str, float]:
+    p = (h + l + c) / 3
+    return {"r1": 2 * p - l, "s1": 2 * p - h, "r2": p + (h - l), "s2": p - (h - l)}
 
 
 def sessions(bars: Sequence[Bar]) -> list[dict[str, Any]]:
@@ -437,6 +537,14 @@ def cpr_levels(bars: Sequence[Bar], day: date, ltp: float | None) -> dict[str, A
         out.update({f"prev_{k}": round(c[k], 1) for k in ("tc", "pp", "bc", "ph", "pl")})
         out.update(prev_from_day=p["day"].isoformat(), prev_width_pct=round(c["width_pct"], 3),
                    prev_width_class=_width_class(c["width_pct"], widths), prev_position=_where(ltp, c))
+        fp = floor_pivots(p["h"], p["l"], p["c"])
+        out.update({f"prev_{k}": round(v, 1) for k, v in fp.items()})
+        if len(before) >= 2:  # today's CPR against yesterday's
+            o = before[-2]
+            oc = cpr(o["h"], o["l"], o["c"])
+            out["cpr_relation"] = ("HIGHER VALUE" if c["bc"] > oc["tc"] else "LOWER VALUE" if c["tc"] < oc["bc"]
+                                   else "OVERLAPPING HIGHER" if c["pp"] > oc["pp"] else "OVERLAPPING LOWER" if c["pp"] < oc["pp"] else "UNCHANGED")
+            out["older_pp"] = round(oc["pp"], 1)
     if today:
         c = cpr(today["h"], today["l"], today["c"])
         out.update({f"live_{k}": round(c[k], 1) for k in ("tc", "pp", "bc", "ph", "pl")})
@@ -446,9 +554,144 @@ def cpr_levels(bars: Sequence[Bar], day: date, ltp: float | None) -> dict[str, A
     return out
 
 
+
+# ---------------------------------------------------------------- key levels
+SESS = (("India", 9 * 60, 13 * 60 + 30), ("Europe", 13 * 60 + 30, 18 * 60 + 30), ("US", 18 * 60 + 30, 24 * 60))
+
+
+def _mins(b: Bar) -> int:
+    t = b.start.astimezone(IST_TZ)
+    return t.hour * 60 + t.minute
+
+
+def volume_profile(bs: Sequence[Bar], rows: int = 24, va: float = 0.70) -> dict[str, float] | None:
+    """POC / VAH / VAL: each candle's volume spread evenly over its high-low (as the dashboard's volume profile)."""
+    bs = [b for b in bs if b.v > 0]
+    if not bs:
+        return None
+    hi, lo = max(b.h for b in bs), min(b.l for b in bs)
+    if hi <= lo:
+        return None
+    step, vol = (hi - lo) / rows, [0.0] * rows
+    for b in bs:
+        r = b.h - b.l
+        if r <= 0:
+            vol[min(rows - 1, int((b.c - lo) / step))] += b.v
+            continue
+        for k in range(rows):
+            o = min(b.h, lo + (k + 1) * step) - max(b.l, lo + k * step)
+            if o > 0:
+                vol[k] += b.v * o / r
+    pk = max(range(rows), key=lambda k: vol[k])
+    a = z = pk
+    acc, tot = vol[pk], sum(vol)
+    while acc < va * tot and (a > 0 or z < rows - 1):
+        up = vol[z + 1] if z < rows - 1 else -1.0
+        dn = vol[a - 1] if a > 0 else -1.0
+        if up >= dn:
+            z += 1; acc += up
+        else:
+            a -= 1; acc += dn
+    return {"poc": lo + (pk + 0.5) * step, "vah": lo + (z + 1) * step, "val": lo + a * step}
+
+
+def _equal_levels(bars: Sequence[Bar], piv: Sequence[Pivot], end: int, at: float) -> list[dict[str, Any]]:
+    """Equal highs / lows: 2+ swing highs (lows) within max(3 pts, 0.15 ATR), not traded through since."""
+    tol = max(3.0, 0.15 * at)
+    recent = [x for x in piv if x.i + K <= end][-40:]
+    out = []
+    for kind, nm in (("H", "EQH"), ("L", "EQL")):
+        pts = sorted((x for x in recent if x.kind == kind), key=lambda x: x.price)
+        a = 0
+        while a < len(pts):
+            grp = [x for x in pts[a:] if x.price - pts[a].price <= tol]
+            if len(grp) >= 2:
+                lvl = max(g.price for g in grp) if kind == "H" else min(g.price for g in grp)
+                li = max(g.i for g in grp)
+                swept = any((b.h > lvl + tol) if kind == "H" else (b.l < lvl - tol) for b in bars[li + 1:end + 1])
+                if not swept:
+                    out.append({"price": round(lvl, 1), "name": f"{nm} x{len(grp)}", "htf": False, "group": "equal highs / lows"})
+            a += len(grp)
+    return out
+
+
+def key_levels(bars: Sequence[Bar], end: int, day: date, atrs: Sequence[float], piv: Sequence[Pivot],
+               ltp: float | None) -> list[dict[str, Any]]:
+    """The levels a trader marks for `day`, from the candles closed up to `end`. htf = prior day / week / pivot zone."""
+    at = atrs[end] or 1.0
+    upto = bars[:end + 1]
+    ss = sessions(upto)
+    before = [x for x in ss if x["day"] < day]
+    dayb = [b for b in upto if _day(b) == day]
+    out: list[dict[str, Any]] = []
+
+    def add(px: float | None, name: str, htf: bool, group: str) -> None:
+        if px is not None:
+            out.append({"price": round(px, 1), "name": name, "htf": htf, "group": group})
+    if before:
+        p = before[-1]
+        add(p["h"], "PDH", True, "prior day"); add(p["l"], "PDL", True, "prior day"); add(p["c"], "PDC", True, "prior day")
+        for k, v in floor_pivots(p["h"], p["l"], p["c"]).items():
+            add(v, k.upper(), True, "pivots")
+        pr = volume_profile([b for b in upto if _day(b) == p["day"]])
+        if pr:
+            add(pr["poc"], "prior POC", True, "volume"); add(pr["vah"], "prior VAH", False, "volume"); add(pr["val"], "prior VAL", False, "volume")
+    wk = lambda d: tuple(d.isocalendar()[:2])  # noqa: E731
+    this = wk(day)
+    older = [x for x in before if wk(x["day"]) < this]
+    if older:
+        w = [x for x in older if wk(x["day"]) == wk(older[-1]["day"])]
+        if len(w) >= 4:  # only when that week is (nearly) all in the candles
+            h, l, c = max(x["h"] for x in w), min(x["l"] for x in w), w[-1]["c"]
+            add(h, "PWH", True, "prior week"); add(l, "PWL", True, "prior week")
+            wc = cpr(h, l, c)
+            add(wc["tc"], "weekly TC", True, "weekly CPR"); add(wc["pp"], "weekly PP", True, "weekly CPR"); add(wc["bc"], "weekly BC", True, "weekly CPR")
+    tw = [x for x in before if wk(x["day"]) == this]
+    if tw:
+        add(max(x["h"] for x in tw), "week high", True, "this week"); add(min(x["l"] for x in tw), "week low", True, "this week")
+    for m in range(max(1, len(ss) - 7), len(ss)):  # virgin CPR: never traded into on its own day or since
+        if ss[m]["day"] >= day:
+            break
+        c0 = cpr(ss[m - 1]["h"], ss[m - 1]["l"], ss[m - 1]["c"])
+        if all(b.l > c0["tc"] or b.h < c0["bc"] for b in upto if _day(b) >= ss[m]["day"]):
+            add(c0["pp"], f"virgin CPR {ss[m]['day']:%d %b}", True, "virgin CPR")
+    if dayb:
+        vv = sum(b.v for b in dayb)
+        if vv > 0:
+            add(sum((b.h + b.l + b.c) / 3 * b.v for b in dayb) / vv, "VWAP", False, "today")
+        dp = volume_profile(dayb) if len(dayb) >= 4 else None
+        if dp:
+            add(dp["poc"], "developing POC", False, "today")
+        last_m = _mins(dayb[-1]) + dayb[-1].minutes
+        for nm, a, z in SESS[:2]:
+            if last_m >= z:
+                sb = [x for x in dayb if a <= _mins(x) < z]
+                if sb:
+                    add(max(x.h for x in sb), nm + " high", False, "session"); add(min(x.l for x in sb), nm + " low", False, "session")
+    if ltp is not None:
+        base = int(ltp // ROUND_STEP) * ROUND_STEP
+        for k in range(-4, 6):
+            v = base + k * ROUND_STEP
+            if abs(v - ltp) <= 4 * at:
+                add(v, f"round {v:,.0f}", v % 100 == 0, "round number")
+    out += _equal_levels(bars, piv, end, at)
+    return out
+
+
+def t1_t2(entry: float, up: bool, cands: Sequence[float]) -> tuple[float, float, str]:
+    """T1 = the nearest level 30-40 points away (else 35 points); T2 = the next level 10+ points past T1 (else 2x T1)."""
+    sg = 1 if up else -1
+    d = lambda x: (x - entry) * sg  # noqa: E731
+    c = sorted((x for x in cands if x is not None and d(x) > 0), key=d)
+    inside = [x for x in c if T1_MIN_PTS <= d(x) <= T1_MAX_PTS]
+    t1, a = (inside[0], "level") if inside else (entry + sg * T1_DEFAULT_PTS, f"{T1_DEFAULT_PTS:.0f} pts")
+    beyond = [x for x in c if d(x) >= d(t1) + 10]
+    t2, b = (beyond[0], "level") if beyond else (entry + sg * 2 * d(t1), "2x T1")
+    return t1, t2, f"T1 {a}, T2 {b}"
+
 # ---------------------------------------------------------------- trade plans
 def _levels(bars: Sequence[Bar], end: int, day: date, cp: dict[str, Any], basis: str, piv: Sequence[Pivot],
-            pats: Sequence[dict[str, Any]], at: float) -> list[tuple[float, str]]:
+            pats: Sequence[dict[str, Any]], at: float, kl: Sequence[dict[str, Any]] = ()) -> list[tuple[float, str]]:
     pre = "prev_" if basis == "PRIOR_DAY" else "live_"
     lv: list[tuple[float, str, int]] = []
     for k, nm in (("ph", "PH"), ("tc", "TC"), ("pp", "PP"), ("bc", "BC"), ("pl", "PL")):
@@ -462,6 +705,8 @@ def _levels(bars: Sequence[Bar], end: int, day: date, cp: dict[str, Any], basis:
     for p in pats:
         if p["status"] == "FORMING" and p["neckline_or_boundary"] is not None:
             lv.append((p["neckline_or_boundary"], p["pattern_name"] + " line", 0))
+    for x in kl:
+        lv.append((x["price"], x["name"], 1 if x["htf"] else (2 if x["group"] in ("today", "session") else 3)))
     lv.sort(key=lambda x: x[0])
     merged: list[tuple[float, str, int]] = []
     for x in lv:  # two levels within 0.25 ATR are one level; the higher priority (lower number) names it
@@ -474,11 +719,12 @@ def _levels(bars: Sequence[Bar], end: int, day: date, cp: dict[str, Any], basis:
 
 
 def trade_plans(bars: Sequence[Bar], atrs: Sequence[float], end: int, day: date, ltp: float, cp: dict[str, Any],
-                pats: Sequence[dict[str, Any]], piv: Sequence[Pivot], basis: str = "PRIOR_DAY") -> dict[str, Any]:
+                pats: Sequence[dict[str, Any]], piv: Sequence[Pivot], basis: str = "PRIOR_DAY",
+                kl: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
     if basis == "PRIOR_DAY" and cp.get("prev_pp") is None:
         basis = "SESSION"
     at = atrs[end] or 1.0
-    lv = _levels(bars, end, day, cp, basis, piv, pats, at)
+    lv = _levels(bars, end, day, cp, basis, piv, pats, at, kl)
     above = [x for x in lv if x[0] > ltp]
     below = [x for x in lv if x[0] < ltp][::-1]
     imm_r, imm_s = (above[0] if above else None), (below[0] if below else None)
@@ -497,11 +743,11 @@ def trade_plans(bars: Sequence[Bar], atrs: Sequence[float], end: int, day: date,
             out["supports"] = [{"price": p, "name": n} for p, n in below[:5]]
         if cand:
             p = cand[0]
-            entry, t1, t2, stop = p["neckline_or_boundary"], p["measured_target_1"], p["measured_target_2"], p["invalidation_price"]
+            entry, stop = p["neckline_or_boundary"], p["invalidation_price"]
             src = p["pattern_name"]
             if (up and stop >= entry) or (not up and stop <= entry):
                 stop = (entry - at) if up else (entry + at)
-            ts = "pattern"
+            t1, t2, ts = t1_t2(entry, up, [x[0] for x in lv] + [p["measured_target_1"], p["measured_target_2"]])
         else:
             src = "levels"
             ref = imm_r if up else imm_s
@@ -513,11 +759,7 @@ def trade_plans(bars: Sequence[Bar], atrs: Sequence[float], end: int, day: date,
             gap = MIN_GAP_ATR * at  # stop and targets at least this far from the entry
             back = [x[0] for x in (lv[::-1] if up else lv) if (x[0] <= entry - gap if up else x[0] >= entry + gap)]
             stop = back[0] if back else (entry - at if up else entry + at)
-            nxt = [x[0] for x in (above if up else below) if (x[0] >= entry + gap if up else x[0] <= entry - gap)]
-            risk = abs(entry - stop)
-            t1 = nxt[0] if nxt else entry + (1 if up else -1) * risk
-            t2 = nxt[1] if len(nxt) > 1 else t1 + (1 if up else -1) * risk
-            ts = "levels" if len(nxt) > 1 else ("levels + R" if nxt else "1R / 2R")
+            t1, t2, ts = t1_t2(entry, up, [x[0] for x in lv])
         risk = abs(entry - stop)
         out.update(entry=_r(entry), target_1=_r(t1), target_2=_r(t2), stop_loss=_r(stop), source=src, target_source=ts,
                    trigger=f"{'close above' if up else 'close below'} {entry:,.0f}",
@@ -528,6 +770,140 @@ def trade_plans(bars: Sequence[Bar], atrs: Sequence[float], end: int, day: date,
             "ltp": _r(ltp), "atr": _r(at), "levels": [{"price": p, "name": n} for p, n in lv],
             "long": plan(True), "short": plan(False)}
 
+
+
+# ---------------------------------------------------------------- failed breakout / liquidity sweep
+SWEEP_K = 6          # a "clear" swing for sweeps: the extreme of 6 candles each side
+SWEEP_MIN_SIGNS = 3  # the reversal trade needs 3 of the 5 signs; weaker sweeps are only flagged
+SWEEP_SIGNS = ("wick rejection", "weak follow-through", "failed to hold the break", "momentum fading", "into a prior-day / week / pivot zone")
+
+
+def detect_sweeps(bars: Sequence[Bar], atrs: Sequence[float], day: date, end: int, piv: Sequence[Pivot],
+                  basis_cpr: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Sweeps of `day` confirmed by candle `end`. A clear level (closes on one side of it for the 3 candles before) is
+    pierced by a wick of at most 1 ATR, and a candle closes back inside within 1-3 candles without any close more than
+    0.5 ATR past it. Levels watched: prior day / week, CPR, pivots, round 100s, equal highs / lows, the day's high / low
+    after its first hour, and clear swings (SWEEP_K). One sweep per side within 3 candles. The reversal trade (only with
+    SWEEP_MIN_SIGNS signs) is taken at that close and followed to `end` (out at the day's last close)."""
+    idx = [i for i, b in enumerate(bars) if _day(b) == day and i <= end]
+    if not idx or idx[0] < 4:
+        return []
+    last_day_i = max(i for i, b in enumerate(bars) if _day(b) == day)
+    first = idx[0]
+    static = [x for x in key_levels(bars, first - 1, day, atrs, [p for p in piv if p.i + K <= first - 1], bars[first - 1].c)
+              if x["htf"] or x["group"] in ("equal highs / lows",)]
+    cp = basis_cpr or cpr_levels(bars[:first], day, None)
+    for k, nm in (("prev_tc", "prior TC"), ("prev_bc", "prior BC"), ("prev_pp", "prior PP")):
+        if cp.get(k) is not None:
+            static.append({"price": cp[k], "name": nm, "htf": True, "group": "CPR"})
+    static = [x for x in static if x["group"] != "round number" or x["htf"]]  # round 100s only
+    htf_px = [x["price"] for x in static if x["htf"]]
+    major = fractal_swings(bars, k=SWEEP_K, upto=end)
+    first_hour = 60 // max(1, bars[first].minutes)
+    out: list[dict[str, Any]] = []
+    for j in idx:
+        if j - first < 1 and j < 4:
+            continue
+        A = atrs[j - 1] or 1.0
+        eps = max(1.0, 0.05 * A)
+        dayb = [b for b in bars[first:j] if True]
+        watch = list(static)
+        if len(dayb) >= first_hour:
+            watch += [{"price": max(b.h for b in dayb), "name": "day high", "htf": False, "group": "today"},
+                      {"price": min(b.l for b in dayb), "name": "day low", "htf": False, "group": "today"}]
+        for p in [x for x in major if x.i + SWEEP_K <= j - 1][-12:]:
+            watch.append({"price": p.price, "name": "swing " + ("high" if p.kind == "H" else "low"), "htf": False, "group": "swing"})
+        b = bars[j]
+        for up_side in (True, False):  # True: a poke above resistance (bull trap -> SHORT); False: below support
+            hit = []
+            for x in watch:
+                L = x["price"]
+                prior = bars[j - 3:j]
+                if up_side and all(q.c < L for q in prior) and L + eps < b.h <= L + A:
+                    hit.append(x)
+                if not up_side and all(q.c > L for q in prior) and L - A <= b.l < L - eps:
+                    hit.append(x)
+            if not hit:
+                continue
+            hit.sort(key=lambda x: (not x["htf"], -x["price"] if up_side else x["price"]))
+            lv = hit[0]
+            L = lv["price"]
+            if any(o["side"] == ("SHORT" if up_side else "LONG") and (j - o["_j"] <= 3 or (abs(o["level"] - L) <= 0.25 * A and j - o["_j"] <= 6)) for o in out):
+                continue
+            k = None
+            for m in range(j, min(j + 2, end) + 1):
+                c = bars[m].c
+                if (up_side and c > L + 0.5 * A) or (not up_side and c < L - 0.5 * A):
+                    break  # a real breakout, not a sweep
+                if (up_side and c < L) or (not up_side and c > L):
+                    k = m
+                    break
+            if k is None:
+                continue
+            seg = bars[j:k + 1]
+            ext_b = max(seg, key=lambda q: q.h) if up_side else min(seg, key=lambda q: q.l)
+            ext = ext_b.h if up_side else ext_b.l
+            rng = ext_b.h - ext_b.l
+            wick = (ext_b.h - max(ext_b.o, ext_b.c)) if up_side else (min(ext_b.o, ext_b.c) - ext_b.l)
+            bodies = [abs(q.c - q.o) for q in bars[max(0, j - 5):j]]
+            closes = [q.c for q in seg]
+            signs = {
+                SWEEP_SIGNS[0]: rng > 0 and wick >= 0.4 * rng,
+                SWEEP_SIGNS[1]: (max(closes) <= L + 0.3 * A) if up_side else (min(closes) >= L - 0.3 * A),
+                SWEEP_SIGNS[2]: any((q.c > L) if up_side else (q.c < L) for q in bars[j:k]),
+                SWEEP_SIGNS[3]: (bool(bodies) and abs(ext_b.c - ext_b.o) < 0.8 * sum(bodies) / len(bodies))
+                                or ((ext_b.c < (ext_b.h + ext_b.l) / 2) if up_side else (ext_b.c > (ext_b.h + ext_b.l) / 2)),
+                SWEEP_SIGNS[4]: lv["htf"] or any(abs(h - ext) <= 0.3 * A for h in htf_px),
+            }
+            n_signs = sum(1 for v in signs.values() if v)
+            entry = bars[k].c
+            stop = ext + 1 if up_side else ext - 1
+            down = up_side  # the trade goes against the poke
+            sg = -1 if down else 1
+            dk = [q for q in bars[first:k + 1]]
+            mid = (max(q.h for q in dk) + min(q.l for q in dk)) / 2
+            opp = min(q.l for q in dk) if down else max(q.h for q in dk)
+            t1, t2, ts = t1_t2(entry, not down, [x["price"] for x in watch] + [cp.get("prev_pp"), mid, opp])
+            for mag in (cp.get("prev_pp"), mid, opp):  # T2: the natural magnet, PP / mid-range / the other side
+                if mag is not None and (mag - t1) * sg >= 10:
+                    t2, ts = mag, ts.split(",")[0] + ", T2 PP / mid-range / other side"
+                    break
+            tr = {"status": "OPEN" if n_signs >= SWEEP_MIN_SIGNS else "NO TRADE", "t1_t": None, "t2_t": None, "out_t": None, "out_px": None}
+            for m in range(k + 1, (min(end, last_day_i) + 1) if n_signs >= SWEEP_MIN_SIGNS else 0):
+                q = bars[m]
+                if (q.h >= stop) if down else (q.l <= stop):
+                    tr.update(status="STOP", out_t=_iso(q), out_px=stop)
+                    break
+                if tr["t1_t"] is None and ((q.l <= t1) if down else (q.h >= t1)):
+                    tr["t1_t"] = _iso(q)
+                if (q.l <= t2) if down else (q.h >= t2):
+                    tr.update(status="T2", t2_t=_iso(q), out_t=_iso(q), out_px=t2)
+                    if tr["t1_t"] is None:
+                        tr["t1_t"] = _iso(q)
+                    break
+            if tr["status"] == "OPEN" and end >= last_day_i:
+                tr.update(status="T1, then close" if tr["t1_t"] else "CLOSE", out_t=_iso(bars[last_day_i]), out_px=bars[last_day_i].c)
+            if tr["status"] == "STOP" and tr["t1_t"]:
+                tr["status"] = "T1, then stop"
+            # all out at T1 (if touched before the stop), else the trade's own end
+            p1 = None
+            if tr["status"] == "NO TRADE":
+                pass
+            elif tr["t1_t"] and (tr["status"] != "STOP"):
+                p1 = abs(t1 - entry)
+            elif tr["out_px"] is not None:
+                p1 = (tr["out_px"] - entry) * sg
+            p2 = (tr["out_px"] - entry) * sg if tr["out_px"] is not None else None
+            out.append({"kind": "BULL TRAP" if up_side else "BEAR TRAP", "side": "SHORT" if up_side else "LONG",
+                        "level": round(L, 1), "level_name": lv["name"], "also": [x["name"] for x in hit[1:4]],
+                        "poke_t": _iso(b), "confirm_t": _iso(bars[k]), "extreme": round(ext, 1), "extreme_t": _iso(ext_b),
+                        "signs": [n for n, v in signs.items() if v], "n_signs": n_signs, "traded": n_signs >= SWEEP_MIN_SIGNS,
+                        "entry": round(entry, 1), "stop": round(stop, 1), "t1": round(t1, 1), "t2": round(t2, 1), "targets": ts,
+                        "risk_pts": round(abs(stop - entry), 1), **tr,
+                        "pts_t1": None if p1 is None else round(p1, 1), "pts_t2": None if p2 is None else round(p2, 1), "_j": j})
+    for o in out:
+        o.pop("_j", None)
+    return out
 
 # ---------------------------------------------------------------- the whole reading, and the day's replay
 def _public(p: dict[str, Any]) -> dict[str, Any]:
@@ -543,8 +919,9 @@ def analyze(bars: Sequence[Bar], day: date, upto: int | None = None, ltp: float 
     found = detect_patterns(bars, atrs, end, piv)
     pats, dead = active_patterns(found, end)
     cp = cpr_levels(bars[:end + 1], day, px)
-    plans = trade_plans(bars, atrs, end, day, px, cp, pats, piv, basis)
-    return {"patterns": pats, "invalidated": dead[:5], "cpr": cp, "plans": plans, "_found": found}
+    kl = key_levels(bars, end, day, atrs, [p for p in piv if p.i + K <= end], px)
+    plans = trade_plans(bars, atrs, end, day, px, cp, pats, piv, basis, kl)
+    return {"patterns": pats, "invalidated": dead[:5], "cpr": cp, "plans": plans, "key_levels": kl, "_found": found}
 
 
 def _track_step(s: dict[str, Any], b: Bar, plan: dict[str, Any], up: bool, events: list) -> None:
@@ -559,9 +936,13 @@ def _track_step(s: dict[str, Any], b: Bar, plan: dict[str, Any], up: bool, event
             if (b.c >= plan["target_1"]) if up else (b.c <= plan["target_1"]):  # the close is already past T1: too late
                 events.append({"t": _iso(b), "side": side, "event": "MISSED", "price": b.c, "entry": e})
                 return
-            s.update(status=f"{side}_ACTIVE", entry=e, stop=plan["stop_loss"], t1=plan["target_1"], t2=plan["target_2"],
+            sg = 1 if up else -1  # T1 30-40 points from the FILL (the trigger close), T2 at least 10 past it
+            d1 = min(T1_MAX_PTS, max(T1_MIN_PTS, (plan["target_1"] - b.c) * sg))
+            t1 = b.c + sg * d1
+            t2 = plan["target_2"] if (plan["target_2"] - t1) * sg >= 10 else b.c + sg * 2 * d1
+            s.update(status=f"{side}_ACTIVE", entry=e, fill=b.c, stop=plan["stop_loss"], t1=round(t1, 1), t2=round(t2, 1),
                      since=_iso(b), source=plan.get("source"))
-            events.append({"t": _iso(b), "side": side, "event": f"{side}_ACTIVE", "price": b.c, "entry": e})
+            events.append({"t": _iso(b), "side": side, "event": f"{side}_ACTIVE", "price": b.c, "entry": e, "t1": round(t1, 1), "t2": round(t2, 1)})
         return
     hit_stop = (b.l <= s["stop"]) if up else (b.h >= s["stop"])
     hit1 = (b.h >= s["t1"]) if up else (b.l <= s["t1"])
@@ -597,7 +978,9 @@ def replay(bars: Sequence[Bar], day: date, basis: str = "PRIOR_DAY", ltp: float 
         _track_step(states["short"], bars[j], prev["short"], False, events)
     last = analyze(bars, day, len(bars) - 1, ltp, basis, atrs, piv)
     lo_i = max(0, len(bars) - 1 - LOOKBACK)
+    sweeps = detect_sweeps(bars, atrs, day, len(bars) - 1, piv) if idx else []
     return {"patterns": [_public(p) for p in last["patterns"]], "invalidated": [_public(p) for p in last["invalidated"]],
-            "cpr": last["cpr"], "plans": last["plans"], "track": {"long": states["long"], "short": states["short"], "events": events},
+            "cpr": last["cpr"], "plans": last["plans"], "key_levels": last["key_levels"], "sweeps": sweeps,
+            "track": {"long": states["long"], "short": states["short"], "events": events},
             "swings": [{"t": _iso(bars[p.i]), "kind": "high" if p.kind == "H" else "low", "label": p.label, "price": p.price}
                        for p in piv if p.i >= lo_i]}

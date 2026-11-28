@@ -863,9 +863,20 @@
         '<tr><td class="py-0.5 text-slate-400">price is</td><td class="text-right text-white">' + where(c.prev_tc, c.prev_bc) + '</td><td class="text-right text-white">' + where(c.live_tc, c.live_bc) + '</td></tr></tbody></table>' +
         '<div class="text-[11px] text-slate-500 mt-1">width class against the median of ' + (c.history_sessions || 0) + ' earlier sessions (narrow &lt; 0.6x, wide &gt; 1.4x)</div>';
       const ev = ((x.track || {}).events || []).slice(-8).reverse().map((e) => hm(e.t) + ' ' + e.side + ' ' + e.event + ' ' + p0(e.price)).join(' · ');
+      const sws = (x.sweeps || []).slice().reverse();  // failed breakouts / liquidity sweeps today, newest first
+      const swTab = '<div class="mt-2 text-xs font-bold text-white">Failed breakouts / liquidity sweeps today <span class="text-slate-500 font-normal">(trade only with 3+ of 5 signs; stop 1 pt past the wick; T1 30-40 pts)</span></div>' +
+        '<div class="overflow-auto"><table class="w-full text-[11px] font-mono"><thead class="text-slate-400 border-b border-slate-800"><tr><th class="text-left py-1">time</th><th class="text-left">sweep</th><th class="text-left">level</th><th class="text-right">wick</th><th class="text-right">signs</th><th class="text-right">in</th><th class="text-right">stop</th><th class="text-right">T1</th><th class="text-right">T2</th><th class="text-left pl-2">result</th><th class="text-right">pts</th></tr></thead><tbody>' +
+        (sws.length ? sws.map((w) => '<tr class="border-b border-slate-800/60"><td class="py-0.5">' + hm(w.confirm_t) + '</td><td class="' + (w.side === 'SHORT' ? 'text-rose-300' : 'text-emerald-300') + '">' + esc(w.kind) + '</td><td>' + esc(w.level_name) + ' ' + p0(w.level) +
+          '</td><td class="text-right">' + p0(w.extreme) + '</td><td class="text-right" title="' + esc((w.signs || []).join(', ')) + '">' + w.n_signs + '/5</td><td class="text-right">' + (w.traded ? p0(w.entry) : '--') + '</td><td class="text-right">' + (w.traded ? p0(w.stop) : '--') +
+          '</td><td class="text-right">' + (w.traded ? p0(w.t1) : '--') + '</td><td class="text-right">' + (w.traded ? p0(w.t2) : '--') + '</td><td class="pl-2">' + esc(w.traded ? w.status : 'flag only') + '</td><td class="text-right">' + (w.pts_t1 == null ? '--' : Math.round(w.pts_t1)) + '</td></tr>').join('')
+          : '<tr><td colspan="11" class="text-slate-500 py-1">None today.</td></tr>') + '</tbody></table></div>';
+      const kl = (x.key_levels || []).slice().sort((a, b) => a.price - b.price), kUp = kl.filter((k) => px != null && k.price > px).slice(0, 6), kDn = kl.filter((k) => px != null && k.price <= px).slice(-6).reverse();
+      const klTab = '<div class="mt-2 text-[11px] font-mono text-slate-300"><b class="text-white">Key levels</b> above: ' + (kUp.map((k) => esc(k.name) + ' ' + p0(k.price)).join(' · ') || '--') +
+        '<br><span class="invisible"><b>Key levels</b></span> below: ' + (kDn.map((k) => esc(k.name) + ' ' + p0(k.price)).join(' · ') || '--') +
+        (c.cpr_relation ? '<br>CPR today vs yesterday: <b class="text-white">' + esc(c.cpr_relation) + '</b> · R1 ' + p0(c.prev_r1) + ' · S1 ' + p0(c.prev_s1) + ' · R2 ' + p0(c.prev_r2) + ' · S2 ' + p0(c.prev_s2) : '') + '</div>';
       el.innerHTML = '<div class="rounded-lg border border-slate-700 bg-slate-900/60 p-3"><div class="text-sm font-bold text-white mb-1">Live pattern &amp; trade setup <span class="text-slate-500 font-normal text-xs">(' + tfN + ' candles)</span></div>' + banner + ptab +
         '<div class="grid grid-cols-1 md:grid-cols-3 gap-2">' + card('long') + card('short') + '<div class="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2">' + cprTab + '</div></div>' +
-        (ev ? '<div class="text-[11px] font-mono text-slate-400 mt-2">Today on this candle size (closed candles, newest first): ' + esc(ev) + '</div>' : '') + '</div>';
+        klTab + swTab + (ev ? '<div class="text-[11px] font-mono text-slate-400 mt-2">Today on this candle size (closed candles, newest first): ' + esc(ev) + '</div>' : '') + '</div>';
       const b = document.getElementById('pat-basis'); if (b) b.onclick = () => { PAT.basis = PAT.basis === 'PRIOR_DAY' ? 'SESSION' : 'PRIOR_DAY';
         try { localStorage.setItem('rb-pat-basis', PAT.basis); } catch (e) {} PAT.data = null; patPanel(); refreshRb(); };
     }
@@ -892,6 +903,9 @@
           const path = L.act ? [{ time: last.time, value: px }, { time: last.time + 4 * stp, value: L.lv.t1 }, { time: last.time + 8 * stp, value: L.lv.t2 }]
             : [{ time: last.time, value: px }, { time: last.time + 2 * stp, value: L.lv.entry }, { time: last.time + 6 * stp, value: L.lv.t1 }, { time: last.time + 9 * stp, value: L.lv.t2 }];
           ser(path, c + '99', true, 2); } });
+      (x.sweeps || []).forEach((w) => { const sh = w.side === 'SHORT';  // SWEEP badges at the wick, the trade at the close back inside
+        m.push({ time: rbT(w.extreme_t), position: sh ? 'aboveBar' : 'belowBar', color: w.traded ? (sh ? '#dc2626' : '#16a34a') : '#94a3b8', shape: 'circle', size: 0.7, text: 'SWEEP ' + w.level_name + ' ' + w.n_signs + '/5' });
+        if (w.traded) m.push({ time: rbT(w.confirm_t), position: sh ? 'aboveBar' : 'belowBar', color: sh ? '#dc2626' : '#16a34a', shape: sh ? 'arrowDown' : 'arrowUp', size: 0.8, text: (sh ? 'SELL ' : 'BUY ') + p0(w.entry) }); });
       const P0 = (x.plans || {}).long || {};
       if (P0.immediate_support != null) pl(P0.immediate_support, '#0f766e', 'support floor', 0, 3);
       if (P0.immediate_resistance != null) pl(P0.immediate_resistance, '#9a3412', 'imm resistance', 0, 1);

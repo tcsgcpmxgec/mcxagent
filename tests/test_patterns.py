@@ -161,42 +161,133 @@ class Plans(unittest.TestCase):
 
 
 class Tracking(unittest.TestCase):
-    PLAN = {"entry": 100.0, "stop_loss": 90.0, "target_1": 110.0, "target_2": 120.0, "source": "levels"}
+    PLAN = {"entry": 100.0, "stop_loss": 80.0, "target_1": 135.0, "target_2": 150.0, "source": "levels"}
     T = datetime(2026, 11, 20, 10, 0, tzinfo=IST_TZ)
 
     def bar(self, k, o, h, l, c):
         return Bar(self.T + timedelta(minutes=15 * k), o, h, l, c, 15)
 
-    def run_bars(self, bars, up=True):
+    def run_bars(self, bars, up=True, plan=None):
         s, ev = {"status": "WAITING_TRIGGER"}, []
         for b in bars:
-            pt._track_step(s, b, self.PLAN, up, ev)
+            pt._track_step(s, b, plan or self.PLAN, up, ev)
         return s, [e["event"] for e in ev]
 
     def test_trigger_t1_t2(self):
-        s, ev = self.run_bars([self.bar(0, 98, 103, 97, 102), self.bar(1, 102, 111, 101, 108), self.bar(2, 108, 121, 107, 119)])
+        s, ev = self.run_bars([self.bar(0, 98, 103, 97, 102), self.bar(1, 102, 136, 101, 130), self.bar(2, 130, 151, 129, 149)])
         self.assertEqual(ev, ["LONG_ACTIVE", "T1_HIT", "T2_HIT"])
+        self.assertEqual((s["fill"], s["t1"], s["t2"]), (102, 135, 150))  # T1 33 points from the fill
         self.assertEqual(s["status"], "T2_HIT")
+
+    def test_t1_set_again_from_the_fill_30_to_40(self):
+        plan = dict(self.PLAN, target_1=110.0, target_2=170.0)  # planned T1 only 10 points away
+        s, _ = self.run_bars([self.bar(0, 98, 103, 97, 102)], plan=plan)
+        self.assertEqual(s["t1"], 132.0)                          # moved out to 30 points from the 102 fill
+        plan = dict(self.PLAN, target_1=190.0, target_2=200.0)  # planned T1 88 points away
+        s, _ = self.run_bars([self.bar(0, 98, 103, 97, 102)], plan=plan)
+        self.assertEqual(s["t1"], 142.0)                          # capped at 40 points
 
     def test_close_on_entry_is_not_a_trigger(self):
         s, ev = self.run_bars([self.bar(0, 98, 103, 97, 100)])
         self.assertEqual((s["status"], ev), ("WAITING_TRIGGER", []))
 
     def test_stop_first_when_one_candle_touches_both(self):
-        s, ev = self.run_bars([self.bar(0, 98, 103, 97, 102), self.bar(1, 102, 115, 89, 95)])
+        s, ev = self.run_bars([self.bar(0, 98, 103, 97, 102), self.bar(1, 102, 140, 79, 95)])
         self.assertEqual(ev, ["LONG_ACTIVE", "STOPPED_OUT"])
 
     def test_gap_past_t1_is_missed(self):
-        s, ev = self.run_bars([self.bar(0, 109, 113, 108, 112)])
+        s, ev = self.run_bars([self.bar(0, 130, 137, 129, 136)])
         self.assertEqual((s["status"], ev), ("WAITING_TRIGGER", ["MISSED"]))
 
     def test_short_side_and_reset_after_stop(self):
-        plan = {"entry": 100.0, "stop_loss": 110.0, "target_1": 90.0, "target_2": 80.0}
+        plan = {"entry": 100.0, "stop_loss": 110.0, "target_1": 65.0, "target_2": 50.0}
         s, ev = {"status": "WAITING_TRIGGER"}, []
         for b in [self.bar(0, 102, 103, 97, 98), self.bar(1, 98, 111, 97, 105), self.bar(2, 105, 106, 101, 103)]:
             pt._track_step(s, b, plan, False, ev)
         self.assertEqual([e["event"] for e in ev], ["SHORT_ACTIVE", "STOPPED_OUT"])
         self.assertEqual(s["status"], "WAITING_TRIGGER")
+
+
+class NewPatterns(unittest.TestCase):
+    def test_triple_top(self):
+        tt = names(pt.analyze(zig([1000, 1100, 1040, 1100, 1045, 1100, 990, 940]), DAY)).get("Triple Top")
+        self.assertIsNotNone(tt)
+        self.assertEqual((tt["bias"], tt["neckline_or_boundary"]), ("BEARISH", 1038.0))
+        self.assertIn(tt["status"], ("BREAKOUT_CONFIRMED", "TARGET_REACHED"))
+
+    def test_triple_bottom(self):
+        tb = names(pt.analyze(zig([1100, 1000, 1060, 1000, 1055, 1000, 1110, 1160]), DAY)).get("Triple Bottom")
+        self.assertIsNotNone(tb)
+        self.assertEqual(tb["bias"], "BULLISH")
+
+    def test_v_top(self):
+        vt = names(pt.analyze(zig([1100, 1010, 1130, 1010, 990], n=4), DAY)).get("V-Top")
+        self.assertIsNotNone(vt)
+        self.assertEqual((vt["bias"], vt["invalidation_price"]), ("BEARISH", 1132.0))
+        self.assertIn(vt["status"], ("BREAKOUT_CONFIRMED", "TARGET_REACHED"))
+
+    def test_rectangle(self):
+        r = names(pt.analyze(zig([1000, 1100, 1000, 1100, 1000, 1100, 1180], n=4), DAY)).get("Rectangle")
+        self.assertIsNotNone(r)
+        self.assertEqual(r["bias"], "BULLISH")   # neutral until it broke up
+
+    def test_all_live_patterns_kept(self):
+        found = [{"pattern_name": "Double Top", "_first_i": 0, "_last_i": 10, "confidence": 0.6, "status": "FORMING"},
+                 {"pattern_name": "Double Top", "_first_i": 20, "_last_i": 30, "confidence": 0.6, "status": "FORMING"},
+                 {"pattern_name": "Double Top", "_first_i": 25, "_last_i": 32, "confidence": 0.5, "status": "FORMING"}]
+        live, _ = pt.active_patterns(found, 40)
+        self.assertEqual(sorted(p["_last_i"] for p in live), [10, 32])  # two apart in time both kept; the overlap merged
+
+
+class Levels(unittest.TestCase):
+    def test_t1_rule(self):
+        self.assertEqual(pt.t1_t2(1000, True, [1010, 1033, 1038, 1060])[:2], (1033, 1060))
+        self.assertEqual(pt.t1_t2(1000, True, [1010, 1090])[:2], (1035.0, 1090))
+        self.assertEqual(pt.t1_t2(1000, False, [990, 965])[:2], (965, 930.0))
+
+    def test_key_levels(self):
+        days = [date(2026, 11, d) for d in (16, 17, 18, 19, 20, 23)]
+        bars = []
+        for i, d in enumerate(days):
+            bars += zig([1000 + i * 10, 1100 + i * 10, 1040 + i * 10], day=d)
+        bars = [Bar(b.start, b.o, b.h, b.l, b.c, b.minutes, 10.0) for b in bars]
+        atrs = atr_series(bars)
+        kl = pt.key_levels(bars, len(bars) - 1, date(2026, 11, 23), atrs, pt.fractal_swings(bars), bars[-1].c)
+        by = {x["name"]: x for x in kl}
+        self.assertEqual(by["PDH"]["price"], 1142.0)       # 20 Nov high
+        for nm in ("PDL", "PDC", "R1", "S1", "R2", "S2", "PWH", "PWL", "weekly PP", "prior POC", "VWAP"):
+            self.assertIn(nm, by)
+        self.assertEqual(by["PWH"]["price"], 1142.0)       # the week 16-20 Nov
+        self.assertTrue(any(x["group"] == "round number" for x in kl))
+
+
+class Sweeps(unittest.TestCase):
+    def test_bull_trap_at_prior_day_high(self):
+        d1 = zig([1000, 1100, 1040], day=date(2026, 11, 19))                 # PDH 1102
+        d2 = zig([1050, 1090, 1080, 1090], day=DAY, n=4)
+        t = d2[-1].start
+        trap = [Bar(t + timedelta(minutes=15), 1090, 1110, 1088, 1095, 15),   # wick to 1110 over 1102, close back under
+                Bar(t + timedelta(minutes=30), 1095, 1096, 1060, 1062, 15),
+                Bar(t + timedelta(minutes=45), 1062, 1063, 1040, 1045, 15)]
+        bars = d1 + d2 + trap
+        sw = pt.detect_sweeps(bars, atr_series(bars), DAY, len(bars) - 1, pt.fractal_swings(bars))
+        s = next(x for x in sw if x["level_name"] == "PDH")
+        self.assertEqual((s["kind"], s["side"], s["level"], s["extreme"]), ("BULL TRAP", "SHORT", 1102.0, 1110.0))
+        self.assertEqual(s["entry"], 1095)
+        self.assertEqual(s["stop"], 1111.0)                                 # 1 point past the sweep's wick
+        self.assertTrue(30 <= s["entry"] - s["t1"] <= 40)
+        self.assertIn("wick rejection", s["signs"])
+        self.assertIn("into a prior-day / week / pivot zone", s["signs"])
+        self.assertIn(s["status"], ("T2", "T1, then close", "CLOSE", "T1, then stop", "STOP"))
+
+    def test_real_breakout_is_not_a_sweep(self):
+        d1 = zig([1000, 1100, 1040], day=date(2026, 11, 19))
+        d2 = zig([1050, 1090, 1080, 1090], day=DAY, n=4)
+        t = d2[-1].start
+        brk = [Bar(t + timedelta(minutes=15), 1090, 1140, 1088, 1138, 15), Bar(t + timedelta(minutes=30), 1138, 1150, 1130, 1148, 15)]
+        bars = d1 + d2 + brk
+        sw = pt.detect_sweeps(bars, atr_series(bars), DAY, len(bars) - 1, pt.fractal_swings(bars))
+        self.assertFalse([x for x in sw if x["level_name"] == "PDH"])
 
 
 class RealCandles(unittest.TestCase):
