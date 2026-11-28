@@ -49,7 +49,7 @@ LOOKBACK = 150        # candles the patterns are searched in
 RECENT = 80           # a pattern's last swing must be inside the last RECENT candles
 T1_X, T2_X = 1.0, 1.618
 MIN_GAP_ATR = 0.5     # plan stop at least 0.5 ATR from the entry
-T1_MIN_PTS, T1_MAX_PTS, T1_DEFAULT_PTS = 30.0, 40.0, 35.0   # owner 28 Nov: take T1 30-40 points
+T1_MIN_PTS, T1_MAX_PTS, T1_DEFAULT_PTS = 30.0, 40.0, 35.0   # T1: the nearest level >= 30 points (T1_MAX_PTS no longer used)
 ROUND_STEP = 50
 
 
@@ -712,12 +712,13 @@ def key_levels(bars: Sequence[Bar], end: int, day: date, atrs: Sequence[float], 
 
 
 def t1_t2(entry: float, up: bool, cands: Sequence[float]) -> tuple[float, float, str]:
-    """T1 = the nearest level 30-40 points away (else 35 points); T2 = the next level 10+ points past T1 (else 2x T1)."""
+    """T1 = the nearest level at least 30 points away (owner 28 Nov: targets on levels, no cap); T2 = the next level
+    10+ points past T1. Without a level: 35 points / twice T1's distance."""
     sg = 1 if up else -1
     d = lambda x: (x - entry) * sg  # noqa: E731
     c = sorted((x for x in cands if x is not None and d(x) > 0), key=d)
-    inside = [x for x in c if T1_MIN_PTS <= d(x) <= T1_MAX_PTS]
-    t1, a = (inside[0], "level") if inside else (entry + sg * T1_DEFAULT_PTS, f"{T1_DEFAULT_PTS:.0f} pts")
+    far = [x for x in c if d(x) >= T1_MIN_PTS]
+    t1, a = (far[0], "level") if far else (entry + sg * T1_DEFAULT_PTS, f"{T1_DEFAULT_PTS:.0f} pts")
     beyond = [x for x in c if d(x) >= d(t1) + 10]
     t2, b = (beyond[0], "level") if beyond else (entry + sg * 2 * d(t1), "2x T1")
     return t1, t2, f"T1 {a}, T2 {b}"
@@ -770,6 +771,7 @@ def trade_plans(bars: Sequence[Bar], atrs: Sequence[float], end: int, day: date,
         out: dict[str, Any] = {"side": "LONG" if up else "SHORT", "immediate_support": imm_s and imm_s[0],
                                "immediate_resistance": imm_r and imm_r[0],
                                "immediate_support_name": imm_s and imm_s[1], "immediate_resistance_name": imm_r and imm_r[1]}
+        out["cands"] = [x[0] for x in lv]
         if up:
             out["resistances"] = [{"price": p, "name": n} for p, n in above[:5]]
         else:
@@ -1018,7 +1020,9 @@ def merged_move(bars: Sequence[Bar], j: int, up: bool, piv: Sequence[Pivot]) -> 
     tot = sum(x.v for x in mv)
     prev = [x.v for x in bars[max(0, i0 - VOL_N):i0]]
     avg = sum(prev) / len(prev) if prev else 0
+    prof = volume_profile(mv) if len(mv) >= 2 else None
     return {"from_t": _iso(bars[i0]), "candles": len(mv), "o": o, "h": max(x.h for x in mv), "l": min(x.l for x in mv),
+            "poc": round(prof["poc"], 1) if prof else None,
             "c": bars[j].c, "v": tot, "volume_x": round(tot / len(mv) / avg, 2) if avg > 0 and tot > 0 else None,
             "buy_share": sum(x.v * buy_share(x) for x in mv) / tot if tot > 0 else 0.5}
 
@@ -1054,7 +1058,7 @@ def confirm_entry(bars: Sequence[Bar], j: int, up: bool, level: float | None, ev
     }
     return {**checks, "ok": checks["candle"] and checks["volume"] and checks["structure"], "volume_x": vx,
             "buy_pct": round(bs * 100), "structure_event": (last["kind"] + " " + ("up" if last["dir"] == "UP" else "down")) if last else None,
-            "move": None if mv is None else {"from_t": mv["from_t"], "candles": mv["candles"], "o": round(mv["o"], 1), "h": mv["h"], "l": mv["l"], "c": mv["c"],
+            "move": None if mv is None else {"from_t": mv["from_t"], "candles": mv["candles"], "o": round(mv["o"], 1), "h": mv["h"], "l": mv["l"], "c": mv["c"], "poc": mv["poc"],
                                               "body_pct": round(abs(c - o) / rng * 100) if rng > 0 else 0}}
 
 # ---------------------------------------------------------------- the whole reading, and the day's replay
@@ -1076,12 +1080,19 @@ def analyze(bars: Sequence[Bar], day: date, upto: int | None = None, ltp: float 
     return {"patterns": pats, "invalidated": dead[:5], "cpr": cp, "plans": plans, "key_levels": kl, "_found": found}
 
 
+FINAL = ("STOPPED_OUT", "T2_HIT", "STRUCTURE_EXIT", "VOLUME_EXIT")
+
+
 def _track_step(s: dict[str, Any], b: Bar, plan: dict[str, Any], up: bool, events: list,
-                confirm: Callable[[], dict[str, Any]] | None = None) -> None:
-    """One closed candle for one side. s: {status, entry, stop, t1, t2, since}; plan: the plan made on the candle before."""
+                confirm: Callable[[], dict[str, Any]] | None = None, struct_now: Sequence[dict[str, Any]] = ()) -> None:
+    """One closed candle for one side. s: the side's state; plan: the plan made on the candle before; struct_now: the
+    BOS / CHoCH events that happened on this candle. Entry on a confirmed trigger close; T1 / T2 = levels from the fill
+    (t1_t2); half the position off at T1; the rest out at T2, at the stop, at the close of a candle that makes a CHoCH
+    against the trade, or at the close of a candle back past the POC of the move that triggered it (the fixed-range
+    volume check: the break failed). Stop first when one candle touches the stop and a target."""
     side = "LONG" if up else "SHORT"
     st = s["status"]
-    if st in ("STOPPED_OUT", "T2_HIT"):
+    if st in FINAL:
         s.clear(); s["status"] = "WAITING_TRIGGER"; st = "WAITING_TRIGGER"
     if st == "WAITING_TRIGGER":
         e = plan.get("entry")
@@ -1093,30 +1104,58 @@ def _track_step(s: dict[str, Any], b: Bar, plan: dict[str, Any], up: bool, event
             if cf is not None and not cf["ok"]:  # candle, volume and structure must all agree
                 events.append({"t": _iso(b), "side": side, "event": "NOT_CONFIRMED", "price": b.c, "entry": e, "checks": cf})
                 return
-            sg = 1 if up else -1  # T1 30-40 points from the FILL (the trigger close), T2 at least 10 past it
-            d1 = min(T1_MAX_PTS, max(T1_MIN_PTS, (plan["target_1"] - b.c) * sg))
-            t1 = b.c + sg * d1
-            t2 = plan["target_2"] if (plan["target_2"] - t1) * sg >= 10 else b.c + sg * 2 * d1
-            s.update(status=f"{side}_ACTIVE", entry=e, fill=b.c, stop=plan["stop_loss"], t1=round(t1, 1), t2=round(t2, 1),
-                     since=_iso(b), source=plan.get("source"))
+            stop = plan["stop_loss"]
+            if (stop >= b.c) if up else (stop <= b.c):  # the fill is already past the planned stop: no trade
+                events.append({"t": _iso(b), "side": side, "event": "MISSED", "price": b.c, "entry": e})
+                return
+            t1, t2, _ = t1_t2(b.c, up, list(plan.get("cands") or []) + [plan["target_1"], plan["target_2"]])
+            poc = ((cf or {}).get("move") or {}).get("poc")
+            s.update(status=f"{side}_ACTIVE", entry=e, fill=b.c, stop=stop, t1=round(t1, 1), t2=round(t2, 1),
+                     since=_iso(b), source=plan.get("source"), move_poc=poc)
             events.append({"t": _iso(b), "side": side, "event": f"{side}_ACTIVE", "price": b.c, "entry": e, "t1": round(t1, 1), "t2": round(t2, 1),
-                           "checks": cf})
+                           "stop": stop, "move_poc": poc, "checks": cf})
             s["checks"] = cf
         return
     hit_stop = (b.l <= s["stop"]) if up else (b.h >= s["stop"])
     hit1 = (b.h >= s["t1"]) if up else (b.l <= s["t1"])
     hit2 = (b.h >= s["t2"]) if up else (b.l <= s["t2"])
-    if hit_stop:  # stop first when one candle touches both
+    if hit_stop:
         s["status"] = "STOPPED_OUT"
         events.append({"t": _iso(b), "side": side, "event": "STOPPED_OUT", "price": s["stop"]})
-    elif hit2:
-        if st != "T1_HIT":
-            events.append({"t": _iso(b), "side": side, "event": "T1_HIT", "price": s["t1"]})
+        return
+    if hit1 and st != "T1_HIT":
+        s["status"] = st = "T1_HIT"
+        events.append({"t": _iso(b), "side": side, "event": "T1_HIT", "price": s["t1"]})
+    if hit2:
         s["status"] = "T2_HIT"
         events.append({"t": _iso(b), "side": side, "event": "T2_HIT", "price": s["t2"]})
-    elif hit1 and st != "T1_HIT":
-        s["status"] = "T1_HIT"
-        events.append({"t": _iso(b), "side": side, "event": "T1_HIT", "price": s["t1"]})
+        return
+    if any(x["kind"] == "CHoCH" and x["dir"] == ("DOWN" if up else "UP") for x in struct_now):
+        s["status"] = "STRUCTURE_EXIT"
+        events.append({"t": _iso(b), "side": side, "event": "STRUCTURE_EXIT", "price": b.c, "why": "CHoCH " + ("down" if up else "up")})
+        return
+    poc = s.get("move_poc")
+    if poc is not None and st != "T1_HIT" and ((b.c < poc) if up else (b.c > poc)):
+        s["status"] = "VOLUME_EXIT"
+        events.append({"t": _iso(b), "side": side, "event": "VOLUME_EXIT", "price": b.c, "why": f"close back past the move's POC {poc:,.0f}"})
+
+
+def score_trade(active: dict[str, Any], later: Sequence[dict[str, Any]], day_close: float | None) -> dict[str, Any] | None:
+    """Points of one plan trade: half at T1 when it was touched, the rest at the final exit (the day's last close if it
+    never ended). None while it is still open and the day is not over."""
+    up = active["event"] == "LONG_ACTIVE"
+    sg = 1 if up else -1
+    t1 = next((e for e in later if e["event"] == "T1_HIT"), None)
+    fin = next((e for e in later if e["event"] in FINAL), None)
+    if fin is None and day_close is None:
+        return None
+    out_px = fin["price"] if fin else day_close
+    how = fin["event"] if fin else "DAY_CLOSE"
+    rest = (out_px - active["price"]) * sg
+    pts = (0.5 * (t1["price"] - active["price"]) * sg + 0.5 * rest) if t1 else rest
+    return {"side": "LONG" if up else "SHORT", "in_t": active["t"], "fill": active["price"], "stop": active.get("stop"),
+            "t1": active.get("t1"), "t2": active.get("t2"), "t1_hit": bool(t1), "exit": how, "out_t": fin["t"] if fin else None,
+            "out_px": out_px, "pts": round(pts, 1)}
 
 
 def replay(bars: Sequence[Bar], day: date, basis: str = "PRIOR_DAY", ltp: float | None = None) -> dict[str, Any]:
@@ -1138,7 +1177,8 @@ def replay(bars: Sequence[Bar], day: date, basis: str = "PRIOR_DAY", ltp: float 
             pl = prev[side]
             _track_step(states[side], bars[j], pl, up, events,
                         lambda pl=pl, up=up, j=j: confirm_entry(bars, j, up, pl.get("entry"), sev, pl.get("source"),
-                                                                [p for p in piv if p.i + K <= j]))
+                                                                [p for p in piv if p.i + K <= j]),
+                        [e for e in sev if e["i"] == j])
     last = analyze(bars, day, len(bars) - 1, ltp, basis, atrs, piv)
     lo_i = max(0, len(bars) - 1 - LOOKBACK)
     sweeps = detect_sweeps(bars, atrs, day, len(bars) - 1, piv) if idx else []

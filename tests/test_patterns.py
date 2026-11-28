@@ -188,13 +188,26 @@ class Tracking(unittest.TestCase):
         self.assertEqual((s["fill"], s["t1"], s["t2"]), (102, 135, 150))  # T1 33 points from the fill
         self.assertEqual(s["status"], "T2_HIT")
 
-    def test_t1_set_again_from_the_fill_30_to_40(self):
-        plan = dict(self.PLAN, target_1=110.0, target_2=170.0)  # planned T1 only 10 points away
+    def test_targets_on_levels_from_the_fill(self):
+        plan = dict(self.PLAN, target_1=110.0, target_2=170.0, cands=[110.0, 140.0, 170.0, 190.0])
         s, _ = self.run_bars([self.bar(0, 98, 103, 97, 102)], plan=plan)
-        self.assertEqual(s["t1"], 132.0)                          # moved out to 30 points from the 102 fill
-        plan = dict(self.PLAN, target_1=190.0, target_2=200.0)  # planned T1 88 points away
-        s, _ = self.run_bars([self.bar(0, 98, 103, 97, 102)], plan=plan)
-        self.assertEqual(s["t1"], 142.0)                          # capped at 40 points
+        self.assertEqual((s["t1"], s["t2"]), (140.0, 170.0))      # 110 is under 30 points from the 102 fill
+
+    def test_choch_against_closes_the_rest(self):
+        s, ev = {"status": "WAITING_TRIGGER"}, []
+        pt._track_step(s, self.bar(0, 98, 103, 97, 102), self.PLAN, True, ev)
+        pt._track_step(s, self.bar(1, 102, 136, 101, 130), self.PLAN, True, ev)                  # T1 135: half off
+        pt._track_step(s, self.bar(2, 130, 131, 112, 114), self.PLAN, True, ev, (), [{"kind": "CHoCH", "dir": "DOWN"}])
+        self.assertEqual([e["event"] for e in ev], ["LONG_ACTIVE", "T1_HIT", "STRUCTURE_EXIT"])
+        tr = pt.score_trade(ev[0], ev[1:], None)
+        self.assertEqual(tr["pts"], 0.5 * 33 + 0.5 * 12)        # half at T1 (+33), half at the 114 close (+12)
+
+    def test_close_back_past_the_move_poc_closes(self):
+        s, ev = {"status": "WAITING_TRIGGER"}, []
+        pt._track_step(s, self.bar(0, 98, 103, 97, 102), self.PLAN, True, ev, lambda: {"ok": True, "move": {"poc": 99.0}})
+        pt._track_step(s, self.bar(1, 102, 104, 96, 97), self.PLAN, True, ev)
+        self.assertEqual([e["event"] for e in ev], ["LONG_ACTIVE", "VOLUME_EXIT"])
+        self.assertEqual(pt.score_trade(ev[0], ev[1:], None)["pts"], -5)
 
     def test_close_on_entry_is_not_a_trigger(self):
         s, ev = self.run_bars([self.bar(0, 98, 103, 97, 100)])
@@ -336,7 +349,7 @@ class StructureAndVolume(unittest.TestCase):
 class Levels(unittest.TestCase):
     def test_t1_rule(self):
         self.assertEqual(pt.t1_t2(1000, True, [1010, 1033, 1038, 1060])[:2], (1033, 1060))
-        self.assertEqual(pt.t1_t2(1000, True, [1010, 1090])[:2], (1035.0, 1090))
+        self.assertEqual(pt.t1_t2(1000, True, [1010, 1090])[:2], (1090, 1180))   # on the level, however far
         self.assertEqual(pt.t1_t2(1000, False, [990, 965])[:2], (965, 930.0))
 
     def test_key_levels(self):
@@ -380,7 +393,7 @@ class Sweeps(unittest.TestCase):
         self.assertTrue(s["traded"])
         self.assertEqual(s["entry_t"], (t + timedelta(minutes=30)).isoformat())  # no entry on the wick candle
         self.assertEqual((s["entry"], s["stop"]), (1062, 1111.0))
-        self.assertTrue(30 <= s["entry"] - s["t1"] <= 40)
+        self.assertGreaterEqual(s["entry"] - s["t1"], 30)
 
     def test_no_entry_without_the_break_of_the_other_extreme(self):
         d1, d2, t = self.setup_day()
