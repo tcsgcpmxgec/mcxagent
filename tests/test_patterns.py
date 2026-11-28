@@ -312,6 +312,19 @@ class StructureAndVolume(unittest.TestCase):
         self.assertFalse(pt.confirm_entry(bars + [thin], 21, True, 105.0, up_ev)["volume"])
         self.assertFalse(pt.confirm_entry(bars + [strong], 21, True, 105.0, [{"i": 5, "dir": "DOWN", "kind": "CHoCH"}])["structure"])
 
+    def test_merged_move_reads_the_push_as_one_candle(self):
+        bars = zig([1000, 1100, 1040, 1110, 1060, 1090, 1030], n=4)      # last swing high 1092, then down to 1030
+        bars = [Bar(b.start, b.o, b.h, b.l, b.c, b.minutes, 100.0) for b in bars]
+        j = len(bars) - 1
+        piv = [p for p in pt.fractal_swings(bars) if p.i + pt.K <= j]
+        mv = pt.merged_move(bars, j, False, piv)
+        sh = [p for p in piv if p.kind == "H"][-1]
+        self.assertEqual((mv["o"], mv["c"]), (sh.price, bars[j].c))
+        self.assertEqual(mv["candles"], j - sh.i + 1)
+        c = pt.confirm_entry(bars, j, False, 1040.0, [{"i": j, "dir": "DOWN", "kind": "BOS"}], "levels", piv)
+        self.assertTrue(c["candle"])                                    # one big red move, close at its low
+        self.assertEqual(c["move"]["candles"], mv["candles"])
+
     def test_unconfirmed_trigger_is_not_entered(self):
         s, ev = {"status": "WAITING_TRIGGER"}, []
         b = Bar(datetime(2026, 11, 20, 10, 0, tzinfo=IST_TZ), 98, 103, 97, 102, 15)

@@ -952,6 +952,7 @@ def detect_sweeps(bars: Sequence[Bar], atrs: Sequence[float], day: date, end: in
 VOL_N, VOL_X = 20, 1.2          # the trigger candle's volume vs the 20 candles before it
 CONTROL_SHARE = 0.6             # buyers (sellers) in control of a candle: >= 60 % of its volume on their side
 BODY_SHARE, OUTER = 0.5, 1 / 3  # a confirming candle: body >= half its range, close in the outer third
+MOVE_VOL_X = 1.0                # the merged move: volume per candle at least the normal (20-candle) average
 
 
 def _vol_ratio(bars: Sequence[Bar], j: int, n: int = VOL_N) -> float | None:
@@ -1004,17 +1005,42 @@ def structure_events(bars: Sequence[Bar], piv: Sequence[Pivot], end: int | None 
     return out
 
 
+def merged_move(bars: Sequence[Bar], j: int, up: bool, piv: Sequence[Pivot]) -> dict[str, Any]:
+    """The move into trigger candle j read as ONE candle: from the last swing low (for a long; swing high for a short)
+    to j. Open = that swing's price, high / low = the move's extremes, close = j's close, volume = the move's total.
+    At most VOL_N candles back."""
+    src = [p for p in piv if p.kind == ("L" if up else "H") and p.i < j and p.i + K <= j]
+    i0 = src[-1].i if src else j
+    if j - i0 > VOL_N:
+        i0 = j - VOL_N
+    mv = bars[i0:j + 1]
+    o = src[-1].price if src and i0 == src[-1].i else mv[0].o
+    tot = sum(x.v for x in mv)
+    prev = [x.v for x in bars[max(0, i0 - VOL_N):i0]]
+    avg = sum(prev) / len(prev) if prev else 0
+    return {"from_t": _iso(bars[i0]), "candles": len(mv), "o": o, "h": max(x.h for x in mv), "l": min(x.l for x in mv),
+            "c": bars[j].c, "v": tot, "volume_x": round(tot / len(mv) / avg, 2) if avg > 0 and tot > 0 else None,
+            "buy_share": sum(x.v * buy_share(x) for x in mv) / tot if tot > 0 else 0.5}
+
+
 def confirm_entry(bars: Sequence[Bar], j: int, up: bool, level: float | None, events: Sequence[dict[str, Any]],
-                  source: str | None = None) -> dict[str, Any]:
+                  source: str | None = None, piv: Sequence[Pivot] | None = None) -> dict[str, Any]:
     """The checklist on a trigger candle j. Pattern / level say where the plan came from; candle, volume and structure
-    must all pass for the entry."""
-    b = bars[j]
-    rng = b.h - b.l
-    body_ok = rng > 0 and abs(b.c - b.o) >= BODY_SHARE * rng and ((b.c > b.o) if up else (b.c < b.o))
-    outer_ok = rng > 0 and ((b.c >= b.h - OUTER * rng) if up else (b.c <= b.l + OUTER * rng))
-    past = level is None or ((b.c > level) if up else (b.c < level))
-    vx = _vol_ratio(bars, j)
-    bs = buy_share(b)
+    must all pass for the entry. With piv, candle and volume read the whole move since the last swing as one candle
+    (owner 28 Nov: single candles are too noisy); without it, the trigger candle alone."""
+    if piv is not None:
+        mv = merged_move(bars, j, up, piv)
+        o, h, l, c, vx, bs = mv["o"], mv["h"], mv["l"], mv["c"], mv["volume_x"], mv["buy_share"]
+        vol_ok = vx is not None and vx >= MOVE_VOL_X
+    else:
+        mv = None
+        b = bars[j]
+        o, h, l, c, vx, bs = b.o, b.h, b.l, b.c, _vol_ratio(bars, j), buy_share(bars[j])
+        vol_ok = vx is not None and vx >= VOL_X
+    rng = h - l
+    body_ok = rng > 0 and abs(c - o) >= BODY_SHARE * rng and ((c > o) if up else (c < o))
+    outer_ok = rng > 0 and ((c >= h - OUTER * rng) if up else (c <= l + OUTER * rng))
+    past = level is None or ((c > level) if up else (c < level))
     ctrl = (bs >= CONTROL_SHARE) if up else (bs <= 1 - CONTROL_SHARE)
     ev = [e for e in events if e["i"] <= j]
     last = ev[-1] if ev else None
@@ -1023,11 +1049,13 @@ def confirm_entry(bars: Sequence[Bar], j: int, up: bool, level: float | None, ev
         "pattern": bool(source and source != "levels"),
         "level": level is not None,
         "candle": bool(body_ok and outer_ok and past),
-        "volume": bool(vx is not None and vx >= VOL_X and ctrl),
+        "volume": bool(vol_ok and ctrl),
         "structure": st_ok,
     }
     return {**checks, "ok": checks["candle"] and checks["volume"] and checks["structure"], "volume_x": vx,
-            "buy_pct": round(bs * 100), "structure_event": (last["kind"] + " " + ("up" if last["dir"] == "UP" else "down")) if last else None}
+            "buy_pct": round(bs * 100), "structure_event": (last["kind"] + " " + ("up" if last["dir"] == "UP" else "down")) if last else None,
+            "move": None if mv is None else {"from_t": mv["from_t"], "candles": mv["candles"], "o": round(mv["o"], 1), "h": mv["h"], "l": mv["l"], "c": mv["c"],
+                                              "body_pct": round(abs(c - o) / rng * 100) if rng > 0 else 0}}
 
 # ---------------------------------------------------------------- the whole reading, and the day's replay
 def _public(p: dict[str, Any]) -> dict[str, Any]:
@@ -1109,7 +1137,8 @@ def replay(bars: Sequence[Bar], day: date, basis: str = "PRIOR_DAY", ltp: float 
         for side, up in (("long", True), ("short", False)):
             pl = prev[side]
             _track_step(states[side], bars[j], pl, up, events,
-                        lambda pl=pl, up=up, j=j: confirm_entry(bars, j, up, pl.get("entry"), sev, pl.get("source")))
+                        lambda pl=pl, up=up, j=j: confirm_entry(bars, j, up, pl.get("entry"), sev, pl.get("source"),
+                                                                [p for p in piv if p.i + K <= j]))
     last = analyze(bars, day, len(bars) - 1, ltp, basis, atrs, piv)
     lo_i = max(0, len(bars) - 1 - LOOKBACK)
     sweeps = detect_sweeps(bars, atrs, day, len(bars) - 1, piv) if idx else []
