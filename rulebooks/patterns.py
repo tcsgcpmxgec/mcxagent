@@ -18,9 +18,10 @@ CPR       prior session CPR (from the previous trading day's H/L/C) and live ses
 Levels    PDH / PDL / PDC, floor pivots R1 R2 S1 S2, previous week high / low and weekly CPR (when that week is in the
           candles), this week's high / low, virgin CPR, VWAP, prior-session POC / VAH / VAL, today's finished session
           ranges (India / Europe), round numbers (every 50), equal highs / lows; all join the plans' support / resistance.
-Sweeps    failed breakout / liquidity sweep: a wick past a clear level (PDH, PDL, swing, week extreme, CPR band, pivot,
-          round 100, equal highs / lows) by a little, then a close back inside within 1-3 candles; five signs scored;
-          reversal trade at that close, stop 1 point past the sweep's extreme, T1 30-40 points, T2 PP / mid-range.
+Sweeps    liquidity sweep on high-value pools (PDH / PDL, week highs / lows, virgin CPR, major swings): through the
+          level by more than a tick, a close back inside on that candle or the next, a 40 % rejection wick; kept with
+          4+ of 5 signs, cooldowns 8 (level) / 4 (any); entry only when the next candle closes past the sweep candle's
+          other extreme; stop 1 point past the sweep's extreme, T1 30-40 points, T2 PP / mid-range.
 Plans     LONG: a candle close above the immediate resistance (or a forming bullish pattern's neckline) -> entry;
           SHORT mirror. Stop from the pattern or the levels. T1 = a level 30-40 points away (else 35 points), set again
           from the fill on the trigger; T2 = the next level at least 10 points past T1 (else twice T1's distance).
@@ -773,137 +774,146 @@ def trade_plans(bars: Sequence[Bar], atrs: Sequence[float], end: int, day: date,
 
 
 # ---------------------------------------------------------------- failed breakout / liquidity sweep
-SWEEP_K = 6          # a "clear" swing for sweeps: the extreme of 6 candles each side
-SWEEP_MIN_SIGNS = 3  # the reversal trade needs 3 of the 5 signs; weaker sweeps are only flagged
+SWEEP_K = 5               # a major swing: the extreme of 5 candles on each side
+SWEEP_MIN_SCORE = 4       # only sweeps with 4 or 5 of the 5 signs are kept
+SWEEP_COOLDOWN_LEVEL = 8  # candles before the same level can be swept again
+SWEEP_COOLDOWN_ALL = 4    # candles between any two sweeps
+SWEEP_WICK = 0.40         # rejection wick of the sweep candle, as a share of its range
+TICK = 1.0                # CRUDEOILM tick, in points
 SWEEP_SIGNS = ("wick rejection", "weak follow-through", "failed to hold the break", "momentum fading", "into a prior-day / week / pivot zone")
+_POOL_SIDE = {"PDH": "high", "PWH": "high", "week high": "high", "PDL": "low", "PWL": "low", "week low": "low"}
 
 
 def detect_sweeps(bars: Sequence[Bar], atrs: Sequence[float], day: date, end: int, piv: Sequence[Pivot],
                   basis_cpr: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-    """Sweeps of `day` confirmed by candle `end`. A clear level (closes on one side of it for the 3 candles before) is
-    pierced by a wick of at most 1 ATR, and a candle closes back inside within 1-3 candles without any close more than
-    0.5 ATR past it. Levels watched: prior day / week, CPR, pivots, round 100s, equal highs / lows, the day's high / low
-    after its first hour, and clear swings (SWEEP_K). One sweep per side within 3 candles. The reversal trade (only with
-    SWEEP_MIN_SIGNS signs) is taken at that close and followed to `end` (out at the day's last close)."""
+    """Liquidity sweeps of `day` known by candle `end`, on high-value pools only: PDH / PDL, previous week and this
+    week's high / low, virgin CPR, and major swings (SWEEP_K candles each side). Bearish sweep (bull trap, "HIGH"):
+    a candle's high goes past the level by more than a tick, a close back below it on that candle or the next, and the
+    sweep candle's upper wick is >= 40 % of its range (bullish sweep / bear trap, "LOW": the mirror). Kept only with
+    >= 4 of 5 signs; 8-candle cooldown per level, 4 between any two. No entry on the wick: the trade starts only if
+    the candle after the close back inside closes past the sweep candle's other extreme (below its low for a bearish
+    sweep). Stop 1 point past the sweep's extreme, T1 30-40 points, T2 prior PP / mid-range / the day's other side."""
     idx = [i for i, b in enumerate(bars) if _day(b) == day and i <= end]
     if not idx or idx[0] < 4:
         return []
     last_day_i = max(i for i, b in enumerate(bars) if _day(b) == day)
     first = idx[0]
-    static = [x for x in key_levels(bars, first - 1, day, atrs, [p for p in piv if p.i + K <= first - 1], bars[first - 1].c)
-              if x["htf"] or x["group"] in ("equal highs / lows",)]
+    kl0 = key_levels(bars, first - 1, day, atrs, [p for p in piv if p.i + K <= first - 1], bars[first - 1].c)
+    pools = [dict(x, side=_POOL_SIDE[x["name"]]) for x in kl0 if x["name"] in _POOL_SIDE]
+    pools += [dict(x, side="both") for x in kl0 if x["group"] == "virgin CPR"]
     cp = basis_cpr or cpr_levels(bars[:first], day, None)
-    for k, nm in (("prev_tc", "prior TC"), ("prev_bc", "prior BC"), ("prev_pp", "prior PP")):
-        if cp.get(k) is not None:
-            static.append({"price": cp[k], "name": nm, "htf": True, "group": "CPR"})
-    static = [x for x in static if x["group"] != "round number" or x["htf"]]  # round 100s only
-    htf_px = [x["price"] for x in static if x["htf"]]
+    htf_px = [x["price"] for x in kl0 if x["htf"]] + [cp[k] for k in ("prev_tc", "prev_pp", "prev_bc") if cp.get(k) is not None]
     major = fractal_swings(bars, k=SWEEP_K, upto=end)
-    first_hour = 60 // max(1, bars[first].minutes)
     out: list[dict[str, Any]] = []
+    last_any = -10 ** 9
     for j in idx:
-        if j - first < 1 and j < 4:
+        if j - last_any < SWEEP_COOLDOWN_ALL:
             continue
         A = atrs[j - 1] or 1.0
-        eps = max(1.0, 0.05 * A)
-        dayb = [b for b in bars[first:j] if True]
-        watch = list(static)
-        if len(dayb) >= first_hour:
-            watch += [{"price": max(b.h for b in dayb), "name": "day high", "htf": False, "group": "today"},
-                      {"price": min(b.l for b in dayb), "name": "day low", "htf": False, "group": "today"}]
-        for p in [x for x in major if x.i + SWEEP_K <= j - 1][-12:]:
-            watch.append({"price": p.price, "name": "swing " + ("high" if p.kind == "H" else "low"), "htf": False, "group": "swing"})
+        watch = list(pools) + [{"price": p.price, "name": "swing high" if p.kind == "H" else "swing low", "htf": False,
+                                "group": "swing", "side": "high" if p.kind == "H" else "low"}
+                               for p in major if p.i + SWEEP_K <= j - 1][-12:]
         b = bars[j]
-        for up_side in (True, False):  # True: a poke above resistance (bull trap -> SHORT); False: below support
-            hit = []
+        found = None
+        for bear in (True, False):  # bear: a breach above a high (bearish sweep); else below a low
+            rng = b.h - b.l
+            if rng <= 0:
+                continue
+            wick = ((b.h - max(b.o, b.c)) if bear else (min(b.o, b.c) - b.l)) / rng
+            if wick < SWEEP_WICK:
+                continue
+            hits = []
             for x in watch:
                 L = x["price"]
-                prior = bars[j - 3:j]
-                if up_side and all(q.c < L for q in prior) and L + eps < b.h <= L + A:
-                    hit.append(x)
-                if not up_side and all(q.c > L for q in prior) and L - A <= b.l < L - eps:
-                    hit.append(x)
-            if not hit:
+                if x["side"] not in (("high", "both") if bear else ("low", "both")):
+                    continue
+                if not all((q.c < L) if bear else (q.c > L) for q in bars[j - 3:j]):  # approached from the right side
+                    continue
+                if not ((b.h > L + TICK) if bear else (b.l < L - TICK)):           # it must really go through
+                    continue
+                if any(o["level_key"] == round(L, 1) and j - o["_j"] < SWEEP_COOLDOWN_LEVEL for o in out):
+                    continue
+                hits.append(x)
+            if not hits:
                 continue
-            hit.sort(key=lambda x: (not x["htf"], -x["price"] if up_side else x["price"]))
-            lv = hit[0]
+            hits.sort(key=lambda x: (x["group"] == "swing", -x["price"] if bear else x["price"]))
+            lv = hits[0]
             L = lv["price"]
-            if any(o["side"] == ("SHORT" if up_side else "LONG") and (j - o["_j"] <= 3 or (abs(o["level"] - L) <= 0.25 * A and j - o["_j"] <= 6)) for o in out):
-                continue
-            k = None
-            for m in range(j, min(j + 2, end) + 1):
-                c = bars[m].c
-                if (up_side and c > L + 0.5 * A) or (not up_side and c < L - 0.5 * A):
-                    break  # a real breakout, not a sweep
-                if (up_side and c < L) or (not up_side and c > L):
-                    k = m
-                    break
+            k = next((m for m in (j, j + 1) if m <= end and ((bars[m].c < L) if bear else (bars[m].c > L))), None)
             if k is None:
                 continue
             seg = bars[j:k + 1]
-            ext_b = max(seg, key=lambda q: q.h) if up_side else min(seg, key=lambda q: q.l)
-            ext = ext_b.h if up_side else ext_b.l
-            rng = ext_b.h - ext_b.l
-            wick = (ext_b.h - max(ext_b.o, ext_b.c)) if up_side else (min(ext_b.o, ext_b.c) - ext_b.l)
+            ext = max(q.h for q in seg) if bear else min(q.l for q in seg)
             bodies = [abs(q.c - q.o) for q in bars[max(0, j - 5):j]]
-            closes = [q.c for q in seg]
             signs = {
-                SWEEP_SIGNS[0]: rng > 0 and wick >= 0.4 * rng,
-                SWEEP_SIGNS[1]: (max(closes) <= L + 0.3 * A) if up_side else (min(closes) >= L - 0.3 * A),
-                SWEEP_SIGNS[2]: any((q.c > L) if up_side else (q.c < L) for q in bars[j:k]),
-                SWEEP_SIGNS[3]: (bool(bodies) and abs(ext_b.c - ext_b.o) < 0.8 * sum(bodies) / len(bodies))
-                                or ((ext_b.c < (ext_b.h + ext_b.l) / 2) if up_side else (ext_b.c > (ext_b.h + ext_b.l) / 2)),
+                SWEEP_SIGNS[0]: True,
+                SWEEP_SIGNS[1]: (max(q.c for q in seg) <= L + 0.3 * A) if bear else (min(q.c for q in seg) >= L - 0.3 * A),
+                SWEEP_SIGNS[2]: k > j and ((b.c > L) if bear else (b.c < L)),
+                SWEEP_SIGNS[3]: (bool(bodies) and abs(b.c - b.o) < 0.8 * sum(bodies) / len(bodies))
+                                or ((b.c < (b.h + b.l) / 2) if bear else (b.c > (b.h + b.l) / 2)),
                 SWEEP_SIGNS[4]: lv["htf"] or any(abs(h - ext) <= 0.3 * A for h in htf_px),
             }
-            n_signs = sum(1 for v in signs.values() if v)
-            entry = bars[k].c
-            stop = ext + 1 if up_side else ext - 1
-            down = up_side  # the trade goes against the poke
-            sg = -1 if down else 1
-            dk = [q for q in bars[first:k + 1]]
-            mid = (max(q.h for q in dk) + min(q.l for q in dk)) / 2
-            opp = min(q.l for q in dk) if down else max(q.h for q in dk)
-            t1, t2, ts = t1_t2(entry, not down, [x["price"] for x in watch] + [cp.get("prev_pp"), mid, opp])
-            for mag in (cp.get("prev_pp"), mid, opp):  # T2: the natural magnet, PP / mid-range / the other side
-                if mag is not None and (mag - t1) * sg >= 10:
-                    t2, ts = mag, ts.split(",")[0] + ", T2 PP / mid-range / other side"
-                    break
-            tr = {"status": "OPEN" if n_signs >= SWEEP_MIN_SIGNS else "NO TRADE", "t1_t": None, "t2_t": None, "out_t": None, "out_px": None}
-            for m in range(k + 1, (min(end, last_day_i) + 1) if n_signs >= SWEEP_MIN_SIGNS else 0):
-                q = bars[m]
-                if (q.h >= stop) if down else (q.l <= stop):
-                    tr.update(status="STOP", out_t=_iso(q), out_px=stop)
-                    break
-                if tr["t1_t"] is None and ((q.l <= t1) if down else (q.h >= t1)):
-                    tr["t1_t"] = _iso(q)
-                if (q.l <= t2) if down else (q.h >= t2):
-                    tr.update(status="T2", t2_t=_iso(q), out_t=_iso(q), out_px=t2)
-                    if tr["t1_t"] is None:
-                        tr["t1_t"] = _iso(q)
-                    break
-            if tr["status"] == "OPEN" and end >= last_day_i:
-                tr.update(status="T1, then close" if tr["t1_t"] else "CLOSE", out_t=_iso(bars[last_day_i]), out_px=bars[last_day_i].c)
-            if tr["status"] == "STOP" and tr["t1_t"]:
-                tr["status"] = "T1, then stop"
-            # all out at T1 (if touched before the stop), else the trade's own end
-            p1 = None
-            if tr["status"] == "NO TRADE":
-                pass
-            elif tr["t1_t"] and (tr["status"] != "STOP"):
-                p1 = abs(t1 - entry)
-            elif tr["out_px"] is not None:
-                p1 = (tr["out_px"] - entry) * sg
-            p2 = (tr["out_px"] - entry) * sg if tr["out_px"] is not None else None
-            out.append({"kind": "BULL TRAP" if up_side else "BEAR TRAP", "side": "SHORT" if up_side else "LONG",
-                        "level": round(L, 1), "level_name": lv["name"], "also": [x["name"] for x in hit[1:4]],
-                        "poke_t": _iso(b), "confirm_t": _iso(bars[k]), "extreme": round(ext, 1), "extreme_t": _iso(ext_b),
-                        "signs": [n for n, v in signs.items() if v], "n_signs": n_signs, "traded": n_signs >= SWEEP_MIN_SIGNS,
-                        "entry": round(entry, 1), "stop": round(stop, 1), "t1": round(t1, 1), "t2": round(t2, 1), "targets": ts,
-                        "risk_pts": round(abs(stop - entry), 1), **tr,
-                        "pts_t1": None if p1 is None else round(p1, 1), "pts_t2": None if p2 is None else round(p2, 1), "_j": j})
+            score = sum(1 for v in signs.values() if v)
+            if score < SWEEP_MIN_SCORE:
+                continue
+            found = (bear, lv, L, k, ext, signs, score)
+            break
+        if not found:
+            continue
+        bear, lv, L, k, ext, signs, score = found
+        last_any = j
+        sg = -1 if bear else 1
+        e_i = k + 1  # the entry candle: it must close past the sweep candle's other extreme
+        rec: dict[str, Any] = {
+            "kind": "BEARISH SWEEP" if bear else "BULLISH SWEEP", "label": "HIGH" if bear else "LOW",
+            "badge": f"⚡ {lv['name'] if lv['group'] != 'swing' else ('swing high' if bear else 'swing low')} {score}/5",
+            "side": "SHORT" if bear else "LONG", "level": round(L, 1), "level_key": round(L, 1), "level_name": lv["name"],
+            "poke_t": _iso(b), "confirm_t": _iso(bars[k]), "extreme": round(ext, 1), "extreme_t": _iso(b),
+            "signs": [n for n, v in signs.items() if v], "n_signs": score, "traded": False, "entry_t": None,
+            "entry": None, "stop": None, "t1": None, "t2": None, "targets": None, "risk_pts": None,
+            "status": "WAITING ENTRY" if e_i > end else "NO ENTRY", "t1_t": None, "t2_t": None, "out_t": None, "out_px": None,
+            "pts_t1": None, "pts_t2": None, "_j": j}
+        out.append(rec)
+        if e_i > end or e_i > last_day_i:
+            if e_i > last_day_i:
+                rec["status"] = "NO ENTRY"
+            continue
+        q = bars[e_i]
+        if not ((q.c < b.l) if bear else (q.c > b.h)):
+            continue
+        entry, stop = q.c, (ext + TICK if bear else ext - TICK)
+        dk = bars[first:e_i + 1]
+        mid = (max(x.h for x in dk) + min(x.l for x in dk)) / 2
+        opp = min(x.l for x in dk) if bear else max(x.h for x in dk)
+        t1, t2, ts = t1_t2(entry, not bear, [x["price"] for x in kl0] + [cp.get("prev_pp"), mid, opp])
+        for mag in (cp.get("prev_pp"), mid, opp):  # T2: the magnet, PP / mid-range / the other side of the day
+            if mag is not None and (mag - t1) * sg >= 10:
+                t2, ts = mag, ts.split(",")[0] + ", T2 PP / mid-range / other side"
+                break
+        rec.update(traded=True, entry_t=_iso(q), entry=round(entry, 1), stop=round(stop, 1), t1=round(t1, 1), t2=round(t2, 1),
+                   targets=ts, risk_pts=round(abs(stop - entry), 1), status="OPEN")
+        for m in range(e_i + 1, min(end, last_day_i) + 1):
+            x = bars[m]
+            if (x.h >= stop) if bear else (x.l <= stop):
+                rec.update(status="T1, then stop" if rec["t1_t"] else "STOP", out_t=_iso(x), out_px=stop)
+                break
+            if rec["t1_t"] is None and ((x.l <= t1) if bear else (x.h >= t1)):
+                rec["t1_t"] = _iso(x)
+            if (x.l <= t2) if bear else (x.h >= t2):
+                rec.update(status="T2", t2_t=_iso(x), out_t=_iso(x), out_px=t2, t1_t=rec["t1_t"] or _iso(x))
+                break
+        if rec["status"] == "OPEN" and end >= last_day_i:
+            rec.update(status="T1, then close" if rec["t1_t"] else "CLOSE", out_t=_iso(bars[last_day_i]), out_px=bars[last_day_i].c)
+        if rec["t1_t"] and rec["status"] != "STOP":
+            rec["pts_t1"] = round(abs(t1 - entry), 1)       # all out at T1
+        elif rec["out_px"] is not None:
+            rec["pts_t1"] = round((rec["out_px"] - entry) * sg, 1)
+        if rec["out_px"] is not None:
+            rec["pts_t2"] = round((rec["out_px"] - entry) * sg, 1)
     for o in out:
         o.pop("_j", None)
     return out
+
 
 # ---------------------------------------------------------------- the whole reading, and the day's replay
 def _public(p: dict[str, Any]) -> dict[str, Any]:

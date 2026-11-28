@@ -262,32 +262,67 @@ class Levels(unittest.TestCase):
 
 
 class Sweeps(unittest.TestCase):
-    def test_bull_trap_at_prior_day_high(self):
-        d1 = zig([1000, 1100, 1040], day=date(2026, 11, 19))                 # PDH 1102
+    """Strict sweeps: through the level by more than a tick, close back inside on that candle or the next, a 40 % wick,
+    4+ of 5 signs, entry only when the next candle closes past the sweep candle's other extreme."""
+
+    def setup_day(self):
+        d1 = zig([1000, 1100, 1040], day=date(2026, 11, 19))                 # PDH 1102, PDL 998
         d2 = zig([1050, 1090, 1080, 1090], day=DAY, n=4)
-        t = d2[-1].start
-        trap = [Bar(t + timedelta(minutes=15), 1090, 1110, 1088, 1095, 15),   # wick to 1110 over 1102, close back under
-                Bar(t + timedelta(minutes=30), 1095, 1096, 1060, 1062, 15),
-                Bar(t + timedelta(minutes=45), 1062, 1063, 1040, 1045, 15)]
-        bars = d1 + d2 + trap
-        sw = pt.detect_sweeps(bars, atr_series(bars), DAY, len(bars) - 1, pt.fractal_swings(bars))
+        return d1, d2, d2[-1].start
+
+    def run_sw(self, bars):
+        return pt.detect_sweeps(bars, atr_series(bars), DAY, len(bars) - 1, pt.fractal_swings(bars))
+
+    def test_bearish_sweep_of_pdh_then_entry_on_the_break(self):
+        d1, d2, t = self.setup_day()
+        trap = [Bar(t + timedelta(minutes=15), 1090, 1110, 1088, 1095, 15),   # through 1102 to 1110, close back under, 68 % wick
+                Bar(t + timedelta(minutes=30), 1095, 1096, 1060, 1062, 15),   # closes under the sweep candle's 1088 low: entry
+                Bar(t + timedelta(minutes=45), 1062, 1063, 1020, 1025, 15)]
+        sw = self.run_sw(d1 + d2 + trap)
         s = next(x for x in sw if x["level_name"] == "PDH")
-        self.assertEqual((s["kind"], s["side"], s["level"], s["extreme"]), ("BULL TRAP", "SHORT", 1102.0, 1110.0))
-        self.assertEqual(s["entry"], 1095)
-        self.assertEqual(s["stop"], 1111.0)                                 # 1 point past the sweep's wick
+        self.assertEqual((s["kind"], s["label"], s["side"], s["level"], s["extreme"]), ("BEARISH SWEEP", "HIGH", "SHORT", 1102.0, 1110.0))
+        self.assertTrue(s["badge"].startswith("⚡ PDH ") and s["n_signs"] >= 4)
+        self.assertEqual(s["poke_t"], s["extreme_t"])                        # the badge sits on the sweep wick
+        self.assertTrue(s["traded"])
+        self.assertEqual(s["entry_t"], (t + timedelta(minutes=30)).isoformat())  # no entry on the wick candle
+        self.assertEqual((s["entry"], s["stop"]), (1062, 1111.0))
         self.assertTrue(30 <= s["entry"] - s["t1"] <= 40)
-        self.assertIn("wick rejection", s["signs"])
-        self.assertIn("into a prior-day / week / pivot zone", s["signs"])
-        self.assertIn(s["status"], ("T2", "T1, then close", "CLOSE", "T1, then stop", "STOP"))
+
+    def test_no_entry_without_the_break_of_the_other_extreme(self):
+        d1, d2, t = self.setup_day()
+        trap = [Bar(t + timedelta(minutes=15), 1090, 1110, 1088, 1095, 15),
+                Bar(t + timedelta(minutes=30), 1095, 1098, 1089, 1092, 15)]   # stays above 1088
+        s = next(x for x in self.run_sw(d1 + d2 + trap) if x["level_name"] == "PDH")
+        self.assertFalse(s["traded"])
+        self.assertEqual(s["status"], "NO ENTRY")
+
+    def test_approach_without_crossing_is_not_a_sweep(self):
+        d1, d2, t = self.setup_day()
+        near = [Bar(t + timedelta(minutes=15), 1090, 1102.5, 1085, 1088, 15)]  # 0.5 over 1102: not more than a tick
+        self.assertFalse([x for x in self.run_sw(d1 + d2 + near) if x["level_name"] == "PDH"])
+
+    def test_small_wick_is_not_a_sweep(self):
+        d1, d2, t = self.setup_day()
+        body = [Bar(t + timedelta(minutes=15), 1080, 1110, 1079, 1100, 15)]    # close 1100 < 1102 but wick 10/31 = 32 %
+        self.assertFalse([x for x in self.run_sw(d1 + d2 + body) if x["level_name"] == "PDH"])
 
     def test_real_breakout_is_not_a_sweep(self):
-        d1 = zig([1000, 1100, 1040], day=date(2026, 11, 19))
-        d2 = zig([1050, 1090, 1080, 1090], day=DAY, n=4)
-        t = d2[-1].start
+        d1, d2, t = self.setup_day()
         brk = [Bar(t + timedelta(minutes=15), 1090, 1140, 1088, 1138, 15), Bar(t + timedelta(minutes=30), 1138, 1150, 1130, 1148, 15)]
-        bars = d1 + d2 + brk
-        sw = pt.detect_sweeps(bars, atr_series(bars), DAY, len(bars) - 1, pt.fractal_swings(bars))
-        self.assertFalse([x for x in sw if x["level_name"] == "PDH"])
+        self.assertFalse([x for x in self.run_sw(d1 + d2 + brk) if x["level_name"] == "PDH"])
+
+    def test_round_numbers_and_pivots_never_swept(self):
+        d1, d2, t = self.setup_day()
+        trap = [Bar(t + timedelta(minutes=15), 1090, 1110, 1088, 1095, 15), Bar(t + timedelta(minutes=30), 1095, 1096, 1060, 1062, 15)]
+        names_ = {x["level_name"] for x in self.run_sw(d1 + d2 + trap)}
+        self.assertFalse(names_ & {"R1", "S1", "R2", "S2", "round 1,100", "day high", "EQH x2"})
+
+    def test_cooldown(self):
+        d1, d2, t = self.setup_day()
+        bars = d1 + d2
+        for n in range(3):  # three wicks through PDH on consecutive candles: one sweep only
+            bars.append(Bar(t + timedelta(minutes=15 * (n + 1)), 1090, 1110, 1088, 1095, 15))
+        self.assertEqual(len([x for x in self.run_sw(bars) if x["level_name"] == "PDH"]), 1)
 
 
 class RealCandles(unittest.TestCase):

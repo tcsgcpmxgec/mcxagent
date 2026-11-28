@@ -222,6 +222,7 @@ def score_sweeps(sw: list[dict[str, Any]]) -> dict[str, Any]:
     return {"found": len(sw), "all": agg(sw), "bull_traps_short": agg([x for x in sw if x["side"] == "SHORT"]),
             "bear_traps_long": agg([x for x in sw if x["side"] == "LONG"]),
             "signs_3": agg([x for x in sw if x["n_signs"] == 3]), "signs_4": agg([x for x in sw if x["n_signs"] == 4]),
+            "flagged_not_entered": len([x for x in sw if not x.get("traded")]),
             "signs_5": agg([x for x in sw if x["n_signs"] == 5]),
             "htf_level": agg([x for x in sw if "into a prior-day / week / pivot zone" in x["signs"]]),
             "first_half": agg([x for x in sw if x["day"] < cut]), "second_half": agg([x for x in sw if x["day"] >= cut]),
