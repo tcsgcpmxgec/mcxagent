@@ -188,11 +188,13 @@ def _line(i1: int, p1: float, i2: int, p2: float) -> Callable[[int], float]:
 
 
 def detect_patterns(bars: Sequence[Bar], atrs: Sequence[float], upto: int | None = None,
-                    pivots: Sequence[Pivot] | None = None) -> list[dict[str, Any]]:
-    """Every pattern found with the candles closed up to `upto` (default: all)."""
-    end = len(bars) - 1 if upto is None else upto
-    lo_i = max(0, end - LOOKBACK)
-    piv = [p for p in (pivots if pivots is not None else fractal_swings(bars, upto=end)) if lo_i <= p.i and p.i + K <= end]
+                    pivots: Sequence[Pivot] | None = None, horizon: int | None = None) -> list[dict[str, Any]]:
+    """Every pattern found with the swings confirmed by `upto` (default: all candles). Each one's status is followed to
+    `horizon` (default upto; research only: a later horizon scores what happened after)."""
+    found_at = len(bars) - 1 if upto is None else upto
+    lo_i = max(0, found_at - LOOKBACK)
+    piv = [p for p in (pivots if pivots is not None else fractal_swings(bars, upto=found_at)) if lo_i <= p.i and p.i + K <= found_at]
+    end = found_at if horizon is None else max(found_at, min(horizon, len(bars) - 1))
     P = alternate(piv)
     out: list[dict[str, Any]] = []
     A = lambda i: atrs[i] or 1.0  # noqa: E731
