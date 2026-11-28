@@ -31,6 +31,8 @@ from rulebooks.signals import atr_series
 COST_PTS, BAND, LOOKBACK, WATCH, BUF = 8.0, 10.0, 10, 24, 10.0
 FIRST_ENTRY, LAST_ENTRY, FLAT_AT = time(9, 15), time(22, 30), time(23, 15)
 ENTRY = "retest"
+EXIT = "targets"   # targets: half at T1, rest at T2 / stop / CHoCH / 23:15; structure: no targets, the stop trails each new
+                   # lower high (short) / higher low (long), out on the stop, a CHoCH against, or 23:15; hybrid: half at T1, the rest trails
 
 
 def zones_from(hist: Sequence[Bar]) -> list[dict[str, Any]]:
@@ -77,20 +79,26 @@ def run_day(hist: Sequence[Bar], day_bars: Sequence[Bar], zones: list[dict[str, 
             up, sg = pos["up"], (1 if pos["up"] else -1)
             done = None
             if (b.l <= pos["stop"]) if up else (b.h >= pos["stop"]):
-                done = (pos["stop"], "stop")
+                done = (pos["stop"], "stop" if not pos.get("trailed") else "trailing stop")
             else:
-                if not pos["t1_hit"] and ((b.h >= pos["t1"]) if up else (b.l <= pos["t1"])):
+                if EXIT != "structure" and not pos["t1_hit"] and ((b.h >= pos["t1"]) if up else (b.l <= pos["t1"])):
                     pos["t1_hit"] = True
-                if (b.h >= pos["t2"]) if up else (b.l <= pos["t2"]):
+                if EXIT == "targets" and ((b.h >= pos["t2"]) if up else (b.l <= pos["t2"])):
                     done = (pos["t2"], "T2")
                 elif any(e["kind"] == "CHoCH" and e["dir"] == ("DOWN" if up else "UP") for e in evs):
                     done = (b.c, "CHoCH against")
                 elif tm >= FLAT_AT or n == len(day_bars) - 1:
                     done = (b.c, "day end")
+            if not done and EXIT != "targets":  # structure: trail the stop to each new swing confirmed on this candle
+                for p in sw:
+                    if p.i + pt.K == j and p.i > pos["_j"] and p.kind == ("L" if up else "H"):
+                        ns = p.price - 1 if up else p.price + 1
+                        if (ns > pos["stop"]) if up else (ns < pos["stop"]):
+                            pos["stop"], pos["trailed"] = round(ns, 1), True
             if done:
                 rest = (done[0] - pos["fill"]) * sg
                 pts = 0.5 * (pos["t1"] - pos["fill"]) * sg + 0.5 * rest if pos["t1_hit"] else rest
-                trades.append({**{k: v for k, v in pos.items() if k != "up"}, "out_t": b.start.isoformat(), "out_px": round(done[0], 1),
+                trades.append({**{k: v for k, v in pos.items() if k not in ("up", "_j")}, "out_t": b.start.isoformat(), "out_px": round(done[0], 1),
                                "exit": done[1], "pts": round(pts, 1)})
                 pos = None
         prev = bars[j - 1]
@@ -117,6 +125,8 @@ def run_day(hist: Sequence[Bar], day_bars: Sequence[Bar], zones: list[dict[str, 
                     up = below
                     stop = (z["lo"] - BUF) if up else (z["hi"] + BUF)
                     pos = _open(b, up, stop, zones, "breakout", z)
+                    if pos:
+                        pos["_j"] = j
                 continue
             if w["phase"] == "watch":
                 away = any(e["dir"] == ("DOWN" if below else "UP") for e in evs) and ((b.c < z["lo"]) if below else (b.c > z["hi"]))
@@ -128,6 +138,8 @@ def run_day(hist: Sequence[Bar], day_bars: Sequence[Bar], zones: list[dict[str, 
                 if ENTRY == "choch":
                     up = not below
                     pos = _open(b, up, (w["ext"] + BUF) if below else (w["ext"] - BUF), zones, "reversal", z)
+                    if pos:
+                        pos["_j"] = j
                     watch.remove(w)
                 else:
                     w.update(phase="retest", rn=n)
@@ -140,6 +152,8 @@ def run_day(hist: Sequence[Bar], day_bars: Sequence[Bar], zones: list[dict[str, 
                 if back:
                     up = not below
                     pos = _open(b, up, (max(w["ext"], z["hi"]) + BUF) if below else (min(w["ext"], z["lo"]) - BUF), zones, "reversal", z)
+                    if pos:
+                        pos["_j"] = j
                     watch.remove(w)
     return trades
 
@@ -182,8 +196,9 @@ def summary(tr: Sequence[dict[str, Any]]) -> dict[str, Any]:
 
 
 def main(argv=None) -> int:  # pragma: no cover
-    global ENTRY
+    global ENTRY, EXIT
     ap = argparse.ArgumentParser()
+    ap.add_argument("--exit", default="targets")
     ap.add_argument("--nov", default="")
     ap.add_argument("--dec", default="")
     ap.add_argument("--start", default="2026-07-25")
@@ -191,7 +206,7 @@ def main(argv=None) -> int:  # pragma: no cover
     ap.add_argument("--entry", default="retest")
     ap.add_argument("--out", default="memory_zones.json")
     a = ap.parse_args(argv)
-    ENTRY = a.entry
+    ENTRY, EXIT = a.entry, a.exit
     s, e = date.fromisoformat(a.start), date.fromisoformat(a.end)
     tr: list[dict[str, Any]] = []
     if a.nov:
