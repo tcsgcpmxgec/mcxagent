@@ -123,10 +123,12 @@ def _open(bars: Sequence[Bar], j: int, v: dict[str, Any], piv: Sequence[pt.Pivot
             "t1": round(t1, 1), "t2": round(t2, 1), "t1_hit": False, "how": how, "value_poc": round(v["poc"], 1)}
 
 
-def run(nov: str, dec: str, tf: int, start: date) -> dict[str, Any]:
-    nov_rows = load_nov(nov, date(2026, 7, 1), date(2026, 11, 17))
-    dec_rows = load_dec(dec)
-    segs = [(nov_rows, sorted(d for d in full_days(nov_rows) if d >= start)), (dec_rows, sorted(d for d in full_days(dec_rows, 80) if d >= date(2026, 11, 18)))]
+def run(nov: str, dec: str | None, tf: int, start: date, nov_end: date = date(2026, 11, 17)) -> dict[str, Any]:
+    nov_rows = load_nov(nov, date(2026, 6, 1), nov_end)
+    segs = [(nov_rows, sorted(d for d in full_days(nov_rows) if d >= start))]
+    if dec:
+        dec_rows = load_dec(dec)
+        segs.append((dec_rows, sorted(d for d in full_days(dec_rows, 80) if d > nov_end)))
     out: list[dict[str, Any]] = []
     days_run = 0
     for rows, days in segs:
@@ -158,15 +160,17 @@ def summary(trades: Sequence[dict[str, Any]]) -> dict[str, Any]:
 def main(argv=None) -> int:  # pragma: no cover
     ap = argparse.ArgumentParser()
     ap.add_argument("--nov", required=True)
-    ap.add_argument("--dec", required=True)
+    ap.add_argument("--dec", default="")
+    ap.add_argument("--nov-end", default="2026-11-17")
     ap.add_argument("--tf", type=int, default=15)
     ap.add_argument("--start", default="2026-08-03")
     ap.add_argument("--out", default="value_structure.json")
     a = ap.parse_args(argv)
-    r = run(a.nov, a.dec, a.tf, date.fromisoformat(a.start))
+    r = run(a.nov, a.dec or None, a.tf, date.fromisoformat(a.start), date.fromisoformat(a.nov_end))
     tr = r["trades"]
     r["summary"] = {"all": summary(tr), "long": summary([t for t in tr if t["side"] == "LONG"]), "short": summary([t for t in tr if t["side"] == "SHORT"]),
-                    "first_half": summary([t for t in tr if t["day"] < "2026-09-29"]), "second_half": summary([t for t in tr if t["day"] >= "2026-09-29"]),
+                    "first_half": summary([t for t in tr if t["day"] < "2026-09-22"]), "second_half": summary([t for t in tr if t["day"] >= "2026-09-22"]),
+                    "by_month": {m: summary([t for t in tr if t["day"][:7] == m]) for m in sorted({t["day"][:7] for t in tr})},
                     "break_through": summary([t for t in tr if t["how"].startswith("break")]), "poc_retest": summary([t for t in tr if t["how"] == "failed POC retest"])}
     json.dump(r, open(a.out, "w"), indent=1)
     print(json.dumps({"tf": a.tf, "days": r["days"], **r["summary"]}, indent=1))
