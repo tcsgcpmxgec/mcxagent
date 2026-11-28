@@ -31,7 +31,9 @@ from rulebooks.signals import atr_series
 COST_PTS, BAND, LOOKBACK, WATCH, BUF = 8.0, 10.0, 10, 24, 10.0
 FIRST_ENTRY, LAST_ENTRY, FLAT_AT = time(9, 15), time(22, 30), time(23, 15)
 ENTRY = "retest"
-EXIT = "targets"   # targets: half at T1, rest at T2 / stop / CHoCH / 23:15; structure: no targets, the stop trails each new
+EXIT = "targets"
+# EXIT "levels" (owner 28 Nov): no targets; the stop sits 1 point past the nearest zone behind the close (below a long,
+# above a short) and moves each time a candle closes past the next zone; out at that stop or 23:15.   # targets: half at T1, rest at T2 / stop / CHoCH / 23:15; structure: no targets, the stop trails each new
                    # lower high (short) / higher low (long), out on the stop, a CHoCH against, or 23:15; hybrid: half at T1, the rest trails
 
 
@@ -81,15 +83,22 @@ def run_day(hist: Sequence[Bar], day_bars: Sequence[Bar], zones: list[dict[str, 
             if (b.l <= pos["stop"]) if up else (b.h >= pos["stop"]):
                 done = (pos["stop"], "stop" if not pos.get("trailed") else "trailing stop")
             else:
-                if EXIT != "structure" and not pos["t1_hit"] and ((b.h >= pos["t1"]) if up else (b.l <= pos["t1"])):
+                if EXIT not in ("structure", "levels") and not pos["t1_hit"] and ((b.h >= pos["t1"]) if up else (b.l <= pos["t1"])):
                     pos["t1_hit"] = True
                 if EXIT == "targets" and ((b.h >= pos["t2"]) if up else (b.l <= pos["t2"])):
                     done = (pos["t2"], "T2")
-                elif any(e["kind"] == "CHoCH" and e["dir"] == ("DOWN" if up else "UP") for e in evs):
+                elif EXIT != "levels" and any(e["kind"] == "CHoCH" and e["dir"] == ("DOWN" if up else "UP") for e in evs):
                     done = (b.c, "CHoCH against")
                 elif tm >= FLAT_AT or n == len(day_bars) - 1:
                     done = (b.c, "day end")
-            if not done and EXIT != "targets":  # structure: trail the stop to each new swing confirmed on this candle
+            if not done and EXIT == "levels":  # the stop follows the zone just behind the close
+                behind = [x for x in zones if ((x["hi"] < b.c) if up else (x["lo"] > b.c))]
+                if behind:
+                    zb = max(behind, key=lambda x: x["hi"]) if up else min(behind, key=lambda x: x["lo"])
+                    ns = zb["lo"] - 1 if up else zb["hi"] + 1
+                    if (ns > pos["stop"]) if up else (ns < pos["stop"]):
+                        pos["stop"], pos["trailed"] = round(ns, 1), True
+            if not done and EXIT in ("structure", "hybrid"):  # structure: trail the stop to each new swing confirmed on this candle
                 for p in sw:
                     if p.i + pt.K == j and p.i > pos["_j"] and p.kind == ("L" if up else "H"):
                         ns = p.price - 1 if up else p.price + 1
