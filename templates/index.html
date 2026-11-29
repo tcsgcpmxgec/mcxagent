@@ -320,6 +320,8 @@
       <div class="relative flex flex-wrap items-center gap-1.5 mb-2 text-xs">
         <button id="an-full" class="px-3 py-1 rounded border border-sky-400 text-sky-200">Full screen</button>
         <button id="an-fit" class="px-3 py-1 rounded border border-slate-600 text-slate-100" title="Back to the latest candles, price scale automatic">Fit</button>
+        <button id="an-shot" class="px-3 py-1 rounded border border-amber-500 text-amber-300" title="Copy a picture of the chart (with your drawings, levels and delta) to paste into an AI chat; saves a PNG if copy is not allowed">&#128247; Screenshot</button>
+        <span id="an-shot-msg" class="text-[11px] text-amber-300"></span>
         <button id="an-in-btn" class="px-3 py-1 rounded border border-slate-600 text-slate-100">Indicators &#9662;</button>
         <button id="an-vp-add" class="hidden px-3 py-1 rounded border border-slate-600 text-slate-100">+ Add range</button>
         <button id="an-vp-clear" class="hidden px-3 py-1 rounded border border-rose-500 text-rose-300">Clear profiles</button>
@@ -1574,6 +1576,36 @@
       const full = (on) => { sec.classList.toggle('rb-fullscreen', on); document.body.style.overflow = on ? 'hidden' : ''; fb.textContent = on ? 'Exit full screen' : 'Full screen';
         if (on && sec.requestFullscreen) sec.requestFullscreen().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
       fb.addEventListener('click', () => full(!sec.classList.contains('rb-fullscreen')));
+      // screenshot (owner 29 Nov): chart + overlay (zones, CPR, FVG, profile) + drawings + delta, with a header line; copy to clipboard, else share / download
+      document.getElementById('an-shot').addEventListener('click', async () => {
+        const msg = document.getElementById('an-shot-msg'), say = (t) => { msg.innerHTML = t; clearTimeout(AN.shotT); AN.shotT = setTimeout(() => { msg.innerHTML = ''; }, 10000); };
+        try {
+          const m = C.takeScreenshot(), r = m.width / box.clientWidth, ov = document.getElementById('an-ov');
+          const v = AN.V && AN.show.cvd && !document.getElementById('an-cvd').hidden ? AN.V.takeScreenshot() : null;
+          const g0 = document.createElement('canvas').getContext('2d'); g0.font = Math.round(11 * r) + 'px sans-serif';
+          const sub = (document.getElementById('an-title').textContent || '') + ' · shown: ' + Object.keys(AN_NAMES).filter((k) => AN.show[k]).map((k) => AN_NAMES[k]).join(', ');
+          const rows = []; sub.split(' ').forEach((w) => { const l = rows.length ? rows[rows.length - 1] + ' ' + w : w; if (rows.length && g0.measureText(l).width < m.width - 16 * r) rows[rows.length - 1] = l; else rows.push(w); });
+          const head = Math.round((30 + 15 * rows.length) * r), gap = v ? Math.round(6 * r) : 0, vh = v ? Math.round(v.height * m.width / v.width) : 0, out = document.createElement('canvas');
+          out.width = m.width; out.height = head + m.height + (v ? gap + vh : 0);
+          const g = out.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, out.width, out.height);
+          const now = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+          g.fillStyle = '#0f172a'; g.font = '600 ' + Math.round(14 * r) + 'px sans-serif';
+          g.fillText('CRUDEOILM (MCX) · Analysis chart · ' + (AN.tf === '15' ? '15 min' : '1 hour') + ' candles · ' + now + ' IST' + (anIsLive() && TK.price != null ? ' · LIVE ' + p0(TK.price) : ''), 8 * r, 18 * r);
+          g.fillStyle = '#475569'; g.font = Math.round(11 * r) + 'px sans-serif';
+          rows.forEach((l, k) => g.fillText(l, 8 * r, (36 + 15 * k) * r));
+          g.drawImage(m, 0, head); if (ov.width) g.drawImage(ov, 0, head, m.width, m.height);
+          if (v) g.drawImage(v, 0, head + m.height + gap, m.width, vh);
+          const blob = await new Promise((ok) => out.toBlob(ok, 'image/png'));
+          const name = 'crudeoilm-analysis-' + AN.tf + 'm-' + new Date(Date.now() + IST * 1000).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.png', url = URL.createObjectURL(blob);
+          let copied = false;
+          try { if (navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); copied = true; } } catch (e) {}
+          if (copied) { say('Copied. Paste it into the AI chat (Ctrl+V). <a href="' + url + '" download="' + name + '" class="underline">Save PNG</a>'); return; }
+          const f = new File([blob], name, { type: 'image/png' });  // phone: the share sheet
+          if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: 'Analysis chart' }); say('Shared.'); return; } catch (e) { if (e && e.name === 'AbortError') { say(''); return; } } }
+          const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+          say('Saved ' + name + ' (copy not allowed in this browser).');
+        } catch (e) { say('Screenshot failed: ' + (e && e.message ? e.message : e)); }
+      });
       document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && sec.classList.contains('rb-fullscreen')) full(false); });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.fullscreenElement && sec.classList.contains('rb-fullscreen') && !TL.LS.mode && !TL.DL.on && !TL.VP.pick) full(false); });
       C.subscribeCrosshairMove((p) => { if (AN.say) AN.say(p && p.time ? p.time : null);
