@@ -64,7 +64,22 @@ def _tf(bars: Sequence[Bar], keep_days: Sequence[date], step_min: int, d5: Seque
         acc += delta.get(b.start, 0.0)
         cvd.append([_iso(b), round(acc), round(delta.get(b.start, 0.0)),
                     round(100 * buy[b.start] / tot[b.start]) if tot.get(b.start) else None])
-    return {"bars": [[_iso(b), b.o, b.h, b.l, b.c, round(b.v or 0)] for b in shown],
+    # each day's own CPR + Camarilla (from the previous session, and the previous week), drawn over that day only
+    # (owner 29 Nov: see how the levels carried from one day to the next); same formulas as the plan (day_plan._levels)
+    by_day: dict[date, list[Bar]] = defaultdict(list)
+    for b in bars:
+        by_day[dp._day(b)].append(b)
+    ds = sorted(by_day)
+    wk = lambda d: tuple(d.isocalendar()[:2])  # noqa: E731
+    first_wk = wk(ds[0]) if ds else None
+    hist = []
+    for k in range(1, len(ds)):
+        d, prev = ds[k], by_day[ds[k - 1]]
+        pw = [x for x in ds[:k] if wk(x) < wk(d)]
+        week = [b for x in pw if wk(x) == wk(pw[-1]) for b in by_day[x]] if pw and wk(pw[-1]) != first_wk else []  # the first week may be cut
+        lv = dp._levels("Day", *dp._hlc(prev)) + (dp._levels("Week", *dp._hlc(week)) if week else [])
+        hist.append({"day": str(d), "from": _iso(by_day[d][0]), "to": _iso(by_day[d][-1]), "levels": [[round(p, 1), n] for p, n in lv]})
+    return {"hist": hist, "bars": [[_iso(b), b.o, b.h, b.l, b.c, round(b.v or 0)] for b in shown],
             "zz": [[_iso(bars[p.i]), p.price, p.kind] for p in zz if p.i >= first],
             "sev": [[e["t"], e["kind"], e["dir"], e["level"], e["from_t"]] for e in sev if e["i"] >= first],
             "patterns": pats, "fvg": fvg, "cvd": cvd}
