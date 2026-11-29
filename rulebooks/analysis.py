@@ -35,6 +35,14 @@ def _tf(bars: Sequence[Bar], keep_days: Sequence[date], step_min: int, d5: Seque
     found = pt.detect_patterns(bars, atrs, len(bars) - 1, [p for p in piv if p.i + pt.K <= len(bars) - 1])
     act, _ = pt.active_patterns(found, len(bars) - 1)
     pats = [pt._public(p) for p in act if p["_last_i"] >= first][:4]
+    # the breakout candle checked like 28 Nov (patterns.confirm_entry: candle, volume + delta of the move, structure)
+    at = {_iso(b): i for i, b in enumerate(bars)}
+    for p in pats:
+        j = at.get(p.get("breakout_t") or "")
+        if j is None or p["status"] not in ("BREAKOUT_CONFIRMED", "TARGET_REACHED"):
+            continue
+        cf = pt.confirm_entry(bars, j, p["bias"] == "BULLISH", p.get("neckline_or_boundary"), sev, p["pattern_name"], piv)
+        p["confirm"] = {k: cf[k] for k in ("candle", "volume", "structure", "ok", "buy_pct", "volume_x", "structure_event")}
     # fair value gaps of the shown candles, with the candle that filled them (None = still open)
     fvg = []
     for i in range(max(2, first), len(bars)):

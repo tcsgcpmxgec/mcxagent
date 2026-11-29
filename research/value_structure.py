@@ -32,6 +32,7 @@ MIN_VALUE_CANDLES = 4
 LAST_ENTRY, FLAT_AT = time(22, 30), time(23, 15)
 PRE_NAMES = ("PDH", "PDL", "PDC", "prior POC", "prior VAH", "prior VAL", "week high", "week low", "weekly PP", "PWH", "PWL")
 PRIOR_DAY = ("PDH", "PDL", "PDC", "prior POC", "prior VAH", "prior VAL")
+CONFIRM = False  # owner 29 Nov: the BOS / CHoCH must also pass candle + volume + delta (patterns.confirm_entry on the move)
 MODE = "A"   # A: break-through entries and POC retests, stop beyond value and swing, all levels; B: retests only, stop beyond value, prior-day levels and CPR only
 
 
@@ -92,6 +93,8 @@ def run_day(bars: Sequence[Bar], day: date) -> list[dict[str, Any]]:
                 continue
             up = e["dir"] == "UP"
             if not ((b.c > prof["vah"]) if up else (b.c < prof["val"])):
+                continue
+            if CONFIRM and not pt.confirm_entry(bars, j, up, None, sev, "levels", piv)["ok"]:
                 continue
             through = [n for p, n in pre if ((bars[j - 1].c < p < b.c) if up else (b.c < p < bars[j - 1].c))]
             pending = {"up": up, "poc": prof["poc"], "vah": prof["vah"], "val": prof["val"], "j": j, "through": through}

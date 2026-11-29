@@ -1451,8 +1451,7 @@
           (s.result_pts != null ? ' <b class="' + (s.result_pts >= 0 ? 'text-emerald-300' : 'text-rose-300') + '">' + (s.result_pts >= 0 ? '+' : '') + Math.round(s.result_pts) + ' pts</b>' : '') +
           '<div class="text-slate-200">' + esc(s.todo) + '</div></div>'; };
       const list = (a) => (a || []).map((t) => '<div>· ' + esc(t) + '</div>').join('') || '<div class="text-slate-500">nothing new</div>';
-      const np = fm.new_plan || {}, npHtml = Object.keys(np).length ? '<div class="rounded-lg border border-amber-600/60 bg-amber-950/20 p-3"><b class="text-amber-300">New plan for your decision</b> <span class="text-slate-500">(the morning plan does not cover this; not tested)</span>' +
-        Object.entries(np).map(([k, v]) => '<div class="mt-1"><b style="color:' + (k === 'long' ? '#34d399' : '#fb7185') + '">' + (k === 'long' ? 'LONG above ' : 'SHORT below ') + f0(v.level) + '</b> <span class="text-slate-400">' + esc(v.name) + ' · T1 ' + f0(v.t1) + ' · T2 ' + f0(v.t2) + ' · ' + esc(v.why) + '</span></div>').join('') + '</div>' : '';
+      // the 'New plan for your decision' box was removed 29 Nov (owner: the morning plan is the only plan in the session)
       el.innerHTML = '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-[12px] font-mono">' +
         '<div class="rounded-lg border border-slate-700 bg-slate-950/60 p-3"><b class="text-white">Our plan</b> <span class="text-slate-500">from the ' + esc(x.plan.from_day) + ' close ' + f0(x.plan.close) + '</span>' + line('short') + line('long') + '</div>' +
         '<div class="rounded-lg border border-slate-700 bg-slate-950/60 p-3 space-y-1.5"><b class="text-white">Forming now</b> <span class="text-slate-500">for reading, not a trade signal</span>' +
@@ -1460,7 +1459,7 @@
           '<div class="text-slate-300"><span class="text-slate-500">Structure</span>' + list(fm.structure) + '</div>' +
           '<div class="text-slate-300"><span class="text-slate-500">Patterns</span>' + list(fm.patterns) + '</div>' +
           '<div class="text-slate-300"><span class="text-slate-500">Today</span>' + list(fm.levels) + '</div></div>' +
-        '</div>' + (npHtml ? '<div class="mt-3 text-[12px] font-mono">' + npHtml + '</div>' : '');
+        '</div>';
     }
     function dpDraw(pl) {
       const x = DP.data; if (!x || x.error || !RB.data || DP.day !== RB.data.day) return;
@@ -1628,9 +1627,19 @@
           mk.push({ time: anT(z[0]), position: z[2] === 'H' ? 'aboveBar' : 'belowBar', color: /HH|HL/.test(lab) ? up : (/LH|LL/.test(lab) ? dn : '#64748b'), shape: 'circle', size: 0.3, text: lab }); }); }
       if (AN.show.sev) d.sev.forEach(([t, kind, dir, lvl, from]) => { const c = dir === 'UP' ? up : dn; seg([[from, lvl], [t, lvl]], c, 1, kind === 'CHoCH' ? 0 : 2);
         mk.push({ time: anT(t), position: dir === 'UP' ? 'belowBar' : 'aboveBar', color: c, shape: kind === 'CHoCH' ? 'square' : (dir === 'UP' ? 'arrowUp' : 'arrowDown'), size: 0.5, text: kind }); });
-      if (AN.show.pat) d.patterns.forEach((p) => { const c = p.bias === 'BULLISH' ? up : dn; seg(p.vertices.map((v) => [v.t, v.price]), c, 3);
-        if (p.boundary_line) seg([[p.boundary_line.from.t, p.boundary_line.from.price], [p.boundary_line.to.t, p.boundary_line.to.price]], c, 1, 2);
-        const lv = p.vertices[p.vertices.length - 1]; mk.push({ time: anT(p.breakout_t || lv.t), position: p.bias === 'BULLISH' ? 'belowBar' : 'aboveBar', color: c, shape: 'circle', size: 0.1, text: p.pattern_name }); });
+      if (AN.show.pat) d.patterns.forEach((p) => { const c = p.bias === 'BULLISH' ? up : dn, gray = '#64748b', cf = p.confirm, lastT = d.bars[n - 1][0];
+        // state (owner 28 / 29 Nov): FORMING -> BROKE (a close past the neckline) -> CONFIRMED (candle + volume / delta + structure) -> TARGET REACHED
+        const broke = p.status === 'BREAKOUT_CONFIRMED' || p.status === 'TARGET_REACHED', ok = broke && cf && cf.ok, col = broke && !ok ? gray : c;
+        seg(p.vertices.map((v) => [v.t, v.price]), col, broke ? 3 : 2, broke ? 0 : 2);
+        if (p.boundary_line) seg([[p.boundary_line.from.t, p.boundary_line.from.price], [broke ? p.boundary_line.to.t : lastT, p.boundary_line.to.price]], col, 1, 2);
+        let txt = p.pattern_name + ' · ';
+        if (!broke) { txt += 'FORMING' + (p.neckline_or_boundary != null ? ' · break ' + Math.round(p.neckline_or_boundary) : '') + (p.invalidation_price != null ? ' · invalid ' + Math.round(p.invalidation_price) : '');
+          if (p.invalidation_price != null) seg([[p.vertices[p.vertices.length - 1].t, p.invalidation_price], [lastT, p.invalidation_price]], gray, 1, 1); }
+        else if (!cf) txt += 'BROKE';
+        else if (ok) { txt += p.status === 'TARGET_REACHED' ? 'CONFIRMED · TARGET REACHED' : 'CONFIRMED ✓';
+          if (p.status !== 'TARGET_REACHED') [[p.measured_target_1, 'T1'], [p.measured_target_2, 'T2']].forEach(([v]) => { if (v != null) seg([[p.breakout_t, v], [lastT, v]], c, 1, 2); }); }
+        else txt += 'BROKE, NOT CONFIRMED (' + [['candle', 'candle'], ['volume', 'volume/delta'], ['structure', 'structure']].filter(([k]) => !cf[k]).map(([, nm]) => nm + ' ✗').join(' ') + ')';
+        const lv = p.vertices[p.vertices.length - 1]; mk.push({ time: anT(p.breakout_t || lv.t), position: p.bias === 'BULLISH' ? 'belowBar' : 'aboveBar', color: col, shape: 'circle', size: 0.1, text: txt }); });
       (P.levels || []).forEach((l) => { const isDay = l.name.startsWith('Day'); if (!(isDay ? AN.show.day : AN.show.week)) return;  // axis labels; the lines are drawn per day on the canvas
         AN.lines.push(cs.createPriceLine({ price: l.price, color: isDay ? cp : wk, lineVisible: false, axisLabelVisible: true, title: l.name })); });
       if (AN.show.plan) { if (P.short) { pl(P.short.level, dn, (live ? 'TODAY' : 'NEXT') + ' SHORT below + FVG', 0, 2); pl(P.short.t1, dn, 'short T1', 2); pl(P.short.t2, dn, 'short T2', 2); }
