@@ -1125,6 +1125,13 @@
         if (Math.abs(y - q.e) <= 5) return { i, part: 'e' };
         return { i, part: 'all' }; }
       return null; }
+    function lsRun(p) {  // the box's trade over the candles drawn (the last one moves with the ticks): price now, or the target / stop it hit first
+      const a = X.cs() || [], s = p.side === 'LONG' ? 1 : -1; let last = null;
+      for (const k of a) { if (k.time < p.t0) continue; if (k.time > p.t1) break;
+        if (k.time > p.t0) { if (s > 0 ? k.low <= p.sl : k.high >= p.sl) return { px: p.sl, t: k.time, hit: 'STOP' };
+          if (s > 0 ? k.high >= p.tp : k.low <= p.tp) return { px: p.tp, t: k.time, hit: 'TARGET' }; }
+        last = { px: k.close, t: k.time, hit: null }; }
+      return last; }
     function lsDelete() { const L = lsList(); if (!L[LS.sel]) return; L.splice(LS.sel, 1); if (!L.length) delete LS.all.all; LS.sel = -1; lsSave(); lsDraw(); }
     function lsInit(el) {
       try { LS.all = rbOne(X.key + 'positions2', X.key + 'positions'); } catch (e) {}
@@ -1186,6 +1193,15 @@
           ln(q.e, '#334155'); ln(q.tp, '#16a34a'); ln(q.sl, '#dc2626');
           const gain = Math.abs(p.tp - p.e), loss = Math.abs(p.e - p.sl), n = lsLots(), rs = (v) => 'Rs ' + p0(v * 10 * n);  // CRUDEOILM: Rs 10 a point a lot
           c.font = '11px sans-serif'; c.textAlign = 'left';
+          // live result (owner 29 Nov): entry -> price now (or the target / stop it hit), filled green in profit, red in loss; it moves with every tick
+          const r = lsRun(p);
+          if (r) { const yp = X.series().priceToCoordinate(r.px), xt = dlT2X(r.t), half = X.chart().timeScale().options().barSpacing / 2;
+            if (yp != null) { const xr = Math.max(q.a + 3, Math.min(q.b, xt == null ? q.b : xt + half)), s = p.side === 'LONG' ? 1 : -1, pts = Math.round((r.px - p.e) * s), win = pts >= 0;
+              c.fillStyle = win ? 'rgba(22,163,74,0.45)' : 'rgba(220,38,38,0.45)'; c.fillRect(q.a, Math.min(q.e, yp), xr - q.a, Math.max(1, Math.abs(yp - q.e)));
+              c.strokeStyle = win ? '#15803d' : '#b91c1c'; c.lineWidth = 2; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(q.a, yp); c.lineTo(xr, yp); c.stroke(); c.setLineDash([]);
+              const txt = (r.hit === 'TARGET' ? 'TARGET HIT ' : r.hit === 'STOP' ? 'STOPPED ' : 'Now ') + p0(r.px) + '  ' + (win ? '+' : '') + pts + ' pts  ' + (win ? '' : '-') + rs(Math.abs(pts));
+              const w = c.measureText(txt).width + 8, ty = ((win ? s > 0 : s < 0) !== !!r.hit) ? yp - 17 : yp + 1;  // a hit target / stop: below / above its own tag
+              c.fillStyle = win ? '#15803d' : '#b91c1c'; c.fillRect(Math.min(xr + 4, Math.max(0, c.canvas.clientWidth - w - 60)), ty, w, 16); c.fillStyle = '#fff'; c.fillText(txt, Math.min(xr + 4, Math.max(0, c.canvas.clientWidth - w - 60)) + 4, ty + 12); } }
           const tag = (txt, y, col) => { const w = c.measureText(txt).width + 8; c.fillStyle = col; c.fillRect(q.a, y, w, 16); c.fillStyle = '#fff'; c.fillText(txt, q.a + 4, y + 12); };
           const up = q.tp < q.e;
           tag('Target ' + p0(p.tp) + '  +' + gain + ' pts  ' + rs(gain), up ? q.tp - 17 : q.tp + 1, '#15803d');
