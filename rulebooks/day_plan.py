@@ -112,6 +112,15 @@ def build_plan(before: Sequence[Bar], day: date) -> dict[str, Any] | None:
             "levels": [{"price": p, "name": n} for p, n in trig], "zones": zones, "targets": targets}
 
 
+def t3_from(entry: float, up: bool, targets: Sequence[float]) -> float:
+    """T3 (owner 29 Nov): the next level after T2, shown for reading; the exit still books half at T1 and the rest at T2."""
+    t1, t2 = targets_from(entry, up, targets)
+    far = sorted(x for x in targets if (x - t2 if up else t2 - x) >= GAP)  # a level within GAP of T2 is the same place
+    if not up:
+        far = far[::-1]
+    return far[0] if far else t2 + (MIN_T1 if up else -MIN_T1)
+
+
 def targets_from(entry: float, up: bool, targets: Sequence[float]) -> tuple[float, float]:
     far = sorted(x for x in targets if (x - entry if up else entry - x) >= MIN_T1)
     if not up:
@@ -207,7 +216,8 @@ def track(plan: dict[str, Any], before: Sequence[Bar], today: Sequence[Bar], for
                 continue
             t1, t2 = targets_from(b.c, up, plan["targets"])
             pos = {"side": side, "entry": b.c, "stop": stop, "t1": t1, "t2": t2, "t1_hit": False, "size": 1.0, "legs": [], "exit": None}
-            s.update(state="IN_TRADE", entry=b.c, entry_t=_hm(b), stop0=round(stop, 1), t1=round(t1, 1), t2=round(t2, 1))
+            s.update(state="IN_TRADE", entry=b.c, entry_t=_hm(b), stop0=round(stop, 1), t1=round(t1, 1), t2=round(t2, 1),
+                     t3=round(t3_from(b.c, up, plan["targets"]), 1))
             s["events"].append({"t": _hm(b), "text": f"CONFIRMED: {'BUY' if up else 'SELL'} at {b.c:.0f}, stop {stop:.0f}, T1 {t1:.0f}, T2 {t2:.0f}"})
     if pos:
         sides[pos["side"]]["stop_now"] = round(pos["stop"], 1)
@@ -224,6 +234,7 @@ def track(plan: dict[str, Any], before: Sequence[Bar], today: Sequence[Bar], for
         if lv:
             t1, t2 = targets_from(lv["level"], side == "long", plan["targets"])
             sides[side]["t1_plan"], sides[side]["t2_plan"] = round(t1, 1), round(t2, 1)
+            sides[side]["t3_plan"] = round(t3_from(lv["level"], side == "long", plan["targets"]), 1)
     return {"plan": plan, "price": px, "market": market_now(plan, bars, px), "forming": forming_now(plan, sides, bars, today, px), "short": sides["short"], "long": sides["long"],
             "open_side": pos["side"].upper() if pos else None}
 

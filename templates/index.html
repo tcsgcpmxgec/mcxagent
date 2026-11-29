@@ -1461,9 +1461,9 @@
       const f0 = (v) => v == null ? '--' : Math.round(v).toLocaleString('en-IN'), fm = x.forming || {};
       const line = (k) => { const s = x[k], L = k === 'long', st = DP_STATE[s.state] || [s.state, '#475569'], c = L ? '#34d399' : '#fb7185';
         if (s.level == null) return '';
-        const t1 = s.t1 != null ? s.t1 : s.t1_plan, t2 = s.t2 != null ? s.t2 : s.t2_plan;
+        const t1 = s.t1 != null ? s.t1 : s.t1_plan, t2 = s.t2 != null ? s.t2 : s.t2_plan, t3 = s.t3 != null ? s.t3 : s.t3_plan;
         return '<div class="py-1.5 border-t border-slate-800"><b style="color:' + c + '">' + (L ? 'LONG above ' : 'SHORT below ') + f0(s.level) + '</b> <span class="text-slate-500">' + esc(s.level_name) +
-          ' · T1 ' + f0(t1) + ' · T2 ' + f0(t2) + '</span> <span class="px-1.5 py-0.5 rounded text-[10px] font-bold text-white" style="background:' + st[1] + '">' + st[0] + '</span>' +
+          ' · T1 ' + f0(t1) + ' · T2 ' + f0(t2) + (t3 != null ? ' · T3 ' + f0(t3) : '') + '</span> <span class="px-1.5 py-0.5 rounded text-[10px] font-bold text-white" style="background:' + st[1] + '">' + st[0] + '</span>' +
           (s.result_pts != null ? ' <b class="' + (s.result_pts >= 0 ? 'text-emerald-300' : 'text-rose-300') + '">' + (s.result_pts >= 0 ? '+' : '') + Math.round(s.result_pts) + ' pts</b>' : '') +
           '<div class="text-slate-200">' + esc(s.todo) + '</div></div>'; };
       const list = (a) => (a || []).map((t) => '<div>· ' + esc(t) + '</div>').join('') || '<div class="text-slate-500">nothing new</div>';
@@ -1482,7 +1482,7 @@
       [['short', '#dc2626'], ['long', '#16a34a']].forEach(([k, c]) => { const s = x[k]; if (!s || s.level == null) return;
         if (s.entry == null) pl(s.level, c, (k === 'long' ? 'LONG above ' : 'SHORT below ') + Math.round(s.level), 0, 2);
         else { pl(s.entry, c, k.toUpperCase() + ' entry', 0, 2); if (s.state !== 'CLOSED') pl(s.stop_now != null ? s.stop_now : s.stop0, '#dc2626', 'stop', 2);
-          pl(s.t1, '#059669', 'T1', 2); pl(s.t2, '#059669', 'T2', 2); } });
+          pl(s.t1, '#059669', 'T1', 2); pl(s.t2, '#059669', 'T2', 2); pl(s.t3, '#05966999', 'T3', 2); } });
     }
     setInterval(() => { if (RB.data && RB.data.live) dpLoad(RB.data.day).then(() => rbDraw()); }, 15000);
 
@@ -1658,8 +1658,8 @@
         const lv = p.vertices[p.vertices.length - 1]; mk.push({ time: anT(p.breakout_t || lv.t), position: p.bias === 'BULLISH' ? 'belowBar' : 'aboveBar', color: col, shape: 'circle', size: 0.1, text: txt }); });
       (P.levels || []).forEach((l) => { const isDay = l.name.startsWith('Day'); if (!(isDay ? AN.show.day : AN.show.week)) return;  // axis labels; the lines are drawn per day on the canvas
         AN.lines.push(cs.createPriceLine({ price: l.price, color: isDay ? cp : wk, lineVisible: false, axisLabelVisible: true, title: l.name })); });
-      if (AN.show.plan) { if (P.short) { pl(P.short.level, dn, (live ? 'TODAY' : 'NEXT') + ' SHORT below + FVG', 0, 2); pl(P.short.t1, dn, 'short T1', 2); pl(P.short.t2, dn, 'short T2', 2); }
-        if (P.long) { pl(P.long.level, up, (live ? 'TODAY' : 'NEXT') + ' LONG above + FVG', 0, 2); pl(P.long.t1, up, 'long T1', 2); pl(P.long.t2, up, 'long T2', 2); } }
+      if (AN.show.plan) { if (P.short) { pl(P.short.level, dn, (live ? 'TODAY' : 'NEXT') + ' SHORT below + FVG', 0, 2); pl(P.short.t1, dn, 'short T1', 2); pl(P.short.t2, dn, 'short T2', 2); pl(P.short.t3, dn + '99', 'short T3', 2); }
+        if (P.long) { pl(P.long.level, up, (live ? 'TODAY' : 'NEXT') + ' LONG above + FVG', 0, 2); pl(P.long.t1, up, 'long T1', 2); pl(P.long.t2, up, 'long T2', 2); pl(P.long.t3, up + '99', 'long T3', 2); } }
       if (live) { pl(TK.ok ? TK.price : (RB.data || {}).ltp, '#0f172a', 'LIVE', 0); AN.livePl = AN.lines[AN.lines.length - 1]; }
       mk.sort((a, b) => a.time - b.time); cs.setMarkers(mk);
       anTick();
@@ -1681,7 +1681,7 @@
             ' · delta <b style="color:' + (c[2] >= 0 ? up : dn) + '">' + (c[2] >= 0 ? '+' : '') + c[2].toLocaleString('en-IN') + '</b>' + (c[3] == null ? '' : ' · buyers ' + c[3] + '%') + ' · ' + who + ' · day CVD ' + c[1].toLocaleString('en-IN'); };
         AN.say(null); V.subscribeCrosshairMove((p) => { if (AN.V === V && AN.say) AN.say(p && p.time ? p.time : null); }); }
       const f0 = (v) => v == null ? '--' : Math.round(v).toLocaleString('en-IN'), side = (k) => { const s = P[k], L = k === 'long'; if (!s) return '';
-        return '<div><b style="color:' + (L ? '#34d399' : '#fb7185') + '">' + (L ? 'LONG above ' : 'SHORT below ') + f0(s.level) + '</b> <span class="text-slate-400">' + esc(s.name) + ' · 15m close ' + (L ? 'above' : 'below') + ' with a ' + (L ? 'green' : 'red') + ' body and a fair value gap · stop 5 past the break candle · T1 ' + f0(s.t1) + ' · T2 ' + f0(s.t2) + '</span></div>'; };
+        return '<div><b style="color:' + (L ? '#34d399' : '#fb7185') + '">' + (L ? 'LONG above ' : 'SHORT below ') + f0(s.level) + '</b> <span class="text-slate-400">' + esc(s.name) + ' · 15m close ' + (L ? 'above' : 'below') + ' with a ' + (L ? 'green' : 'red') + ' body and a fair value gap · stop 5 past the break candle · T1 ' + f0(s.t1) + ' · T2 ' + f0(s.t2) + (s.t3 != null ? ' · T3 ' + f0(s.t3) : '') + '</span></div>'; };
       const src = cl || x;
       pel.innerHTML = '<div class="rounded-lg border border-slate-700 bg-slate-950/60 p-3 space-y-1"><div><b class="text-white">Plan for ' + esc(P.day || '') + '</b> <span class="text-slate-500">from the ' + esc(src.day) + ' close ' + f0(src.close) + (live ? ' · the plan changes only after the close' : '') + '</span></div>' +
         (live ? '' : '<div class="text-white">' + esc(src.market || '') + '</div>') + side('short') + side('long') + '<div class="text-slate-500">No trade between the two levels.</div></div>';

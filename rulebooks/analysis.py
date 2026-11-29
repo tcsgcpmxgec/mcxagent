@@ -110,7 +110,7 @@ def build(bars15: Sequence[Bar], bars5: Sequence[Bar], day: date, bars60: Sequen
     for side in ("short", "long"):
         if plan and plan.get(side):
             t1, t2 = dp.targets_from(plan[side]["level"], side == "long", plan["targets"])
-            plan[side].update(t1=round(t1, 1), t2=round(t2, 1))
+            plan[side].update(t1=round(t1, 1), t2=round(t2, 1), t3=round(dp.t3_from(plan[side]["level"], side == "long", plan["targets"]), 1))
     today = [b for b in b15 if dp._day(b) == day]
     vp = pt.volume_profile(today, rows=30)
     hi, lo = max(b.h for b in today), min(b.l for b in today)
