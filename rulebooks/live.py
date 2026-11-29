@@ -976,6 +976,26 @@ class RuleBooks:
                 self._tf_cache[key] = (_time.monotonic(), out)
             return out
 
+    def analysis(self, sym: str, day: str) -> dict[str, Any]:
+        """Analysis chart for the close of `day` (zig zag, BOS / CHoCH, patterns, levels, zones, FVG, volume profile,
+        estimated delta / CVD) and the next session's plan. Display only; cached per closed candle."""
+        from rulebooks import analysis as an
+        e15, d15 = self.candles(sym, day, 15, True), self.candles(sym, day, 15, False)
+        e5, d5 = self.candles(sym, day, 5, True), self.candles(sym, day, 5, False)
+        err = e15.get("error") or d15.get("error")
+        if err:
+            return {"day": day, "error": err}
+        r15 = (e15.get("bars") or []) + (d15.get("bars") or [])
+        r5 = (e5.get("bars") or []) + (d5.get("bars") or [])
+        key = (sym, day, r15[-1]["t"] if r15 else None, len(r15), len(r5))
+        cache = self.__dict__.setdefault("_an_cache", {})
+        if key not in cache:
+            mk = lambda r, tf: Bar(datetime.fromisoformat(r["t"]), r["o"], r["h"], r["l"], r["c"], tf, r.get("v") or 0)  # noqa: E731
+            if len(cache) > 6:
+                cache.clear()
+            cache[key] = an.build([mk(r, 15) for r in r15], [mk(r, 5) for r in r5], datetime.fromisoformat(day).date())
+        return cache[key]
+
     def day_plan(self, sym: str, day: str) -> dict[str, Any]:
         """Today's two plans (from the previous close), each one's state and what to do now (owner 29 Nov; display only)."""
         from rulebooks import day_plan as dp

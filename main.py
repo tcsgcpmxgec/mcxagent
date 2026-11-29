@@ -509,6 +509,22 @@ async def rulebooks_candles(day: str, tf: int, symbol: str = "CRUDEOILM", earlie
         return {"bars": [], "error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
+@app.get("/api/v1/rulebooks/analysis", status_code=status.HTTP_200_OK)
+async def rulebooks_analysis(day: str, symbol: str = "CRUDEOILM") -> dict[str, Any]:
+    """Analysis chart at the close of `day` and the next session's plan (display only; nothing trades)."""
+    runner = _ensure_engine_runner()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise HTTPException(status_code=400, detail="day must be YYYY-MM-DD")
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="day must be YYYY-MM-DD") from exc
+    try:
+        return await asyncio.to_thread(runner.rules.analysis, normalize_base_symbol(symbol), day)
+    except Exception as exc:  # noqa: BLE001 - the panel shows what it has
+        return {"day": day, "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
 @app.get("/api/v1/rulebooks/dayplan", status_code=status.HTTP_200_OK)
 async def rulebooks_day_plan(day: str, symbol: str = "CRUDEOILM") -> dict[str, Any]:
     """Today's long and short plans, each one's live state and what to do now (display only; nothing trades)."""

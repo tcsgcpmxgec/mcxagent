@@ -305,6 +305,19 @@
       </details>
     </section>
 
+    <!-- 2c. Analysis chart (owner 29 Nov): the close read for the next session's plan -->
+    <section id="an" class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+        <h2 class="text-base font-semibold text-white">Analysis chart <span id="an-title" class="text-slate-400 font-normal text-sm"></span></h2>
+        <div id="an-tf" class="flex gap-1.5 text-xs"></div>
+      </div>
+      <div id="an-tg" class="flex flex-wrap gap-1.5 mb-2 text-[11px]"></div>
+      <div id="an-box" class="relative w-full" style="height:520px"><canvas id="an-ov" style="position:absolute;inset:0;pointer-events:none;z-index:2"></canvas></div>
+      <div id="an-cvdlbl" class="flex flex-wrap justify-between gap-2 text-[11px] font-mono text-slate-400 mt-1"><span>Delta per candle (bars) and day CVD (line), estimated from 5-minute candles</span><span id="an-cvdnow"></span></div>
+      <div id="an-cvd" class="w-full" style="height:120px"></div>
+      <div id="an-plan" class="mt-3 text-[12px] font-mono"></div>
+    </section>
+
     <!-- 3. Engine plan (hidden 29 Nov: old engine) -->
     <section hidden class="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-3">
@@ -1419,6 +1432,106 @@
           pl(s.t1, '#059669', 'T1', 2); pl(s.t2, '#059669', 'T2', 2); } });
     }
     setInterval(() => { if (RB.data && RB.data.live) dpLoad(RB.data.day).then(() => rbDraw()); }, 15000);
+
+    // ---------------- Analysis chart (owner 29 Nov): the close read and the next session's plan (display only)
+    const AN = { data: null, day: null, tf: '15', C: null, V: null, raf: 0,
+      show: { plan: true, zz: true, sev: true, pat: true, day: true, week: true, mz: true, vp: true, fvg: true, cvd: true } };
+    try { Object.assign(AN.show, JSON.parse(localStorage.getItem('an-show') || '{}')); } catch (e) {}
+    const AN_NAMES = { plan: 'Next plan', zz: 'Zig zag', sev: 'BOS / CHoCH', pat: 'Patterns', day: 'Day CPR + Camarilla', week: 'Week CPR + Camarilla',
+      mz: 'Memory zones', vp: 'Volume profile', fvg: 'Fair value gaps', cvd: 'Delta / CVD' };
+    function anDay(d) {  // during the session: the last finished close; after the close: the day just finished
+      if (!d) return null;
+      const bars = d.bars || [], last = bars.length ? hm(bars[bars.length - 1].t) : '';
+      if (!d.live || (!d.forming && last >= '23:00')) return d.day;
+      const before = (d.days || []).filter((x) => x < d.day).sort();
+      return before.length ? before[before.length - 1] : d.day;
+    }
+    async function anLoad(day) {
+      if (!day || (AN.day === day && AN.data && !AN.data.error)) return;
+      try { AN.data = await (await fetch('/api/v1/rulebooks/analysis?symbol=CRUDEOILM&day=' + encodeURIComponent(day))).json(); AN.day = day; }
+      catch (e) { AN.data = { error: 'Could not load the analysis.' }; }
+      anButtons(); anBuild();
+    }
+    function anButtons() {
+      document.getElementById('an-tf').innerHTML = [['15', '15 min'], ['60', '1 hour']].map(([v, n]) => '<button data-tf="' + v + '" class="px-3 py-1 rounded border ' +
+        (AN.tf === v ? 'border-sky-400 bg-sky-600 text-white font-bold' : 'border-slate-600 text-slate-100') + '">' + n + '</button>').join('');
+      document.getElementById('an-tg').innerHTML = Object.entries(AN_NAMES).map(([k, n]) => '<button data-k="' + k + '" class="px-2 py-0.5 rounded-full border ' +
+        (AN.show[k] ? 'border-slate-400 text-slate-100 bg-slate-800' : 'border-slate-700 text-slate-500') + '">' + n + '</button>').join('');
+    }
+    function anBuild() {
+      const x = AN.data, box = document.getElementById('an-box'), cbox = document.getElementById('an-cvd'), pel = document.getElementById('an-plan');
+      if (AN.C) { AN.C.remove(); AN.C = null; } if (AN.V) { AN.V.remove(); AN.V = null; } cancelAnimationFrame(AN.raf);
+      if (!x || x.error) { pel.innerHTML = '<div class="rounded-lg border border-amber-700 bg-amber-950/40 text-amber-200 text-xs px-3 py-2">Analysis: ' + esc((x && x.error) || 'loading') + (x && /Kite/.test(x.error || '') ? ' Log in to Kite.' : '') + '</div>'; return; }
+      const d = x['tf' + AN.tf], T = (iso) => Math.floor(new Date(iso).getTime() / 1000) + IST, up = '#16a34a', dn = '#dc2626', st = '#1f5fd1', cp = '#7a5cc7', wk = '#0f7f86', zc = '#b7791f';
+      document.getElementById('an-title').textContent = 'close of ' + x.day + ' → plan for ' + ((x.plan || {}).day || '');
+      cbox.hidden = !AN.show.cvd; document.getElementById('an-cvdlbl').hidden = !AN.show.cvd;
+      const base = { layout: { background: { color: '#ffffff' }, textColor: '#475569', fontSize: 11 }, grid: { vertLines: { color: '#eef1f4' }, horzLines: { color: '#eef1f4' } },
+        rightPriceScale: { borderColor: '#dde1e7' }, timeScale: { borderColor: '#dde1e7', timeVisible: true, secondsVisible: false, rightOffset: 10 }, crosshair: { mode: 0 } };
+      const C = AN.C = LightweightCharts.createChart(box, { ...base, width: box.clientWidth, height: box.clientHeight });
+      const cs = C.addCandlestickSeries({ upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn, borderVisible: false, priceLineVisible: false });
+      cs.setData(d.bars.map((b) => ({ time: T(b[0]), open: b[1], high: b[2], low: b[3], close: b[4] })));
+      const seg = (pts, color, w, style) => { const sr = C.addLineSeries({ color, lineWidth: w || 1, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        const m = new Map(); pts.forEach(([t, v]) => m.set(T(t), v)); sr.setData([...m].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value }))); };
+      const pl = (price, color, title, style, w) => { if (price != null) cs.createPriceLine({ price, color, lineWidth: w || 1, lineStyle: style, axisLabelVisible: true, title }); };
+      const mk = [];
+      if (AN.show.zz && d.zz.length) { seg(d.zz.map((z) => [z[0], z[1]]), st, 2); let lh = null, ll = null;
+        d.zz.forEach((z) => { let lab; if (z[2] === 'H') { lab = lh == null ? 'H' : (z[1] > lh ? 'HH' : 'LH'); lh = z[1]; } else { lab = ll == null ? 'L' : (z[1] > ll ? 'HL' : 'LL'); ll = z[1]; }
+          mk.push({ time: T(z[0]), position: z[2] === 'H' ? 'aboveBar' : 'belowBar', color: /HH|HL/.test(lab) ? up : (/LH|LL/.test(lab) ? dn : '#64748b'), shape: 'circle', size: 0.3, text: lab }); }); }
+      if (AN.show.sev) d.sev.forEach(([t, kind, dir, lvl, from]) => { const c = dir === 'UP' ? up : dn; seg([[from, lvl], [t, lvl]], c, 1, kind === 'CHoCH' ? 0 : 2);
+        mk.push({ time: T(t), position: dir === 'UP' ? 'belowBar' : 'aboveBar', color: c, shape: kind === 'CHoCH' ? 'square' : (dir === 'UP' ? 'arrowUp' : 'arrowDown'), size: 0.5, text: kind }); });
+      if (AN.show.pat) d.patterns.forEach((p) => { const c = p.bias === 'BULLISH' ? up : dn; seg(p.vertices.map((v) => [v.t, v.price]), c, 3);
+        if (p.boundary_line) seg([[p.boundary_line.from.t, p.boundary_line.from.price], [p.boundary_line.to.t, p.boundary_line.to.price]], c, 1, 2);
+        const lv = p.vertices[p.vertices.length - 1]; mk.push({ time: T(p.breakout_t || lv.t), position: p.bias === 'BULLISH' ? 'belowBar' : 'aboveBar', color: c, shape: 'circle', size: 0.1, text: p.pattern_name }); });
+      const P = x.plan || { levels: [], zones: [] };
+      (P.levels || []).forEach((l) => { const isDay = l.name.startsWith('Day'); if (!(isDay ? AN.show.day : AN.show.week)) return; const k = l.name.split(' ')[1];
+        pl(l.price, isDay ? cp : wk, l.name, ['TC', 'PP', 'BC'].includes(k) ? 0 : (['H', 'L'].includes(k) ? 1 : 2), ['TC', 'PP', 'BC'].includes(k) ? 2 : 1); });
+      if (AN.show.plan) { if (P.short) { pl(P.short.level, dn, 'NEXT SHORT below + FVG', 0, 2); pl(P.short.t1, dn, 'short T1', 2); pl(P.short.t2, dn, 'short T2', 2); }
+        if (P.long) { pl(P.long.level, up, 'NEXT LONG above + FVG', 0, 2); pl(P.long.t1, up, 'long T1', 2); pl(P.long.t2, up, 'long T2', 2); } }
+      mk.sort((a, b) => a.time - b.time); cs.setMarkers(mk);
+      const n = d.bars.length; C.timeScale().setVisibleLogicalRange({ from: n - (AN.tf === '15' ? 200 : 110), to: n + 10 });
+      if (AN.show.cvd) { const V = AN.V = LightweightCharts.createChart(cbox, { ...base, width: cbox.clientWidth, height: cbox.clientHeight, timeScale: { ...base.timeScale, visible: false } });
+        const hs = V.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'volume' } });
+        hs.setData(d.cvd.map((c) => ({ time: T(c[0]), value: c[2], color: (c[2] >= 0 ? up : dn) + 'cc' })));
+        const cl = V.addLineSeries({ color: '#0f172a99', lineWidth: 1, priceScaleId: 'left', priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        cl.setData(d.cvd.map((c) => ({ time: T(c[0]), value: c[1] }))); V.applyOptions({ leftPriceScale: { visible: false } });
+        let lock = false; const a = C.timeScale(), b = V.timeScale();
+        a.subscribeVisibleLogicalRangeChange((r) => { if (lock || !r) return; lock = true; b.setVisibleLogicalRange(r); lock = false; });
+        b.subscribeVisibleLogicalRangeChange((r) => { if (lock || !r) return; lock = true; a.setVisibleLogicalRange(r); lock = false; });
+        b.setVisibleLogicalRange(a.getVisibleLogicalRange());
+        const cm = new Map(d.cvd.map((c) => [T(c[0]), c])), say = (t) => { const c = cm.get(t); if (!c) return; const who = c[3] == null ? '' : c[3] >= 55 ? 'buyers in control' : c[3] <= 45 ? 'sellers in control' : 'balanced';
+          document.getElementById('an-cvdnow').innerHTML = new Date((t - IST) * 1000).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) +
+            ' · delta <b style="color:' + (c[2] >= 0 ? up : dn) + '">' + (c[2] >= 0 ? '+' : '') + c[2].toLocaleString('en-IN') + '</b> · buyers ' + c[3] + '% · ' + who + ' · day CVD ' + c[1].toLocaleString('en-IN'); };
+        const lastT = T(d.cvd[d.cvd.length - 1][0]); say(lastT); const mv = (p) => say(p && p.time ? p.time : lastT); C.subscribeCrosshairMove(mv); V.subscribeCrosshairMove(mv); }
+      // memory zones, fair value gaps and the volume profile on a canvas behind the lines
+      const cv = document.getElementById('an-ov'), ctx = cv.getContext('2d'), recent = T(d.bars[Math.max(0, n - (AN.tf === '15' ? 120 : 60))][0]), lastC = d.bars[n - 1][4];
+      const draw = () => { if (AN.C !== C) return; const w = box.clientWidth, h = box.clientHeight, r = window.devicePixelRatio || 1;
+        if (cv.width !== w * r || cv.height !== h * r) { cv.width = w * r; cv.height = h * r; cv.style.width = w + 'px'; cv.style.height = h + 'px'; }
+        ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, w, h); ctx.font = '500 10px ui-monospace, monospace';
+        const plotW = w - C.priceScale('right').width(), y = (p) => cs.priceToCoordinate(p), ts = C.timeScale();
+        if (AN.show.fvg) d.fvg.forEach(([a, z, lo, hi, isUp]) => { const live = z == null && T(a) >= recent && Math.abs((lo + hi) / 2 - lastC) < 150;
+          const x0 = ts.timeToCoordinate(T(a)); let x1 = live ? plotW : (z ? ts.timeToCoordinate(T(z)) : (x0 == null ? null : x0 + 40)); if (x0 == null || x1 == null || x1 < 0 || x0 > plotW) return;
+          const ya = y(hi), yb = y(lo); if (ya == null || yb == null) return; ctx.fillStyle = (isUp ? up : dn) + (live ? '40' : '1c'); ctx.fillRect(Math.max(0, x0), ya, Math.min(plotW, x1) - Math.max(0, x0), Math.max(1, yb - ya));
+          if (live) { ctx.fillStyle = isUp ? up : dn; ctx.fillText('open FVG ' + lo + '-' + hi, Math.min(plotW, x1) - 130, ya - 2); } });
+        if (AN.show.mz) (P.zones || []).forEach((zn) => { const a = y(zn.hi), b = y(zn.lo); if (a == null || b == null) return; ctx.fillStyle = zc + (zn.marks >= 20 ? '2e' : zn.marks >= 9 ? '22' : '16');
+          ctx.fillRect(0, a, plotW, Math.max(2, b - a)); if (zn.marks >= 9) { ctx.fillStyle = zc; ctx.fillText('memory zone ' + zn.lo + '-' + zn.hi + ' · ' + zn.marks, 6, a + 11); } });
+        if (AN.show.vp && x.vp && x.vp.rows) { const vp = x.vp; let x0 = ts.timeToCoordinate(T(vp.from)), x1 = ts.timeToCoordinate(T(vp.to)); if (x0 == null) x0 = 0; if (x1 == null) x1 = plotW;
+          const mx = Math.max(...vp.rows), span = Math.max(40, (x1 - x0) * 0.45);
+          vp.rows.forEach((v, i) => { const a = y(vp.lo + (i + 1) * vp.step), b = y(vp.lo + i * vp.step); if (a == null || b == null) return; const pr = vp.lo + (i + 0.5) * vp.step;
+            ctx.fillStyle = st + (pr >= vp.val && pr <= vp.vah ? '55' : '22'); ctx.fillRect(Math.max(0, x0), a + 0.5, span * v / mx, Math.max(1, b - a - 1)); });
+          [[vp.poc, 'POC'], [vp.vah, 'VAH'], [vp.val, 'VAL']].forEach(([pp, nm]) => { const yy = pp == null ? null : y(pp); if (yy == null) return; ctx.strokeStyle = st; ctx.lineWidth = nm === 'POC' ? 2 : 1; ctx.setLineDash(nm === 'POC' ? [] : [4, 3]);
+            ctx.beginPath(); ctx.moveTo(Math.max(0, x0), yy); ctx.lineTo(Math.min(plotW, x1), yy); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = st; ctx.fillText(nm + ' ' + Math.round(pp), Math.min(plotW, x1) - 70, yy - 3); }); }
+        AN.raf = requestAnimationFrame(draw); };
+      AN.raf = requestAnimationFrame(draw);
+      const f0 = (v) => v == null ? '--' : Math.round(v).toLocaleString('en-IN'), side = (k) => { const s = P[k], L = k === 'long'; if (!s) return '';
+        return '<div><b style="color:' + (L ? '#34d399' : '#fb7185') + '">' + (L ? 'LONG above ' : 'SHORT below ') + f0(s.level) + '</b> <span class="text-slate-400">' + esc(s.name) + ' · 15m close ' + (L ? 'above' : 'below') + ' with a ' + (L ? 'green' : 'red') + ' body and a fair value gap · stop 5 past the break candle · T1 ' + f0(s.t1) + ' · T2 ' + f0(s.t2) + '</span></div>'; };
+      pel.innerHTML = '<div class="rounded-lg border border-slate-700 bg-slate-950/60 p-3 space-y-1"><div><b class="text-white">Plan for ' + esc(P.day || '') + '</b> <span class="text-slate-500">from the ' + esc(x.day) + ' close ' + f0(x.close) + '</span></div>' +
+        '<div class="text-white">' + esc(x.market || '') + '</div>' + side('short') + side('long') + '<div class="text-slate-500">No trade between the two levels.</div></div>';
+    }
+    document.getElementById('an-tf').addEventListener('click', (e) => { const b = e.target.closest('[data-tf]'); if (!b) return; AN.tf = b.dataset.tf; anButtons(); anBuild(); });
+    document.getElementById('an-tg').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; AN.show[b.dataset.k] = !AN.show[b.dataset.k];
+      try { localStorage.setItem('an-show', JSON.stringify(AN.show)); } catch (x) {} anButtons(); anBuild(); });
+    let anRt; window.addEventListener('resize', () => { clearTimeout(anRt); anRt = setTimeout(anBuild, 200); });
+    setInterval(() => { if (RB.data) anLoad(anDay(RB.data)); }, 60 * 1000);  // switches to the new day's close once the market has closed
     async function refreshRb(auto) {
       if (auto === true && RB.data && RB.data.live === false && RB.day) return;
       const seq = ++RB.seq;
@@ -1427,6 +1540,7 @@
         const q = RB.day ? '&day=' + encodeURIComponent(RB.day) : '';
         const d = await (await fetch('/api/v1/rulebooks/chart?symbol=CRUDEOILM' + q)).json();
         const [tfErr] = await Promise.all([rbTf(d), rbHist(d), rbPat(d), dpLoad(d.day)]);
+        anLoad(anDay(d));
         if (seq !== RB.seq) return;  // the day or candle size changed while loading
         RB.data = d; document.getElementById('tf-msg').textContent = tfErr;
         const bars = d.bars || [];
