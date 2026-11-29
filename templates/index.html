@@ -1491,10 +1491,10 @@
     // every day of candles the chart has; the plan, CPR / Camarilla and memory zones always come from the last finished close
     const AN = { live: null, close: null, liveDay: null, closeDay: null, liveAt: 0, liveKey: '', tf: '15', C: null, cs: null, V: null, raf: 0,
       extra: [], lines: [], cands: [], fitted: '', livePl: null, cur: null, cvdMap: null, say: null, tools: null,
-      show: { plan: true, zz: true, sev: true, pat: true, day: true, week: true, mz: true, vp: true, fvg: true, cvd: true } };
+      show: { plan: true, zz: true, sev: true, pat: true, ch: false, day: true, week: true, mz: true, vp: true, fvg: true, cvd: true } };
     try { Object.assign(AN.show, JSON.parse(localStorage.getItem('an-show') || '{}')); } catch (e) {}
     try { if (['15', '60'].includes(localStorage.getItem('an-tf'))) AN.tf = localStorage.getItem('an-tf'); } catch (e) {}
-    const AN_NAMES = { plan: 'Next plan', zz: 'Zig zag', sev: 'BOS / CHoCH', pat: 'Patterns', day: 'Day CPR + Camarilla', week: 'Week CPR + Camarilla',
+    const AN_NAMES = { plan: 'Next plan', zz: 'Zig zag', sev: 'BOS / CHoCH', pat: 'Patterns', ch: 'Channels', day: 'Day CPR + Camarilla', week: 'Week CPR + Camarilla',
       mz: 'Memory zones', vp: 'Day volume profile', fvg: 'Fair value gaps', cvd: 'Delta / CVD' };
     const anT = (iso) => Math.floor(new Date(iso).getTime() / 1000) + IST;
     function anDay(d) {  // the plan's close: during the session the last finished close; after the close the day just finished
@@ -1544,6 +1544,7 @@
       anForming().forEach((c) => { try { AN.cs.update(c); } catch (e) { return; } const a = AN.cands, l = a[a.length - 1];
         if (l && c.time === l.time) a[a.length - 1] = c; else if (!l || c.time > l.time) a.push(c); });
       if (AN.livePl && TK.price != null) AN.livePl.applyOptions({ price: TK.price });
+      const lc = AN.cands[AN.cands.length - 1]; if (AN.zzLeg && AN.zzFrom && lc && lc.time > AN.zzFrom.time) { try { AN.zzLeg.setData([AN.zzFrom, { time: lc.time, value: lc.close }]); } catch (e) {} }
     }
     function anInit() {
       if (AN.C || !window.LightweightCharts) return;
@@ -1638,7 +1639,12 @@
         const m = new Map(); pts.forEach(([t, v]) => m.set(anT(t), v)); sr.setData([...m].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value }))); AN.extra.push(sr); };
       const pl = (price, color, title, style, w) => { if (price != null) AN.lines.push(cs.createPriceLine({ price, color, lineWidth: w || 1, lineStyle: style, axisLabelVisible: true, title })); };
       const mk = [];
+      AN.zzLeg = null; AN.zzFrom = null;
       if (AN.show.zz && d.zz.length) { seg(d.zz.map((z) => [z[0], z[1]]), st, 2); let lh = null, ll = null;
+        // the leg still building: from the last swing to the price now (dashed), moved by the ticks
+        const lz = d.zz[d.zz.length - 1], lc = AN.cands[AN.cands.length - 1];
+        if (lc && anT(lz[0]) < lc.time) { AN.zzFrom = { time: anT(lz[0]), value: lz[1] }; AN.zzLeg = C.addLineSeries({ color: st, lineWidth: 2, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+          AN.zzLeg.setData([AN.zzFrom, { time: lc.time, value: lc.close }]); AN.extra.push(AN.zzLeg); }
         d.zz.forEach((z) => { let lab; if (z[2] === 'H') { lab = lh == null ? 'H' : (z[1] > lh ? 'HH' : 'LH'); lh = z[1]; } else { lab = ll == null ? 'L' : (z[1] > ll ? 'HL' : 'LL'); ll = z[1]; }
           mk.push({ time: anT(z[0]), position: z[2] === 'H' ? 'aboveBar' : 'belowBar', color: /HH|HL/.test(lab) ? up : (/LH|LL/.test(lab) ? dn : '#64748b'), shape: 'circle', size: 0.3, text: lab }); }); }
       if (AN.show.sev) d.sev.forEach(([t, kind, dir, lvl, from]) => { const c = dir === 'UP' ? up : dn; seg([[from, lvl], [t, lvl]], c, 1, kind === 'CHoCH' ? 0 : 2);
@@ -1656,6 +1662,17 @@
           if (p.status !== 'TARGET_REACHED') [[p.measured_target_1, 'T1'], [p.measured_target_2, 'T2']].forEach(([v]) => { if (v != null) seg([[p.breakout_t, v], [lastT, v]], c, 1, 2); }); }
         else txt += 'BROKE, NOT CONFIRMED (' + [['candle', 'candle'], ['volume', 'volume/delta'], ['structure', 'structure']].filter(([k]) => !cf[k]).map(([, nm]) => nm + ' ✗').join(' ') + ')';
         const lv = p.vertices[p.vertices.length - 1]; mk.push({ time: anT(p.breakout_t || lv.t), position: p.bias === 'BULLISH' ? 'belowBar' : 'aboveBar', color: col, shape: 'circle', size: 0.1, text: txt }); });
+      if (AN.show.ch && d.channel) { const k = d.channel, cc = '#c2410c', lastT = d.bars[n - 1][0];  // channels (owner 29 Nov): one at a time, from the swings since the last CHoCH
+        k.lines.forEach((ln, i) => seg(ln, cc, k.lines.length === 3 && i === 1 ? 1 : 2, k.lines.length === 3 && i !== 1 ? 2 : 0));
+        let txt = k.kind + ' (' + (k.dir === 'UP' ? 'up' : 'down') + ' move)';
+        if (k.brk) { const bu = k.brk.dir === 'UP', tg = (P.targets || []).slice().sort((a, b) => a - b), e0 = k.brk.price;
+          const far = tg.filter((x) => (bu ? x - e0 : e0 - x) >= 30); if (!bu) far.reverse();
+          const t1 = far.length ? far[0] : e0 + (bu ? 30 : -30), t2 = far.length > 1 ? far[1] : t1 + (bu ? 30 : -30);
+          const f3 = tg.filter((x) => (bu ? x - t2 : t2 - x) >= 10); if (!bu) f3.reverse(); const t3 = f3.length ? f3[0] : t2 + (bu ? 30 : -30);
+          [[t1, 'T1'], [t2, 'T2'], [t3, 'T3']].forEach(([v, nm]) => { seg([[k.brk.t, v], [lastT, v]], cc, 1, 2); AN.lines.push(cs.createPriceLine({ price: v, color: cc, lineVisible: false, axisLabelVisible: true, title: 'channel ' + nm })); });
+          txt += ' · BROKE ' + (bu ? 'up' : 'down') + ' at ' + Math.round(e0) + ' · T1 ' + Math.round(t1) + ' · T2 ' + Math.round(t2) + ' · T3 ' + Math.round(t3);
+          mk.push({ time: anT(k.brk.t), position: bu ? 'belowBar' : 'aboveBar', color: cc, shape: bu ? 'arrowUp' : 'arrowDown', size: 0.6, text: txt }); }
+        else mk.push({ time: anT(k.lines[0][0][0]), position: k.dir === 'UP' ? 'belowBar' : 'aboveBar', color: cc, shape: 'circle', size: 0.1, text: txt }); }
       (P.levels || []).forEach((l) => { const isDay = l.name.startsWith('Day'); if (!(isDay ? AN.show.day : AN.show.week)) return;  // axis labels; the lines are drawn per day on the canvas
         AN.lines.push(cs.createPriceLine({ price: l.price, color: isDay ? cp : wk, lineVisible: false, axisLabelVisible: true, title: l.name })); });
       if (AN.show.plan) { if (P.short) { pl(P.short.level, dn, (live ? 'TODAY' : 'NEXT') + ' SHORT below + FVG', 0, 2); pl(P.short.t1, dn, 'short T1', 2); pl(P.short.t2, dn, 'short T2', 2); pl(P.short.t3, dn + '99', 'short T3', 2); }

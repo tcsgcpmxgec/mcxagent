@@ -25,6 +25,77 @@ def _iso(b: Bar) -> str:
     return b.start.astimezone(IST_TZ).isoformat()
 
 
+FLAT_ATR = 0.5   # a line that moves less than half an ATR over the move counts as flat; two lines whose drift differs by less are parallel
+
+
+def channel(bars: Sequence[Bar], piv: Sequence[pt.Pivot], sev: Sequence[dict[str, Any]], atrs: Sequence[float]) -> dict[str, Any] | None:
+    """The move since the last CHoCH read as one channel (owner 29 Nov; display only, not tested): from the swing the
+    CHoCH started from to the last candle. With 2+ swing highs and 2+ swing lows: a line through the last two highs and one
+    through the last two lows -> parallel channel (drawn TradingView style: the base line through the move's side swings,
+    a parallel through the opposite extreme), flat top / flat bottom (one line flat), or disjoint channel (not parallel).
+    Fewer swings: a regression trend (least squares on the closes, a band of 2 standard deviations).
+    A close outside the lines after the last swing used is the break (dir, t, price)."""
+    ch = [e for e in sev if e["kind"] == "CHoCH"]
+    n = len(bars)
+    if not ch or n < 10:
+        return None
+    e = ch[-1]
+    up = e["dir"] == "UP"
+    src = [p for p in piv if p.kind == ("L" if up else "H") and p.i < e["i"]]
+    i0 = src[-1].i if src else max(0, e["i"] - 8)
+    seg = [p for p in piv if p.i >= i0 and p.i + pt.K <= n - 1]
+    hs, ls = [p for p in seg if p.kind == "H"], [p for p in seg if p.kind == "L"]
+    at = atrs[-1] or 1.0
+    span = n - 1 - i0
+    t = lambda i: _iso(bars[min(i, n - 1)])  # noqa: E731
+    line = lambda a, b: (lambda i: a.price + (b.price - a.price) * (i - a.i) / (b.i - a.i))  # noqa: E731
+    out: dict[str, Any] = {"dir": "UP" if up else "DOWN", "from_t": t(i0)}
+    if len(hs) >= 2 and len(ls) >= 2:
+        fh, fl = line(hs[-2], hs[-1]), line(ls[-2], ls[-1])
+        dh, dl = fh(n - 1) - fh(i0), fl(n - 1) - fl(i0)
+        flat_h, flat_l = abs(dh) < FLAT_ATR * at, abs(dl) < FLAT_ATR * at
+        last_i = max(hs[-1].i, ls[-1].i)
+        if abs(dh - dl) < FLAT_ATR * at:
+            kind = "Parallel channel"
+            base = fl if up else fh  # the side the move leans on
+            slope = (base(n - 1) - base(i0)) / max(1, span)
+            far = max(hs, key=lambda p: p.price) if up else min(ls, key=lambda p: p.price)
+            par = lambda i: far.price + slope * (i - far.i)  # noqa: E731
+            hi_f, lo_f = (par, base) if up else (base, par)
+        elif flat_h != flat_l:
+            kind = "Flat top" if flat_h else "Flat bottom"
+            hi_f, lo_f = fh, fl
+        else:
+            kind = "Disjoint channel"
+            hi_f, lo_f = fh, fl
+        if kind == "Parallel channel":
+            a_hi, a_lo = (far.i, (ls[-2] if up else hs[-2]).i) if up else ((hs[-2] if not up else ls[-2]).i, far.i)
+        else:
+            a_hi, a_lo = hs[-2].i, ls[-2].i
+        a0 = max(a_hi, a_lo)
+        if hi_f(n - 1) > lo_f(n - 1) and hi_f(a0) > lo_f(a0):  # each line from its own first swing; lines that cross are not a channel
+            lines = [[[t(a_hi), round(hi_f(a_hi), 1)], [t(n - 1), round(hi_f(n - 1), 1)]], [[t(a_lo), round(lo_f(a_lo), 1)], [t(n - 1), round(lo_f(n - 1), 1)]]]
+        else:
+            hs = ls = []
+    if not (len(hs) >= 2 and len(ls) >= 2):
+        if span < 8:
+            return None
+        xs = list(range(i0, n)); ys = [bars[i].c for i in xs]; mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+        vx = sum((x - mx) ** 2 for x in xs) or 1.0
+        sl = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / vx
+        f = lambda i: my + sl * (i - mx)  # noqa: E731
+        sd = (sum((y - f(x)) ** 2 for x, y in zip(xs, ys)) / len(xs)) ** 0.5
+        kind, last_i = "Regression trend", i0
+        hi_f, lo_f = (lambda i: f(i) + 2 * sd), (lambda i: f(i) - 2 * sd)
+        lines = [[[t(i0), round(v(i0), 1)], [t(n - 1), round(v(n - 1), 1)]] for v in (hi_f, f, lo_f)]
+    out.update(kind=kind, lines=lines, brk=None)
+    for j in range(last_i + pt.K + 1, n):
+        if bars[j].c > hi_f(j) or bars[j].c < lo_f(j):
+            out["brk"] = {"dir": "UP" if bars[j].c > hi_f(j) else "DOWN", "t": t(j), "price": bars[j].c}
+            break
+    return out
+
+
 def _tf(bars: Sequence[Bar], keep_days: Sequence[date], step_min: int, d5: Sequence[Bar]) -> dict[str, Any]:
     piv = pt.fractal_swings(bars)
     zz = pt.alternate(piv)
@@ -87,7 +158,7 @@ def _tf(bars: Sequence[Bar], keep_days: Sequence[date], step_min: int, d5: Seque
         week = [b for x in pw if wk(x) == wk(pw[-1]) for b in by_day[x]] if pw and wk(pw[-1]) != first_wk else []  # the first week may be cut
         lv = dp._levels("Day", *dp._hlc(prev)) + (dp._levels("Week", *dp._hlc(week)) if week else [])
         hist.append({"day": str(d), "from": _iso(by_day[d][0]), "to": _iso(by_day[d][-1]), "levels": [[round(p, 1), n] for p, n in lv]})
-    return {"hist": hist, "bars": [[_iso(b), b.o, b.h, b.l, b.c, round(b.v or 0)] for b in shown],
+    return {"hist": hist, "channel": channel(bars, piv, sev, atrs), "bars": [[_iso(b), b.o, b.h, b.l, b.c, round(b.v or 0)] for b in shown],
             "zz": [[_iso(bars[p.i]), p.price, p.kind] for p in zz if p.i >= first],
             "sev": [[e["t"], e["kind"], e["dir"], e["level"], e["from_t"]] for e in sev if e["i"] >= first],
             "patterns": pats, "fvg": fvg, "cvd": cvd}
