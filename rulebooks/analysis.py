@@ -19,7 +19,6 @@ from rulebooks import day_plan as dp
 from rulebooks import patterns as pt
 from rulebooks.signals import atr_series
 
-SHOW_SESSIONS_15, SHOW_SESSIONS_60 = 6, 15
 
 
 def _iso(b: Bar) -> str:
@@ -65,19 +64,21 @@ def _tf(bars: Sequence[Bar], keep_days: Sequence[date], step_min: int, d5: Seque
         acc += delta.get(b.start, 0.0)
         cvd.append([_iso(b), round(acc), round(delta.get(b.start, 0.0)),
                     round(100 * buy[b.start] / tot[b.start]) if tot.get(b.start) else None])
-    return {"bars": [[_iso(b), b.o, b.h, b.l, b.c] for b in shown],
+    return {"bars": [[_iso(b), b.o, b.h, b.l, b.c, round(b.v or 0)] for b in shown],
             "zz": [[_iso(bars[p.i]), p.price, p.kind] for p in zz if p.i >= first],
             "sev": [[e["t"], e["kind"], e["dir"], e["level"], e["from_t"]] for e in sev if e["i"] >= first],
             "patterns": pats, "fvg": fvg, "cvd": cvd}
 
 
-def build(bars15: Sequence[Bar], bars5: Sequence[Bar], day: date) -> dict[str, Any]:
-    """bars15 / bars5: closed candles, oldest first, up to and including `day`."""
+def build(bars15: Sequence[Bar], bars5: Sequence[Bar], day: date, bars60: Sequence[Bar] | None = None) -> dict[str, Any]:
+    """bars15 / bars5 / bars60: closed candles, oldest first, up to and including `day`. Every candle given is shown
+    (owner 29 Nov: the whole history the chart has, not one week). bars60 = Kite's own hour candles (longer history);
+    without them the hours are built from the 15-minute candles."""
     b15 = [b for b in bars15 if dp._day(b) <= day]
     days = sorted({dp._day(b) for b in b15})
     if not days or days[-1] != day:
         return {"day": str(day), "error": "no candles for this day yet"}
-    b60 = dp._hour_bars(b15)
+    b60 = [b for b in bars60 if dp._day(b) <= day] if bars60 else dp._hour_bars(b15)
     d5 = [b for b in bars5 if dp._day(b) <= day]
     nxt = day + timedelta(days=1)
     while nxt.weekday() >= 5:  # MCX trades Monday to Friday
@@ -96,6 +97,6 @@ def build(bars15: Sequence[Bar], bars5: Sequence[Bar], day: date) -> dict[str, A
         for q in range(max(0, a), z + 1):
             rows[q] += b.v / (z - a + 1)
     return {"day": str(day), "close": today[-1].c, "plan": plan, "market": dp.market_now(plan, b15, today[-1].c) if plan else "",
-            "tf15": _tf(b15, days[-SHOW_SESSIONS_15:], 15, d5), "tf60": _tf(b60, days[-SHOW_SESSIONS_60:], 60, d5),
+            "tf15": _tf(b15, days, 15, d5), "tf60": _tf(b60, sorted({dp._day(b) for b in b60}), 60, d5),
             "vp": {"lo": lo, "step": step, "rows": [round(x) for x in rows], "from": _iso(today[0]), "to": _iso(today[-1]),
                    **({k: round(v, 1) for k, v in vp.items()} if vp else {})}}

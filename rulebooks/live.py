@@ -977,7 +977,7 @@ class RuleBooks:
             return out
 
     def analysis(self, sym: str, day: str) -> dict[str, Any]:
-        """Analysis chart for the close of `day` (zig zag, BOS / CHoCH, patterns, levels, zones, FVG, volume profile,
+        """Analysis chart for `day`: its closed candles so far (live during the session) or its close (zig zag, BOS / CHoCH, patterns, levels, zones, FVG, volume profile,
         estimated delta / CVD) and the next session's plan. Display only; cached per closed candle."""
         from rulebooks import analysis as an
         e15, d15 = self.candles(sym, day, 15, True), self.candles(sym, day, 15, False)
@@ -987,13 +987,16 @@ class RuleBooks:
             return {"day": day, "error": err}
         r15 = (e15.get("bars") or []) + (d15.get("bars") or [])
         r5 = (e5.get("bars") or []) + (d5.get("bars") or [])
-        key = (sym, day, r15[-1]["t"] if r15 else None, len(r15), len(r5))
+        e60, d60 = self.candles(sym, day, 60, True), self.candles(sym, day, 60, False)  # Kite's hours: 45 days, as on the live chart
+        r60 = [] if (e60.get("error") or d60.get("error")) else (e60.get("bars") or []) + (d60.get("bars") or [])
+        key = (sym, day, r15[-1]["t"] if r15 else None, len(r15), len(r5), len(r60))
         cache = self.__dict__.setdefault("_an_cache", {})
         if key not in cache:
             mk = lambda r, tf: Bar(datetime.fromisoformat(r["t"]), r["o"], r["h"], r["l"], r["c"], tf, r.get("v") or 0)  # noqa: E731
             if len(cache) > 6:
                 cache.clear()
-            cache[key] = an.build([mk(r, 15) for r in r15], [mk(r, 5) for r in r5], datetime.fromisoformat(day).date())
+            cache[key] = an.build([mk(r, 15) for r in r15], [mk(r, 5) for r in r5], datetime.fromisoformat(day).date(),
+                                  [mk(r, 60) for r in r60] or None)
         return cache[key]
 
     def day_plan(self, sym: str, day: str) -> dict[str, Any]:
