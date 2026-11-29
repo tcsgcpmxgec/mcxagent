@@ -509,6 +509,22 @@ async def rulebooks_candles(day: str, tf: int, symbol: str = "CRUDEOILM", earlie
         return {"bars": [], "error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
+@app.get("/api/v1/rulebooks/dayplan", status_code=status.HTTP_200_OK)
+async def rulebooks_day_plan(day: str, symbol: str = "CRUDEOILM") -> dict[str, Any]:
+    """Today's long and short plans, each one's live state and what to do now (display only; nothing trades)."""
+    runner = _ensure_engine_runner()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise HTTPException(status_code=400, detail="day must be YYYY-MM-DD")
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="day must be YYYY-MM-DD") from exc
+    try:
+        return await asyncio.to_thread(runner.rules.day_plan, normalize_base_symbol(symbol), day)
+    except Exception as exc:  # noqa: BLE001 - the panel shows what it has
+        return {"day": day, "error": f"{type(exc).__name__}: {exc}"[:200]}
+
+
 @app.get("/api/v1/rulebooks/patterns", status_code=status.HTTP_200_OK)
 async def rulebooks_patterns(day: str, tf: int = 15, symbol: str = "CRUDEOILM", basis: str = "PRIOR_DAY") -> dict[str, Any]:
     """Chart patterns, prior vs live CPR and long / short trade plans for the Rule books chart (research, display only)."""
@@ -549,14 +565,14 @@ async def _paper_action(fn: Any, *args: Any) -> dict[str, Any]:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
-@app.post("/api/paper/order", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+@app.post("/api/paper/order", status_code=status.HTTP_200_OK)  # owner 29 Nov: paper only, no admin key
 async def paper_manual_order(payload: dict[str, Any]) -> dict[str, Any]:
     """Manual PAPER trade at the live price: {"side": "BUY|SELL", "lots": 1}. Never a real order."""
     runner = _ensure_engine_runner()
     return await _paper_action(runner.manual.order, str(payload.get("side") or ""), payload.get("lots") or 1)
 
 
-@app.post("/api/paper/exit", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_key)])
+@app.post("/api/paper/exit", status_code=status.HTTP_200_OK)  # owner 29 Nov: paper only, no admin key
 async def paper_manual_exit(payload: dict[str, Any]) -> dict[str, Any]:
     """Exit one open PAPER trade, manual or auto, at the live price: {"ledger": ..., "trade_id": ...}."""
     runner = _ensure_engine_runner()

@@ -976,6 +976,22 @@ class RuleBooks:
                 self._tf_cache[key] = (_time.monotonic(), out)
             return out
 
+    def day_plan(self, sym: str, day: str) -> dict[str, Any]:
+        """Today's two plans (from the previous close), each one's state and what to do now (owner 29 Nov; display only)."""
+        from rulebooks import day_plan as dp
+        earlier, now_day = self.candles(sym, day, 15, True), self.candles(sym, day, 15, False)
+        err = earlier.get("error") or now_day.get("error")
+        if err:
+            return {"day": day, "error": err}
+        mk = lambda r: Bar(datetime.fromisoformat(r["t"]), r["o"], r["h"], r["l"], r["c"], 15, r.get("v") or 0)  # noqa: E731
+        before, today = [mk(r) for r in earlier.get("bars") or []], [mk(r) for r in now_day.get("bars") or []]
+        plan = dp.build_plan(before, datetime.fromisoformat(day).date())
+        if plan is None:
+            return {"day": day, "error": "no earlier sessions in the candles"}
+        out = dp.track(plan, before, today, now_day.get("forming"))
+        out.update(day=day, symbol=sym, live=bool(now_day.get("forming")), last_closed=today[-1].start.astimezone(IST_TZ).isoformat() if today else None)
+        return out
+
     def patterns(self, sym: str, day: str, tf: int, basis: str = "PRIOR_DAY") -> dict[str, Any]:
         """Chart patterns, prior vs live CPR and the long / short plans for the chart (research, display only).
         The heavy part (swings, patterns, the day's plan replay) runs once per closed candle; between closes the answer

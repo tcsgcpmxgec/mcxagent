@@ -19,13 +19,14 @@
       }
     };
   </script>
+  <style>[hidden] { display: none !important; }  /* hidden panels stay hidden even with a display class (29 Nov) */</style>
 </head>
 <body class="bg-slate950 text-slate-100 min-h-screen font-sans antialiased selection:bg-emerald-500/30">
   <!-- Header -->
   <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-lg font-bold tracking-tight text-white">MCX Crude &middot; Curve + Momentum + Volatility</h1>
+        <h1 class="text-lg font-bold tracking-tight text-white">MCX Crude &middot; manual paper trading</h1>
         <p class="text-xs text-slate-400">Cloud Run <span id="region-badge" class="text-sky-400 font-mono">asia-south1</span> &bull; paper trading on live Kite data</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -100,7 +101,7 @@
     </section>
 
     <!-- 1b. Live Kite Order Panel (CRUDEOIL 1 Lot / CRUDEOILM Mini Custom Lots + Manual Order + Status + Manual Close) -->
-    <section id="live-order-panel" class="rounded-xl border border-slate-700 bg-slate-900/85 p-4 space-y-3">
+    <section id="live-order-panel" hidden class="rounded-xl border border-slate-700 bg-slate-900/85 p-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-sm font-bold text-white">Live Kite Order</h2>
@@ -203,8 +204,8 @@
       <div id="live-order-msg" class="text-xs font-mono text-slate-400"></div>
     </section>
 
-    <!-- 2. Live CMV chart -->
-    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+    <!-- 2. Live CMV chart (hidden 29 Nov: CMV engine does not trade; still runs in the background) -->
+    <section hidden class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
       <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
         <h2 class="text-base font-semibold text-white">Live CMV chart <span id="chart-title" class="text-slate-300 font-mono font-normal text-sm"></span></h2>
         <span class="tk-live text-xs font-mono font-bold"></span><span id="chart-status" class="text-xs font-mono text-slate-200"></span>
@@ -239,9 +240,9 @@
       </style>
       <section id="rb" class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
       <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-        <h2 class="text-base font-semibold text-white">Rule books chart <span class="text-slate-400 font-normal text-sm">rejection + session breakout, 15m</span></h2>
+        <h2 class="text-base font-semibold text-white">Chart <span class="text-slate-400 font-normal text-sm">CRUDEOILM</span></h2>
         <div class="flex items-center gap-2 text-xs">
-          <span id="rb-books" class="font-mono text-slate-300"></span>
+          <span id="rb-books" hidden class="font-mono text-slate-300"></span>
           <select id="rb-day" class="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-slate-200"></select>
         </div>
       </div>
@@ -257,9 +258,9 @@
         <div id="mp-open" class="mt-2 space-y-1"></div>
         <div id="mp-msg" class="mt-1 text-slate-400"></div>
       </div>
-      <div id="rb-looking" class="space-y-0.5 text-[11px] font-mono text-slate-300 mb-2"></div>
-      <div id="rb-market" class="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-[11px] font-mono text-slate-300 mb-2"></div>
-      <div id="rb-levels" class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-slate-300 mb-2"></div>
+      <div id="rb-looking" hidden class="space-y-0.5 text-[11px] font-mono text-slate-300 mb-2"></div>
+      <div id="rb-market" hidden class="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-[11px] font-mono text-slate-300 mb-2"></div>
+      <div id="rb-levels" hidden class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-slate-300 mb-2"></div>
       <div id="rb-toggles" class="flex flex-wrap gap-1.5 mb-2 text-[11px]"></div>
       <div class="relative flex flex-wrap items-center gap-1.5 mb-2 text-xs">
         <button id="rb-full" class="px-3 py-1 rounded border border-sky-400 text-sky-200">Full screen</button>
@@ -285,10 +286,11 @@
       </div>
       <div id="rb-chart" class="w-full" style="height:640px"></div>
       <div id="rb-empty" class="hidden my-2 rounded-lg border border-slate-700 bg-slate-950/60 text-sm text-slate-300 py-10 text-center"></div>
-      <div class="flex flex-wrap gap-4 text-xs font-mono text-slate-300 mt-2"><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#dc2626"></span> PH</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#ea580c"></span> UB</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#ca8a04"></span> PP</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#0284c7"></span> LB</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#16a34a"></span> PL</span><span>CPR from the previous day H / L / C &bull; HH HL LH LL = swings &bull; arrows = entries, squares = exits with points (prices are in the cards below) &bull; faded arrows = signals not traded &bull; trade entry, stop and target lines are drawn over the trade</span></div>
+      <div class="flex flex-wrap gap-4 text-xs font-mono text-slate-300 mt-2"><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#dc2626"></span> PH</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#ea580c"></span> UB</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#ca8a04"></span> PP</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#0284c7"></span> LB</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#16a34a"></span> PL</span><span>CPR from the previous day H / L / C &bull; HH HL LH LL = swings, blue line = zig zag (dashed = the leg still running) &bull; arrows = your entries, squares = exits with points</span></div>
+      <div id="dp" class="mt-3"></div>
       <div id="rb-pat" class="hidden mt-3"></div>
       <div id="rb-trades" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 mt-3"></div>
-      <details class="mt-3" open>
+      <details hidden class="mt-3" open>
         <summary class="cursor-pointer text-xs text-slate-300">Candle table <span class="text-slate-500">(range, wicks and what each candle said)</span></summary>
         <label class="flex items-center gap-1.5 text-[11px] text-slate-400 mt-2"><input id="rb-only" type="checkbox" checked> only candles with a signal, swing or trade</label>
         <div class="overflow-auto mt-1 max-h-[640px]">
@@ -303,8 +305,8 @@
       </details>
     </section>
 
-    <!-- 3. Engine plan (C / M / V + what it is looking for) and the account -->
-    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <!-- 3. Engine plan (hidden 29 Nov: old engine) -->
+    <section hidden class="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-3">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h2 class="text-sm font-semibold text-white">Engine plan <span id="plan-contract" class="text-slate-400 font-mono font-normal"></span></h2>
@@ -352,8 +354,8 @@
       </div>
     </section>
 
-    <!-- 3b. Second engine: VWAP + 9 EMA + RSI (separate from CMV) -->
-    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+    <!-- 3b. Second engine: VWAP + 9 EMA + RSI (hidden 29 Nov: old engine) -->
+    <section hidden class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
       <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
         <h2 class="text-sm font-semibold text-white">VER engine: VWAP + 9 EMA + RSI + 4H MACD trend <span class="text-slate-400 font-normal">(separate from CMV, 5-minute bars)</span></h2>
         <span id="ver-status" class="text-[11px] font-mono text-slate-400"></span>
@@ -372,8 +374,8 @@
         Exit: opposite VWAP cross or RSI 80/20 (checked on every live price); protective stop 3 x ATR(14), ATR also sizes the lots. Window shown top right (London 12:30-18:00, US 18:00-22:30), flat 23:15, EIA pause, 1 lot. Trades are labelled LONDON or US.</div>
     </section>
 
-    <!-- 4. Feeds -->
-    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <!-- 4. Feeds (hidden 29 Nov: old engine logs) -->
+    <section hidden class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
         <div class="flex items-baseline justify-between mb-2">
           <h2 class="text-sm font-semibold text-white">Engine feed</h2>
@@ -390,8 +392,8 @@
       </div>
     </section>
 
-    <!-- 5. Trades today and the watchdog -->
-    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <!-- 5. Trades today and the watchdog (hidden 29 Nov: old engines' ledgers only; manual trades show under the chart) -->
+    <section hidden class="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <div class="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-xl p-4">
         <h2 class="text-sm font-semibold text-white mb-2">Trades closed today</h2>
         <div class="overflow-x-auto">
@@ -404,7 +406,7 @@
           </table>
         </div>
       </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <div hidden class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
         <h2 class="text-sm font-semibold text-white mb-1">Watchdog: live vs backtest</h2>
         <div id="watchdog-verdict" class="text-[11px] font-mono text-slate-400 mb-2">Loading...</div>
         <table class="w-full text-left text-[11px] font-mono">
@@ -414,7 +416,7 @@
       </div>
     </section>
 
-    <details class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+    <details hidden class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
       <summary class="text-sm font-semibold text-white cursor-pointer">Backtest (stored history, costs included)</summary>
       <div id="backtest-meta" class="text-[11px] text-slate-400 my-2">Loading...</div>
       <div class="overflow-x-auto">
@@ -429,7 +431,7 @@
       </div>
     </details>
 
-    <details class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+    <details hidden class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
       <summary class="text-sm font-semibold text-white cursor-pointer">How the engine works</summary>
       <ul id="whatsnew-list" class="mt-3 space-y-1.5 text-xs text-slate-300 list-disc pl-5"></ul>
     </details>
@@ -675,6 +677,7 @@
           TK.now = d.now;
           if (RB.chart && RB.data && RB.data.live && RB.tf !== 15) { const c = rbAltTick(); if (c) RB.S.c.update(c); if (RB.live) RB.live.applyOptions({ price: d.price }); }
           else if (RB.chart && RB.data && RB.data.live && RB.lastT) { tkBars(RB.lastT).forEach((b) => { RB.S.c.update(tkCandle(b)); rbTickCs(tkCandle(b)); }); if (RB.live) RB.live.applyOptions({ price: d.price }); }
+          if (RB.zzLeg && RB.zzFrom && RB.data && RB.data.live) { const lc = (RB.cs || [])[(RB.cs || []).length - 1], t = Math.max(lc ? lc.time : 0, RB.zzFrom.time + 1); try { RB.zzLeg.setData([RB.zzFrom, { time: t, value: d.price }]); } catch (e) {} }
           patTick();
         }
         const txt = d.ok ? 'LIVE ' + num(d.price, 0) + (d.source === 'KITE_WEBSOCKET' ? ' · ticks' : ' · Kite quote') + (d.bar && d.bar.checked ? ' · O ' + num(d.bar.o, 0) + ' H ' + num(d.bar.h, 0) + ' L ' + num(d.bar.l, 0) + ' matched to Kite' : '') : 'no live ticks: ' + (d.reason || '');
@@ -739,7 +742,7 @@
 
     // ---------------- rule books chart
     const RB = { chart: null, S: {}, extra: [], lines: [], data: null, day: '', fitted: '', tf: 15, alt: null, seq: 0,
-      show: { zoom: false, ranges: false, imm: false, levels: false, cpr: true, swings: true, trades: true, signals: true, ma: false, pat: false } };
+      show: { zoom: false, ranges: false, imm: false, levels: false, cpr: true, swings: true, zz: true, trades: true, signals: true, ma: false, pat: false } };
     const RB_COL = { India: '#a78bfa', Europe: '#38bdf8', US: '#fbbf24', imm: '#2dd4bf', prev: '#94a3b8', cpr: '#a3e635',
       REJ: '#f59e0b', SES: '#38bdf8', CMV: '#e2e8f0', VER: '#f472b6', STR: '#34d399', EIA: '#a78bfa', CTB: '#fb923c', MAN: '#f8fafc', up: '#22c55e', down: '#ef4444' };
     const RB_CH = { India: '#7c3aed', Europe: '#0284c7', US: '#b45309', imm: '#0d9488', prev: '#64748b', cpr: '#4d7c0f',  // the same names on the white chart
@@ -1202,8 +1205,9 @@
         RB.tf = Number(b.dataset.tf); RB.alt = null; try { localStorage.setItem('rb-tf', String(RB.tf)); } catch (x) {}
         dlMode(false); lsMode(''); if (VP.pick) vpPick(0); tfPaint(); refreshRb(); });
       const tg = document.getElementById('rb-toggles');
-      const names = { zoom: 'Zoom to candles', ranges: 'Session ranges', levels: 'Levels', cpr: 'CPR', swings: 'HH / HL / LH / LL', trades: 'Trades', signals: 'Signals', ma: 'MA20 / MA40 / MA60', pat: 'Patterns & Levels' };
+      const names = { zoom: 'Zoom to candles', cpr: 'CPR', swings: 'HH / HL / LH / LL', zz: 'Zig zag', trades: 'My trades' };  // old engine layers removed 29 Nov
       try { Object.assign(RB.show, JSON.parse(localStorage.getItem('rb-show-cpr') || '{}')); } catch (e) {}
+      Object.assign(RB.show, { ranges: false, imm: false, levels: false, signals: false, ma: false, pat: false });
       tg.innerHTML = Object.entries(names).map(([k, n]) => '<button data-k="' + k + '" class="rb-tg px-2 py-0.5 rounded-full border">' + n + '</button>').join('');
       const paint = () => tg.querySelectorAll('.rb-tg').forEach((b) => { const on = RB.show[b.dataset.k];
         b.className = 'rb-tg px-2 py-0.5 rounded-full border ' + (on ? 'border-slate-400 text-slate-100 bg-slate-800' : 'border-slate-700 text-slate-500'); });
@@ -1219,6 +1223,25 @@
     function rbSeg(color, pts, dash) {  // a horizontal segment over some candles
       const s = RB.chart.addLineSeries({ color, lineWidth: 1, lineStyle: dash ? 2 : 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
       s.setData(pts); RB.extra.push(s);
+    }
+    function rbZigzag(all, cs, m) {  // zig zag over every candle loaded (earlier days + today) and the live candle; same swings as rulebooks/patterns.py (fractal k=2, alternate)
+      const K = 2, piv = [];
+      for (let i = K; i < all.length - K; i++) { const b = all[i]; let hi = true, lo = true;
+        for (let j = i - K; j <= i + K; j++) { if (j === i) continue; if (all[j].h >= b.h) hi = false; if (all[j].l <= b.l) lo = false; }
+        if (hi) piv.push({ i, kind: 'H', price: b.h }); if (lo) piv.push({ i, kind: 'L', price: b.l }); }
+      const zz = []; piv.forEach((p) => { const l = zz[zz.length - 1];
+        if (l && l.kind === p.kind) { if (p.kind === 'H' ? p.price >= l.price : p.price <= l.price) zz[zz.length - 1] = p; return; } zz.push(p); });
+      let lh = null, ll = null; zz.forEach((p) => { if (p.kind === 'H') { p.label = lh == null ? 'H' : (p.price > lh ? 'HH' : 'LH'); lh = p.price; }
+        else { p.label = ll == null ? 'L' : (p.price > ll ? 'HL' : 'LL'); ll = p.price; } });
+      if (zz.length > 1) { const s = RB.chart.addLineSeries({ color: '#2563eb', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        s.setData(zz.map((p) => ({ time: rbT(all[p.i].t), value: p.price }))); RB.extra.push(s); }
+      const lp = zz[zz.length - 1], lc = cs[cs.length - 1];  // the leg still running: last confirmed swing to the live price
+      if (lp && lc && lc.time > rbT(all[lp.i].t)) { const s = RB.chart.addLineSeries({ color: '#2563eb', lineWidth: 2, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        RB.zzFrom = { time: rbT(all[lp.i].t), value: lp.price }; s.setData([RB.zzFrom, { time: lc.time, value: lc.close }]); RB.extra.push(s); RB.zzLeg = s; } else RB.zzLeg = null;
+      const today = all.length - rbBars().length;  // today's swings already carry the server's HH / HL labels when that toggle is on
+      zz.forEach((p) => { if (RB.show.swings && p.i >= today) return;
+        m.push({ time: rbT(all[p.i].t), position: p.kind === 'H' ? 'aboveBar' : 'belowBar', color: /HH|HL/.test(p.label) ? '#15803d' : (/LH|LL/.test(p.label) ? '#b91c1c' : '#64748b'), shape: 'circle', size: 0.3, text: p.label }); });
+      RB.zz = zz.map((p) => ({ t: all[p.i].t, kind: p.kind, price: p.price, label: p.label }));
     }
     function rbDraw() {
       const d = RB.data; if (!RB.chart || !d) return;
@@ -1268,7 +1291,7 @@
       if (RB.cprUpd) RB.cprUpd();
       if (cpr) { pl(cpr.ph, '#dc2626', 'PH', 0, 2); pl(cpr.ub, '#ea580c', 'UB', 0, 2); pl(cpr.p, '#ca8a04', 'PP', 0, 2); pl(cpr.lb, '#0284c7', 'LB', 0, 2); pl(cpr.pl, '#16a34a', 'PL', 0, 2); RB.lines.slice(-5).forEach((l) => l.applyOptions({ lineVisible: false })); }
       const m = [];
-      if (RB.show.trades) (d.trades || []).forEach((t) => {  // the trade drawn on the candles: entry line, stop as it moved, targets
+      if (RB.show.trades) (d.trades || []).filter((t) => t.book === 'MAN').forEach((t) => {  // the trade drawn on the candles: entry line, stop as it moved, targets
         const c = RB_CH[t.book];
         const te = barOf(bars, t.opened_at, 20), tx = t.closed_at ? barOf(bars, t.closed_at, 20) : null;
         const ts = t.path && t.path.length ? uniq(t.path.map((p) => at(rbT(p.t)))) : bars.map((b) => rbT(b.t)).filter((x) => te && x >= te && (!tx || x <= tx));
@@ -1287,6 +1310,7 @@
         if (t.open) { pl(t.entry, c, t.book + ' entry', 0); pl(t.stop, '#dc2626', t.book + ' stop', 1);
           (t.targets || []).forEach((x, i) => pl(x, '#05966999', 'T' + (i + 1), 2)); }
       });
+      if (RB.show.zz) rbZigzag(all, cs, m);
       if (RB.show.swings) (d.swings || []).forEach((s) => m.push({ time: sw(s), position: s.kind === 'high' ? 'aboveBar' : 'belowBar',
         color: /HH|HL/.test(s.label) ? '#15803d' : (/LH|LL/.test(s.label) ? '#b91c1c' : '#94a3b8'), shape: 'circle', size: 0.4, text: s.label }));
       if (RB.show.signals) (d.signals || []).filter((s) => !s.taken || !RB.show.trades).forEach((s) => m.push({ time: sgAt(s),
@@ -1294,6 +1318,7 @@
         size: 0.6, text: s.rule }));
       if (RB.sel) m.push({ time: at(RB.sel), position: 'aboveBar', color: '#ca8a04', shape: 'arrowDown', text: 'selected' });
       if (RB.show.pat) patDraw(m, pl);
+      dpDraw(pl);
       const seen = new Set();
       RB.S.c.setMarkers(m.filter((x) => x.time != null).sort((a, b) => a.time - b.time || (a.shape === 'circle') - (b.shape === 'circle'))
         .filter((x) => { const k = x.time + x.text; if (seen.has(k)) return false; seen.add(k); return true; }));
@@ -1302,7 +1327,7 @@
     }
     function rbCards() {
       const d = RB.data || {}, bars = d.bars || [];
-      const cards = (d.trades || []).map((t) => {
+      const cards = (d.trades || []).filter((t) => t.book === 'MAN').map((t) => {
         const L = t.side === 'LONG', sgn = L ? 1 : -1;
         const sig = (d.signals || []).find((s) => s.rule === t.book && s.side === t.side && Math.abs(new Date(s.fill_t) - new Date(t.opened_at)) < 600000);
         const after = bars.filter((b) => new Date(b.t) >= new Date(t.opened_at) - 20000 && (!t.closed_at || new Date(b.t) <= new Date(t.closed_at)));
@@ -1321,13 +1346,13 @@
           (sig ? '<div class="text-slate-500 truncate" title="' + esc(sig.why) + '">' + esc(sig.why) + '</div>' : '') +
           (sig && sig.best != null ? '<div class="text-slate-500">signal best after entry: ' + p0(sig.best) + ' (' + (sig.best_pts >= 0 ? '+' : '') + Math.round(sig.best_pts) + ' pts) at ' + hm(sig.best_t) + '</div>' : '') + '</div>';
       });
-      const missed = (d.signals || []).filter((s) => !s.taken).map((s) => '<div class="rounded-lg border border-dashed border-slate-700 p-2.5 text-[11px] font-mono text-slate-400">' +
+      const missed = [].filter((s) => !s.taken).map((s) => '<div class="rounded-lg border border-dashed border-slate-700 p-2.5 text-[11px] font-mono text-slate-400">' +
         '<span style="color:' + RB_COL[s.rule] + '">' + s.rule + (s.chart === '5m' ? ' 5m' : '') + '</span> ' + (s.side === 'LONG' ? 'buy' : 'sell') + ' signal ' + hm(s.fill_t) + ' @ ' + p0(s.price) + ' · stop ' + p0(s.stop) + (s.market_skip ? ' · <span class="text-amber-300">skipped by market filter</span>' : ' · not traded') +
         (s.best != null ? ' · best ' + p0(s.best) + ' (' + (s.best_pts >= 0 ? '+' : '') + Math.round(s.best_pts) + ' pts) at ' + hm(s.best_t) : '') +
         '<div class="truncate text-slate-500" title="' + esc(s.why) + '">' + esc(s.why) + '</div>' +
         (s.market_skip ? '<div class="truncate text-amber-300/80" title="' + esc(s.market_skip) + '">' + esc(s.market_skip) + '</div>' : '') + '</div>');
       document.getElementById('rb-trades').innerHTML = cards.concat(missed).join('') ||
-        '<div class="text-xs text-slate-500">No trades or signals on this day yet.</div>';
+        '<div class="text-xs text-slate-500">No manual trades on this day yet.</div>';
     }
     function rbTable() {
       const d = RB.data || {}, only = document.getElementById('rb-only').checked;
@@ -1350,6 +1375,50 @@
       }).join('');
       document.getElementById('rb-table').innerHTML = rows || '<tr><td colspan="12" class="text-slate-500 py-1">No candles.</td></tr>';
     }
+
+    // ---------------- Today's plan (owner 29 Nov): two plans from the previous close, live state and what to do now
+    const DP = { data: null, day: null };
+    async function dpLoad(day) {
+      if (!day) return;
+      try { DP.data = await (await fetch('/api/v1/rulebooks/dayplan?symbol=CRUDEOILM&day=' + encodeURIComponent(day))).json(); DP.day = day; }
+      catch (e) { DP.data = { error: 'Could not load the plan.' }; }
+      dpRender();
+    }
+    const DP_STATE = { WAITING: ['WAITING', '#475569'], WATCHING: ['BROKE, NOT CONFIRMED', '#b45309'], IN_TRADE: ['IN TRADE', '#0284c7'],
+      T1_HIT: ['T1 HIT', '#059669'], CLOSED: ['CLOSED', '#334155'], SKIPPED: ['SKIPPED', '#7c2d12'], NO_PLAN: ['NO LEVEL', '#334155'] };
+    function dpRender() {
+      const el = document.getElementById('dp'), x = DP.data;
+      if (!el) return;
+      if (!x) { el.innerHTML = ''; return; }
+      if (x.error) { el.innerHTML = '<div class="rounded-lg border border-amber-700 bg-amber-950/40 text-amber-200 text-xs px-3 py-2">Plan: ' + esc(x.error) + (/Kite/.test(x.error) ? ' Log in to Kite to see the plan.' : '') + '</div>'; return; }
+      const f0 = (v) => v == null ? '--' : Math.round(v).toLocaleString('en-IN'), fm = x.forming || {};
+      const line = (k) => { const s = x[k], L = k === 'long', st = DP_STATE[s.state] || [s.state, '#475569'], c = L ? '#34d399' : '#fb7185';
+        if (s.level == null) return '';
+        const t1 = s.t1 != null ? s.t1 : s.t1_plan, t2 = s.t2 != null ? s.t2 : s.t2_plan;
+        return '<div class="py-1.5 border-t border-slate-800"><b style="color:' + c + '">' + (L ? 'LONG above ' : 'SHORT below ') + f0(s.level) + '</b> <span class="text-slate-500">' + esc(s.level_name) +
+          ' · T1 ' + f0(t1) + ' · T2 ' + f0(t2) + '</span> <span class="px-1.5 py-0.5 rounded text-[10px] font-bold text-white" style="background:' + st[1] + '">' + st[0] + '</span>' +
+          (s.result_pts != null ? ' <b class="' + (s.result_pts >= 0 ? 'text-emerald-300' : 'text-rose-300') + '">' + (s.result_pts >= 0 ? '+' : '') + Math.round(s.result_pts) + ' pts</b>' : '') +
+          '<div class="text-slate-200">' + esc(s.todo) + '</div></div>'; };
+      const list = (a) => (a || []).map((t) => '<div>· ' + esc(t) + '</div>').join('') || '<div class="text-slate-500">nothing new</div>';
+      const np = fm.new_plan || {}, npHtml = Object.keys(np).length ? '<div class="rounded-lg border border-amber-600/60 bg-amber-950/20 p-3"><b class="text-amber-300">New plan for your decision</b> <span class="text-slate-500">(the morning plan does not cover this; not tested)</span>' +
+        Object.entries(np).map(([k, v]) => '<div class="mt-1"><b style="color:' + (k === 'long' ? '#34d399' : '#fb7185') + '">' + (k === 'long' ? 'LONG above ' : 'SHORT below ') + f0(v.level) + '</b> <span class="text-slate-400">' + esc(v.name) + ' · T1 ' + f0(v.t1) + ' · T2 ' + f0(v.t2) + ' · ' + esc(v.why) + '</span></div>').join('') + '</div>' : '';
+      el.innerHTML = '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-[12px] font-mono">' +
+        '<div class="rounded-lg border border-slate-700 bg-slate-950/60 p-3"><b class="text-white">Our plan</b> <span class="text-slate-500">from the ' + esc(x.plan.from_day) + ' close ' + f0(x.plan.close) + '</span>' + line('short') + line('long') + '</div>' +
+        '<div class="rounded-lg border border-slate-700 bg-slate-950/60 p-3 space-y-1.5"><b class="text-white">Forming now</b> <span class="text-slate-500">for reading, not a trade signal</span>' +
+          '<div class="text-white">' + esc(x.market || '') + '</div>' +
+          '<div class="text-slate-300"><span class="text-slate-500">Structure</span>' + list(fm.structure) + '</div>' +
+          '<div class="text-slate-300"><span class="text-slate-500">Patterns</span>' + list(fm.patterns) + '</div>' +
+          '<div class="text-slate-300"><span class="text-slate-500">Today</span>' + list(fm.levels) + '</div></div>' +
+        '</div>' + (npHtml ? '<div class="mt-3 text-[12px] font-mono">' + npHtml + '</div>' : '');
+    }
+    function dpDraw(pl) {
+      const x = DP.data; if (!x || x.error || !RB.data || DP.day !== RB.data.day) return;
+      [['short', '#dc2626'], ['long', '#16a34a']].forEach(([k, c]) => { const s = x[k]; if (!s || s.level == null) return;
+        if (s.entry == null) pl(s.level, c, (k === 'long' ? 'LONG above ' : 'SHORT below ') + Math.round(s.level), 0, 2);
+        else { pl(s.entry, c, k.toUpperCase() + ' entry', 0, 2); if (s.state !== 'CLOSED') pl(s.stop_now != null ? s.stop_now : s.stop0, '#dc2626', 'stop', 2);
+          pl(s.t1, '#059669', 'T1', 2); pl(s.t2, '#059669', 'T2', 2); } });
+    }
+    setInterval(() => { if (RB.data && RB.data.live) dpLoad(RB.data.day).then(() => rbDraw()); }, 15000);
     async function refreshRb(auto) {
       if (auto === true && RB.data && RB.data.live === false && RB.day) return;
       const seq = ++RB.seq;
@@ -1357,7 +1426,7 @@
         rbInit();
         const q = RB.day ? '&day=' + encodeURIComponent(RB.day) : '';
         const d = await (await fetch('/api/v1/rulebooks/chart?symbol=CRUDEOILM' + q)).json();
-        const [tfErr] = await Promise.all([rbTf(d), rbHist(d), rbPat(d)]);
+        const [tfErr] = await Promise.all([rbTf(d), rbHist(d), rbPat(d), dpLoad(d.day)]);
         if (seq !== RB.seq) return;  // the day or candle size changed while loading
         RB.data = d; document.getElementById('tf-msg').textContent = tfErr;
         const bars = d.bars || [];
@@ -1459,9 +1528,8 @@
       if (mpBusy) return;
       mpBusy = true; mpMsg(what + '...');
       try {
-        const res = await fetch(url, { method: 'POST', headers: adminHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });  // paper only: no admin key (owner 29 Nov)
         const d = await res.json();
-        if (res.status === 401 || res.status === 403) { try { sessionStorage.removeItem('adminKey'); } catch (e) {} }
         if (!res.ok) mpMsg('Refused: ' + (typeof d.detail === 'string' ? d.detail : res.status), true);
         else if (d.action === 'OPENED') mpMsg(d.side + ' ' + d.lots + ' lot ' + d.contract + ' @ ' + num(d.entry, 0) + ' (live ' + num(d.live_price, 0) + ')');
         else mpMsg(d.book + ' closed @ ' + num(d.exit, 0) + ' (live ' + num(d.live_price, 0) + '): ' + num(d.pts, 0) + ' pts, ' + money(d.pnl_inr));
