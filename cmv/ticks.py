@@ -42,6 +42,7 @@ class PriceStream:
         self.flow: Any = None
         if order_flow.enabled():
             self.flow = order_flow.FlowSet()
+            self.flow.clock = self._clock
 
     # ---------------------------------------------------------------- WebSocket
     def reset_for_new_session(self) -> None:

@@ -78,7 +78,7 @@ steps:
       - --cpu=${_CPU}
       - --memory=${_MEMORY}
       - --concurrency=${_CONCURRENCY}
-      - --update-env-vars=GCP_PROJECT_ID=${PROJECT_ID},GCP_REGION=${_REGION},APP_ENV=production,TRADING_MODE=PAPER,GCS_HISTORICAL_BUCKET=${_HISTORY_BUCKET},CMV_TARGETS_ATR=1/2/3
+      - --update-env-vars=GCP_PROJECT_ID=${PROJECT_ID},GCP_REGION=${_REGION},APP_ENV=production,TRADING_MODE=PAPER,GCS_HISTORICAL_BUCKET=${_HISTORY_BUCKET},CMV_TARGETS_ATR=1/2/3,ORDER_FLOW=true
       - --quiet
 
 images:

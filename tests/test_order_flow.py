@@ -108,6 +108,90 @@ class OrderFlowTest(unittest.TestCase):
         self.assertEqual(fs.leans(1, last + timedelta(seconds=45)), (0, 0))
         self.assertEqual(fs.leans(99, last), (0, 0))
 
+    def test_contract_labels_and_speak_return_value(self):
+        from core.journal import DecisionJournal
+        j, seen = DecisionJournal(), []
+        fs = of.FlowSet()
+        fs.attach(j)
+        fs.clock = lambda: T0 + timedelta(seconds=185)
+        fs.set_contracts(1, "CRUDEOILM26DECFUT", 2, "CRUDEOILM27JANFUT")
+        j.add_listener(seen.append)
+        feed(fs, [(7700 + i // 2, 5, 1) for i in range(90)])
+        # feed M2 ticks across 2 minutes so M2 also closes a 1m candle
+        for i in range(90):
+            fs.on_ticks([{"instrument_token": 2, "last_price": 7720 + (i % 2), "volume_traded": 100 + i * 3}],
+                        T0 + timedelta(seconds=2 * i))
+        n = fs.record(j)
+        self.assertGreaterEqual(n, 4)
+        of_events = [e for e in seen if e["event"] == "ORDER_FLOW"]
+        by_tok = {e["token"]: (e.get("tradingsymbol"), e.get("leg")) for e in of_events}
+        self.assertEqual(by_tok[1], ("CRUDEOILM26DECFUT", "M1"))
+        self.assertEqual(by_tok[2], ("CRUDEOILM27JANFUT", "M2"))
+        self.assertTrue(fs.speak(j, T0 + timedelta(minutes=3)))
+        self.assertFalse(fs.speak(j, T0 + timedelta(minutes=3, seconds=10)))
+        now_ev = [e for e in seen if e["event"] == "FLOW_NOW"][-1]
+        self.assertEqual(now_ev["tradingsymbol"], "CRUDEOILM26DECFUT")
+        self.assertEqual(now_ev["leg"], "M1")
+        j.record({"event": "CMV_DECISION", "action": "ENTER", "side": "LONG", "reason": "breakout"})
+        sig_ev = [e for e in seen if e["event"] == "FLOW_AT_SIGNAL"][-1]
+        self.assertEqual(sig_ev["tradingsymbol"], "CRUDEOILM26DECFUT")
+        self.assertEqual(sig_ev["verdict"], "SUPPORTS")
+
+    def test_snapshot_series_and_cvd(self):
+        from core.journal import DecisionJournal
+        j = DecisionJournal()
+        fs = of.FlowSet()
+        fs.attach(j)
+        fs.set_contracts(1, "CRUDEOILM26DECFUT")
+        feed(fs, [(7700 + i // 2, 5, 1) for i in range(90)])
+        fs.clock = lambda: T0 + timedelta(seconds=185)
+        fs.speak(j, T0 + timedelta(minutes=3))
+        j.record({"event": "CMV_DECISION", "action": "ENTER", "side": "LONG", "reason": "ok"})
+        snap = fs.snapshot()
+        self.assertTrue(snap["enabled"])
+        self.assertTrue(snap["ready"])
+        self.assertFalse(snap["stale"])
+        self.assertEqual(snap["tradingsymbol"], "CRUDEOILM26DECFUT")
+        self.assertEqual(len(snap["series_15m"]), 1)
+        self.assertTrue(snap["series_15m"][0]["forming"])
+        self.assertGreater(snap["series_15m"][0]["cvd"], 0)
+        self.assertGreaterEqual(len(snap["series_1m"]), 3)
+        self.assertEqual(len(snap["recent_signals"]), 1)
+        self.assertEqual(len(snap["recent_calls"]), 1)
+
+    def test_runner_attaches_flow_to_journal_and_cloudbuild_enables_order_flow(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "cloudbuild.yaml")) as fh:
+            cb = fh.read()
+        self.assertIn("ORDER_FLOW=true", cb)
+        with mock.patch.dict(os.environ, {"APP_ENV": "test", "ORDER_FLOW": "true"}):
+            from core.journal import DecisionJournal
+            from engine_runner import LiveEngineRunner
+            j, seen = DecisionJournal(), []
+            r = LiveEngineRunner(journal=j, clock=lambda: T0 + timedelta(seconds=165))
+            self.assertIsNotNone(r.stream.flow)
+            self.assertIs(r.stream.flow._journal, j)
+            r.stream.flow.set_contracts(1, "CRUDEOILM26DECFUT")
+            feed(r.stream.flow, [(7700 + i // 2, 5, 1) for i in range(80)])
+            j.add_listener(seen.append)
+            j.record({"event": "CMV_DECISION", "action": "ENTER", "side": "LONG", "reason": "test"})
+            self.assertTrue(any(e["event"] == "FLOW_AT_SIGNAL" and e["verdict"] == "SUPPORTS" for e in seen))
+
+    def test_orderflow_live_route_and_dashboard_elements(self):
+        with mock.patch.dict(os.environ, {"APP_ENV": "test", "ADMIN_API_KEY": "k"}):
+            from fastapi.testclient import TestClient
+            import main
+            c = TestClient(main.app)
+            r = c.get("/api/orderflow/live")
+            self.assertEqual(r.status_code, 200)
+            body = r.json()
+            self.assertIn("enabled", body)
+            self.assertIn("series_15m", body)
+            page = c.get("/").text
+            self.assertIn("rb-flow-chart", page)
+            self.assertIn("of-panel", page)
+            self.assertIn("/api/orderflow/live", page)
+
 
 if __name__ == "__main__":
     unittest.main()

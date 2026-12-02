@@ -141,6 +141,8 @@ class LiveEngineRunner:
         self.feed = LiveFeed(clock=lambda: self._clock().astimezone(IST_TZ))
         self.journal.add_listener(self.feed.on_journal)
         self.stream = PriceStream(self.data_feed, clock=lambda: self._clock().astimezone(IST_TZ))
+        if self.stream.flow is not None:
+            self.stream.flow.attach(self.journal)
         self._task: asyncio.Task[None] | None = None
         self._stop_event = asyncio.Event()
         self._pairs: dict[str, tuple[date, CurvePair]] = {}
@@ -254,10 +256,15 @@ class LiveEngineRunner:
             self.stream.ensure_subscribed([t for _, t in legs])
             if self.stream.flow is not None:     # record only: how each candle was made (ORDER_FLOW, off by default)
                 try:
-                    self.stream.flow.token = int(pair.m1.instrument_token)
-                    if self.stream.flow.record(self.journal):   # a 1m / 15m candle closed: save now so it can be read during the session
-                        self.journal.flush()
-                    self.stream.flow.speak(self.journal, ist)   # the forming 15m candle's buy / sell lean, when it changes (max once a minute)
+                    self.stream.flow.set_contracts(
+                        pair.m1.instrument_token, pair.m1.tradingsymbol,
+                        pair.m2.instrument_token if pair.m2 else None,
+                        pair.m2.tradingsymbol if pair.m2 else None,
+                    )
+                    recorded = self.stream.flow.record(self.journal)
+                    spoke = self.stream.flow.speak(self.journal, ist)   # the forming 15m candle's buy / sell lean, when it changes (max once a minute)
+                    if recorded or spoke:   # a 1m / 15m flow candle closed or forming lean changed: save off the event loop
+                        await asyncio.to_thread(self._flush, True)
                 except Exception as exc:  # noqa: BLE001 - recording must never stop the engine
                     logger.warning("order flow record failed: %s", exc)
             prices, source = await asyncio.to_thread(self.stream.prices, legs)

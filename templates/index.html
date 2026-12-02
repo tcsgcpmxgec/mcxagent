@@ -232,9 +232,10 @@
     <!-- 2b. Rule books chart: candles, ranges, swings, signals and every book's trades -->
     <style>
       #rb.rb-fullscreen { position: fixed; inset: 0; z-index: 60; border-radius: 0; background: #0f172a; display: flex; flex-direction: column; overflow: hidden; padding: 8px 12px; }
-      #rb.rb-fullscreen > #rb-looking, #rb.rb-fullscreen > #rb-market, #rb.rb-fullscreen > #rb-levels, #rb.rb-fullscreen > #rb-chart ~ * { display: none; }
+      #rb.rb-fullscreen > #rb-looking, #rb.rb-fullscreen > #rb-market, #rb.rb-fullscreen > #rb-levels, #rb.rb-fullscreen > #rb-chart ~ *:not(#rb-flow-wrap) { display: none; }
       #rb.rb-fullscreen > * { flex: none; }
       #rb.rb-fullscreen > #rb-chart { flex: 1 1 0; min-height: 0; height: auto !important; }
+      #rb.rb-fullscreen > #rb-flow-wrap #rb-flow-chart { height: 110px !important; }
       #rb.rb-fullscreen #rb-hover { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70vw; }
       #rb.rb-fullscreen > #mp { padding: 6px 10px; margin-bottom: 6px; }
       #an.rb-fullscreen { position: fixed; inset: 0; z-index: 60; border-radius: 0; background: #0f172a; display: flex; flex-direction: column; overflow: hidden; padding: 8px 12px; }
@@ -290,8 +291,24 @@
         <div class="flex gap-3"><span class="tk-live text-[11px] font-mono font-bold"></span><div id="rb-live" class="text-[11px] font-mono text-slate-400"></div></div>
       </div>
       <div id="rb-chart" class="w-full" style="height:640px"></div>
+      <div id="rb-flow-wrap" class="mt-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400 mb-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-slate-200 font-semibold">Order flow (FULL ticks)</span>
+            <span class="inline-flex gap-1">
+              <button id="of-tf-15" data-oftf="15" class="px-1.5 py-0.5 rounded border border-sky-400 bg-sky-600 text-white font-bold">15m</button>
+              <button id="of-tf-1" data-oftf="1" class="px-1.5 py-0.5 rounded border border-slate-600 text-slate-300">1m</button>
+            </span>
+            <span id="of-badge" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">loading…</span>
+          </div>
+          <div id="rb-flow-hover" class="text-slate-300 truncate max-w-full">Waiting for live FULL-mode ticks (delta, CVD, book, OI).</div>
+        </div>
+        <div id="rb-flow-chart" class="w-full rounded overflow-hidden" style="height:140px"></div>
+        <div id="rb-flow-empty" class="hidden rounded-lg border border-slate-800 bg-slate-950/60 text-xs font-mono text-slate-400 py-4 px-3 text-center"></div>
+      </div>
       <div id="rb-empty" class="hidden my-2 rounded-lg border border-slate-700 bg-slate-950/60 text-sm text-slate-300 py-10 text-center"></div>
       <div class="flex flex-wrap gap-4 text-xs font-mono text-slate-300 mt-2"><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#dc2626"></span> PH</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#ea580c"></span> UB</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#ca8a04"></span> PP</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#0284c7"></span> LB</span><span><span class="inline-block w-4 h-0.5 align-middle" style="background:#16a34a"></span> PL</span><span>CPR from the previous day H / L / C &bull; HH HL LH LL = swings, blue line = zig zag (dashed = the leg still running) &bull; arrows = your entries, squares = exits with points</span></div>
+      <div id="of-panel" class="mt-3"></div>
       <div id="dp" class="mt-3"></div>
       <div id="rb-pat" class="hidden mt-3"></div>
       <div id="rb-trades" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 mt-3"></div>
@@ -341,7 +358,7 @@
         <div id="an-live" class="text-[11px] font-mono text-slate-400"></div>
       </div>
       <div id="an-box" class="relative w-full" style="height:640px"><canvas id="an-ov" style="position:absolute;inset:0;pointer-events:none;z-index:2"></canvas></div>
-      <div id="an-cvdlbl" class="flex flex-wrap justify-between gap-2 text-[11px] font-mono text-slate-400 mt-1"><span>Delta per candle (bars) and day CVD (line), estimated from 5-minute candles</span><span id="an-cvdnow"></span></div>
+      <div id="an-cvdlbl" class="flex flex-wrap justify-between gap-2 text-[11px] font-mono text-slate-400 mt-1"><span>Delta per candle (bars) and day CVD (line), estimated from 5-minute candles <span id="an-of-live" class="text-sky-300"></span></span><span id="an-cvdnow"></span></div>
       <div id="an-cvd" class="w-full" style="height:120px"></div>
       <div id="an-plan" class="mt-3 text-[12px] font-mono"></div>
     </section>
@@ -783,7 +800,7 @@
 
     // ---------------- rule books chart
     const RB = { chart: null, S: {}, extra: [], lines: [], data: null, day: '', fitted: '', tf: 15, alt: null, seq: 0,
-      show: { zoom: false, ranges: false, imm: false, levels: false, cpr: true, swings: true, zz: true, trades: true, signals: true, ma: false, pat: false } };
+      show: { zoom: false, ranges: false, imm: false, levels: false, cpr: true, swings: true, zz: true, trades: true, signals: true, ma: false, pat: false, flow: true } };
     const RB_COL = { India: '#a78bfa', Europe: '#38bdf8', US: '#fbbf24', imm: '#2dd4bf', prev: '#94a3b8', cpr: '#a3e635',
       REJ: '#f59e0b', SES: '#38bdf8', CMV: '#e2e8f0', VER: '#f472b6', STR: '#34d399', EIA: '#a78bfa', CTB: '#fb923c', MAN: '#f8fafc', up: '#22c55e', down: '#ef4444' };
     const RB_CH = { India: '#7c3aed', Europe: '#0284c7', US: '#b45309', imm: '#0d9488', prev: '#64748b', cpr: '#4d7c0f',  // the same names on the white chart
@@ -1274,15 +1291,17 @@
         RB.tf = Number(b.dataset.tf); RB.alt = null; try { localStorage.setItem('rb-tf', String(RB.tf)); } catch (x) {}
         dlMode(false); lsMode(''); if (VP.pick) vpPick(0); tfPaint(); refreshRb(); });
       const tg = document.getElementById('rb-toggles');
-      const names = { zoom: 'Zoom to candles', cpr: 'CPR', swings: 'HH / HL / LH / LL', zz: 'Zig zag', trades: 'My trades' };  // old engine layers removed 29 Nov
+      const names = { zoom: 'Zoom to candles', cpr: 'CPR', swings: 'HH / HL / LH / LL', zz: 'Zig zag', trades: 'My trades', flow: 'Order flow' };  // old engine layers removed 29 Nov
       try { Object.assign(RB.show, JSON.parse(localStorage.getItem('rb-show-cpr') || '{}')); } catch (e) {}
+      if (RB.show.flow == null) RB.show.flow = true;
       Object.assign(RB.show, { ranges: false, imm: false, levels: false, signals: false, ma: false, pat: false });
       tg.innerHTML = Object.entries(names).map(([k, n]) => '<button data-k="' + k + '" class="rb-tg px-2 py-0.5 rounded-full border">' + n + '</button>').join('');
       const paint = () => tg.querySelectorAll('.rb-tg').forEach((b) => { const on = RB.show[b.dataset.k];
         b.className = 'rb-tg px-2 py-0.5 rounded-full border ' + (on ? 'border-slate-400 text-slate-100 bg-slate-800' : 'border-slate-700 text-slate-500'); });
       paint();
       tg.addEventListener('click', (e) => { const b = e.target.closest('.rb-tg'); if (!b) return; RB.show[b.dataset.k] = !RB.show[b.dataset.k];
-        try { localStorage.setItem('rb-show-cpr', JSON.stringify(RB.show)); } catch (x) {} paint(); rbDraw(); patPanel(); if (b.dataset.k === 'pat' && RB.show.pat) refreshRb(); });
+        try { localStorage.setItem('rb-show-cpr', JSON.stringify(RB.show)); } catch (x) {} paint(); rbDraw(); patPanel(); if (b.dataset.k === 'pat' && RB.show.pat) refreshRb(); if (b.dataset.k === 'flow') ofRender(); });
+      RB.chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { ofSyncFromRb(r); });
       document.getElementById('rb-day').addEventListener('change', (e) => { RB.day = e.target.value; DL.sel = LS.sel = -1; LS.drag = null; dlMode(false); lsMode(''); if (VP.pick) vpPick(0); refreshRb(); });
       document.getElementById('rb-only').addEventListener('change', rbTable);
       document.getElementById('rb-table').addEventListener('click', (e) => { const r = e.target.closest('tr[data-t]'); if (!r) return;
@@ -1393,6 +1412,8 @@
         .filter((x) => { const k = x.time + x.text; if (seen.has(k)) return false; seen.add(k); return true; }));
       if (RB.fitted !== key && cs.length) { const w = document.getElementById('rb-chart').clientWidth, full = w < 640 ? 30 : 66, n = cs.length + 5;
         RB.chart.timeScale().setVisibleLogicalRange(n <= full ? { from: -1, to: full } : { from: n - full, to: n }); RB.fitted = key; RB.chart.priceScale('right').applyOptions({ autoScale: true }); }
+      ofDrawLines();
+      ofSyncFromRb(RB.chart.timeScale().getVisibleLogicalRange());
     }
     function rbCards() {
       const d = RB.data || {}, bars = d.bars || [];
@@ -2125,8 +2146,239 @@
       } catch (err) { m.textContent = 'Close request failed: ' + err; m.className = 'text-xs font-mono text-rose-400'; }
     }
 
+    // ---------------- Live Order Flow (FULL-mode ticks: 15m & 1m delta, CVD, book, OI, lean & signal checks; view only)
+    const OF = { data: null, chart: null, deltaS: null, cvdS: null, tf: 15, map: new Map(), priceLines: [], lock: false, fitted: '', busy: false };
+    try { const s = Number(localStorage.getItem('of-tf')); if (s === 1 || s === 15) OF.tf = s; } catch (e) {}
+    function ofPaintTf() {
+      [15, 1].forEach((m) => {
+        const b = document.getElementById('of-tf-' + m);
+        if (!b) return;
+        b.className = 'px-1.5 py-0.5 rounded border ' + (OF.tf === m ? 'border-sky-400 bg-sky-600 text-white font-bold' : 'border-slate-600 text-slate-300');
+      });
+    }
+    [15, 1].forEach((m) => {
+      const b = document.getElementById('of-tf-' + m);
+      if (b) b.addEventListener('click', () => { if (OF.tf === m) return; OF.tf = m; OF.fitted = ''; try { localStorage.setItem('of-tf', String(m)); } catch (e) {} ofPaintTf(); ofRender(); });
+    });
+    ofPaintTf();
+
+    function ofInitChart() {
+      const el = document.getElementById('rb-flow-chart');
+      if (!window.LightweightCharts || !el || OF.chart) return;
+      OF.chart = LightweightCharts.createChart(el, {
+        width: el.clientWidth || 600, height: el.clientHeight || 140,
+        layout: { background: { color: '#ffffff' }, textColor: '#334155', fontSize: 10 },
+        grid: { vertLines: { color: '#eef2f7' }, horzLines: { color: '#eef2f7' } },
+        rightPriceScale: { borderColor: '#cbd5e1', scaleMargins: { top: 0.12, bottom: 0.12 } },
+        leftPriceScale: { visible: false },
+        timeScale: { borderColor: '#cbd5e1', timeVisible: true, secondsVisible: false, rightOffset: 5 },
+        crosshair: { mode: 0 },
+      });
+      OF.deltaS = OF.chart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: true, priceFormat: { type: 'volume' } });
+      OF.cvdS = OF.chart.addLineSeries({ color: '#0f172a99', lineWidth: 1.5, priceScaleId: 'left', priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      new ResizeObserver(() => { if (OF.chart && el.clientWidth > 0) OF.chart.applyOptions({ width: el.clientWidth, height: el.clientHeight }); }).observe(el);
+      OF.chart.subscribeCrosshairMove((p) => { ofShowHover(p && p.time ? p.time : null); });
+    }
+
+    function ofSyncFromRb(r) {
+      if (OF.lock || !OF.chart || !RB.chart || !RB.show.flow || OF.tf !== 15 || RB.tf !== 15 || !OF.map.size) return;
+      try {
+        const vr = RB.chart.timeScale().getVisibleRange();
+        if (!vr || vr.from == null || vr.to == null) return;
+        const times = [...OF.map.keys()].sort((a, b) => a - b);
+        if (times.length < 2) return;
+        const lo = times[0], hi = times[times.length - 1];
+        if (vr.to < lo || vr.from > hi) return;
+        OF.lock = true;
+        OF.chart.timeScale().setVisibleRange({ from: Math.max(lo, vr.from), to: Math.min(hi, vr.to) });
+      } catch (e) {} finally { OF.lock = false; }
+    }
+
+    function ofLeanBadge(lean, stale, ready, enabled) {
+      if (enabled === false) return { text: 'OFF', cls: 'bg-slate-800 text-slate-400' };
+      if (!ready) return { text: 'WAITING', cls: 'bg-slate-800 text-amber-300' };
+      if (stale) return { text: 'STALE', cls: 'bg-amber-900/60 text-amber-300' };
+      if (lean > 0) return { text: 'BUYERS +1', cls: 'bg-emerald-600/30 border border-emerald-500/50 text-emerald-300 font-bold' };
+      if (lean < 0) return { text: 'SELLERS -1', cls: 'bg-rose-600/30 border border-rose-500/50 text-rose-300 font-bold' };
+      return { text: 'NEUTRAL 0', cls: 'bg-slate-800 text-slate-300' };
+    }
+
+    function ofFmtSigned(v, dec) {
+      if (v == null || Number.isNaN(Number(v))) return '--';
+      const n = Number(v);
+      return (n > 0 ? '+' : '') + (dec ? n.toFixed(dec) : Math.round(n).toLocaleString('en-IN'));
+    }
+
+    function ofShowHover(timeKey) {
+      const el = document.getElementById('rb-flow-hover');
+      if (!el) return;
+      const d = OF.data;
+      if (!d || !d.enabled) { el.textContent = 'Order flow is off (set ORDER_FLOW=true).'; return; }
+      const ser = OF.tf === 1 ? (d.series_1m || []) : (d.series_15m || []);
+      const b = (timeKey != null && OF.map.get(timeKey)) || (ser.length ? ser[ser.length - 1] : null);
+      if (!b) { el.textContent = d.reason || 'Waiting for live FULL-mode ticks.'; return; }
+      const col = b.delta > 0 ? '#34d399' : (b.delta < 0 ? '#fb7185' : '#94a3b8');
+      const bk = b.book_now != null ? ' · book ' + ofFmtSigned(b.book_now, 2) : '';
+      const oi = b.oi_change != null ? ' · OI ' + ofFmtSigned(b.oi_change, 0) : '';
+      const poc = b.poc != null ? ' · POC ' + p0(b.poc) : '';
+      el.innerHTML = (b.forming ? '<span class="text-sky-300">FORMING</span> ' : '') + esc(hm(b.start)) +
+        ' · delta <b style="color:' + col + '">' + ofFmtSigned(b.delta, 0) + '</b> (' + Math.round((b.delta_ratio || 0) * 100) + '%)' +
+        ' · B ' + p0(b.buy) + ' / S ' + p0(b.sell) + ' · CVD ' + ofFmtSigned(b.cvd, 0) + bk + oi + poc +
+        ' · <span class="text-slate-200">' + esc(b.read || '') + '</span>';
+    }
+
+    function ofDrawLines() {
+      if (!RB.S || !RB.S.c) return;
+      OF.priceLines.forEach((l) => { try { RB.S.c.removePriceLine(l); } catch (e) {} });
+      OF.priceLines = [];
+      const d = OF.data;
+      if (!RB.show.flow || !RB.data || !RB.data.live || !d || !d.enabled || !d.ready || d.stale) return;
+      const cur = d.m15_forming;
+      if (!cur) return;
+      if (cur.poc != null) {
+        OF.priceLines.push(RB.S.c.createPriceLine({
+          price: cur.poc, color: '#0891b2', lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: 'Flow POC',
+        }));
+      }
+      if (cur.lean && cur.wrong_if != null) {
+        OF.priceLines.push(RB.S.c.createPriceLine({
+          price: cur.wrong_if, color: '#d97706', lineWidth: 1, lineStyle: 2, axisLabelVisible: true,
+          title: cur.lean > 0 ? 'Flow invalid <' : 'Flow invalid >',
+        }));
+      }
+    }
+
+    function ofRender() {
+      const wrap = document.getElementById('rb-flow-wrap');
+      const panel = document.getElementById('of-panel');
+      const chEl = document.getElementById('rb-flow-chart');
+      const emptyEl = document.getElementById('rb-flow-empty');
+      const badge = document.getElementById('of-badge');
+      const anLive = document.getElementById('an-of-live');
+      const show = Boolean(RB.show.flow);
+      if (wrap) wrap.classList.toggle('hidden', !show);
+      if (panel) panel.classList.toggle('hidden', !show);
+      const d = OF.data;
+      if (anLive) {
+        const f15 = d && d.enabled && d.ready && !d.stale ? d.m15_forming : null;
+        anLive.textContent = f15 ? '· Live FULL-tick 15m: delta ' + ofFmtSigned(f15.delta, 0) +
+          (f15.book_now != null ? ' · book ' + ofFmtSigned(f15.book_now, 2) : '') +
+          (f15.oi_change != null ? ' · OI ' + ofFmtSigned(f15.oi_change, 0) : '') +
+          ' · ' + (f15.read || '') : '';
+      }
+      if (!show) { ofDrawLines(); return; }
+      if (!d) return;
+      const l15 = (d.leans || {}).m15 || 0;
+      const b = ofLeanBadge(l15, d.stale, d.ready, d.enabled);
+      if (badge) {
+        badge.className = 'px-1.5 py-0.5 rounded ' + b.cls;
+        badge.textContent = b.text + (d.tradingsymbol ? ' · ' + d.tradingsymbol : '') + (d.stale && d.stale_s != null ? ' (' + Math.round(d.stale_s) + 's)' : '');
+      }
+      const ser = OF.tf === 1 ? (d.series_1m || []) : (d.series_15m || []);
+      const hasData = Boolean(d.enabled && ser.length);
+      if (chEl) chEl.classList.toggle('hidden', !hasData);
+      if (emptyEl) {
+        emptyEl.classList.toggle('hidden', hasData);
+        if (!hasData) {
+          emptyEl.textContent = !d.enabled
+            ? 'Order flow recording is off (ORDER_FLOW=false).'
+            : (!d.market_open ? 'Market closed — live FULL-mode order flow starts at 09:00 IST.' : ('Order flow active (' + (d.websocket || 'WS') + ') — ' + (d.reason || 'waiting for FULL-mode ticks.')));
+        }
+      }
+      OF.map.clear();
+      if (hasData) {
+        ofInitChart();
+        if (OF.chart && OF.deltaS && OF.cvdS) {
+          const dPts = [], cPts = [];
+          ser.forEach((x) => {
+            const t = x.t + IST;
+            OF.map.set(t, x);
+            const alpha = x.forming ? 'ff' : 'bb';
+            dPts.push({ time: t, value: x.delta, color: (x.delta >= 0 ? '#16a34a' : '#dc2626') + alpha });
+            cPts.push({ time: t, value: x.cvd });
+          });
+          OF.deltaS.setData(dPts);
+          OF.cvdS.setData(cPts);
+          const fitKey = OF.tf + ':' + (d.token || '') + ':' + (ser.length > 0 ? 1 : 0);
+          if (OF.fitted !== fitKey) {
+            OF.chart.timeScale().fitContent();
+            OF.fitted = fitKey;
+          }
+          ofSyncFromRb(RB.chart ? RB.chart.timeScale().getVisibleLogicalRange() : null);
+        }
+      }
+      ofShowHover(null);
+      ofDrawLines();
+      if (!panel) return;
+      if (!d.enabled) {
+        panel.innerHTML = '<div class="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs font-mono text-slate-400">Order flow (view only): off (ORDER_FLOW=false).</div>';
+        return;
+      }
+      const f15 = d.m15_forming;
+      const buyV = f15 ? Number(f15.buy || 0) : 0, sellV = f15 ? Number(f15.sell || 0) : 0, totV = buyV + sellV;
+      const buyPct = totV > 0 ? Math.round((buyV / totV) * 100) : 50;
+      const c15 = !f15
+        ? '<div class="text-slate-500">Waiting for first 15m FULL-mode ticks…</div>'
+        : '<div class="flex items-center justify-between gap-2 mb-1.5"><span class="text-slate-200 font-semibold">15m forming <span class="text-slate-400 font-normal">(' + esc(hm(f15.start)) + ' · ' + (f15.ticks || 0) + ' ticks)</span></span>' +
+          '<span class="px-1.5 py-0.5 rounded text-[10px] ' + b.cls + '">' + b.text + '</span></div>' +
+          '<div class="w-full h-2 rounded bg-rose-600/70 overflow-hidden mb-1.5"><div class="h-full bg-emerald-500" style="width:' + buyPct + '%"></div></div>' +
+          '<div class="flex justify-between text-[11px] mb-1.5"><span class="text-emerald-300">Buy ' + p0(buyV) + ' (' + buyPct + '%)</span><span class="' + (f15.delta >= 0 ? 'text-emerald-300' : 'text-rose-300') + ' font-bold">Δ ' + ofFmtSigned(f15.delta, 0) + ' (' + Math.round((f15.delta_ratio || 0) * 100) + '%)</span><span class="text-rose-300">Sell ' + p0(sellV) + ' (' + (100 - buyPct) + '%)</span></div>' +
+          '<div class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-slate-300">' +
+            '<div>Book now: <b class="' + ((f15.book_now || 0) >= 0.3 ? 'text-emerald-300' : ((f15.book_now || 0) <= -0.3 ? 'text-rose-300' : 'text-white')) + '">' + (f15.book_now != null ? ofFmtSigned(f15.book_now, 2) : '--') + '</b></div>' +
+            '<div>OI Δ: <b class="text-white">' + ofFmtSigned(f15.oi_change, 0) + '</b></div>' +
+            '<div>POC: <b class="text-sky-300">' + p0(f15.poc) + '</b></div>' +
+            '<div>Made 1st: <b class="text-white">' + esc(f15.made_first || '--') + '</b></div>' +
+            '<div>Max/Min Δ: <span class="text-emerald-300">' + ofFmtSigned(f15.max_delta, 0) + '</span> / <span class="text-rose-300">' + ofFmtSigned(f15.min_delta, 0) + '</span></div>' +
+            '<div>Known vol: <b class="text-white">' + (f15.known_share != null ? Math.round(f15.known_share * 100) + '%' : '--') + '</b></div>' +
+          '</div>' +
+          '<div class="mt-1.5 pt-1.5 border-t border-slate-800 text-[11px] text-white">' + esc(f15.read || '') + '</div>' +
+          '<div class="text-[11px] text-slate-400">Expect: <span class="text-slate-200">' + esc(f15.expect || '--') + '</span>' + (f15.wrong_if != null ? ' · wrong if <b class="text-amber-300">' + p0(f15.wrong_if) + '</b>' : '') + '</div>';
+
+      const s1 = (d.series_1m || []).slice(-15);
+      const tapeHtml = s1.length
+        ? '<div class="flex flex-wrap gap-1 mt-1">' + s1.map((x) => {
+            const cls = x.delta > 0 ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200' : (x.delta < 0 ? 'border-rose-500/40 bg-rose-500/15 text-rose-200' : 'border-slate-700 bg-slate-900 text-slate-400');
+            return '<span class="px-1.5 py-0.5 rounded border text-[10px] ' + cls + '" title="' + esc(hm(x.start) + ' · ' + (x.read || '')) + '">' +
+              esc(hm(x.start)) + ' <b>' + ofFmtSigned(x.delta, 0) + '</b>' + (x.forming ? '·' : '') + '</span>';
+          }).join('') + '</div>'
+        : '<div class="text-slate-500 text-[11px] mt-1">No 1-minute flow candles yet.</div>';
+      const f1 = d.m1_forming;
+      const c1m = '<div class="flex items-center justify-between mb-1"><span class="text-slate-200 font-semibold">1m tape <span class="text-slate-400 font-normal">(last 15 min)</span></span>' +
+        '<span class="text-[10px] text-slate-400">lean 15m ' + ofFmtSigned((d.leans || {}).m15 || 0, 0) + ' · 1m ' + ofFmtSigned((d.leans || {}).m1 || 0, 0) + '</span></div>' +
+        tapeHtml +
+        (f1 ? '<div class="mt-2 pt-1.5 border-t border-slate-800 text-[11px] text-slate-300">Now 1m (' + esc(hm(f1.start)) + '): Δ <b>' + ofFmtSigned(f1.delta, 0) + '</b> · ' + esc(f1.read || '') + '</div>' : '');
+
+      const sigs = (d.recent_signals || []).slice(0, 5);
+      const calls = (d.recent_calls || []).slice(0, 5);
+      const sigRows = sigs.map((s) => {
+        const vc = s.verdict === 'SUPPORTS' ? 'bg-emerald-600/30 text-emerald-300' : (s.verdict === 'WARNS' ? 'bg-rose-600/30 text-rose-300' : 'bg-slate-800 text-slate-300');
+        return '<div class="flex items-center justify-between gap-2 text-[11px]"><span class="truncate"><span class="text-slate-500">' + esc(hm(s.ts)) + '</span> <b class="text-slate-200">' + esc(s.engine) + '</b> ' + esc(s.side) + '</span><span class="px-1.5 py-0.5 rounded text-[10px] ' + vc + '">' + esc(s.verdict) + '</span></div>';
+      }).join('');
+      const callRows = calls.map((c) => {
+        const lc = c.lean > 0 ? 'text-emerald-300' : 'text-rose-300';
+        return '<div class="text-[11px] truncate" title="' + esc(c.read || '') + '"><span class="text-slate-500">' + esc(hm(c.ts || c.start)) + '</span> <b class="' + lc + '">' + (c.lean > 0 ? 'BUYERS' : 'SELLERS') + '</b> @ ' + p0(c.c) + ' · Δ ' + ofFmtSigned(c.delta, 0) + ' · <span class="text-slate-400">' + esc(c.read || '') + '</span></div>';
+      }).join('');
+      const cEv = '<div class="text-slate-200 font-semibold mb-1">Signal checks &amp; shifts <span class="text-slate-500 font-normal">(view only)</span></div>' +
+        (sigRows ? '<div class="space-y-1 mb-2">' + sigRows + '</div>' : '<div class="text-[11px] text-slate-500 mb-1.5">No engine signals yet today.</div>') +
+        (callRows ? '<div class="pt-1.5 border-t border-slate-800 space-y-0.5">' + callRows + '</div>' : '<div class="pt-1.5 border-t border-slate-800 text-[11px] text-slate-500">No 15m flow shifts yet.</div>');
+
+      panel.innerHTML = '<div class="grid grid-cols-1 lg:grid-cols-3 gap-2.5 text-xs font-mono">' +
+        '<div class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">' + c15 + '</div>' +
+        '<div class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">' + c1m + '</div>' +
+        '<div class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">' + cEv + '</div>' +
+        '</div>';
+    }
+
+    async function refreshOrderFlow() {
+      if (OF.busy) return; OF.busy = true;
+      try {
+        OF.data = await (await fetch('/api/orderflow/live')).json();
+        ofRender();
+      } catch (e) {} finally { OF.busy = false; }
+    }
+
     async function refreshAll() {
-      await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus(), refreshLiveOrders(), refreshChart(), refreshBacktest(), refreshWatchdog(), refreshRb()]);
+      await Promise.all([refreshToday(), refreshFeed(), refreshLedger(), refreshKiteStatus(), refreshLiveOrders(), refreshChart(), refreshBacktest(), refreshWatchdog(), refreshRb(), refreshOrderFlow()]);
     }
 
     (function handleKiteRedirectBanner() {
@@ -2149,6 +2401,7 @@
     setInterval(refreshTick, 500);
     refreshManual();
     setInterval(refreshManual, 2000);
+    setInterval(refreshOrderFlow, 2000);
     setInterval(refreshChart, 5000);
     setInterval(refreshFeed, 5000);
     setInterval(refreshLedger, 15000);

@@ -563,6 +563,24 @@ async def live_tick() -> dict[str, Any]:
     return _ensure_engine_runner().manual.tick()
 
 
+@app.get("/api/orderflow/live", status_code=status.HTTP_200_OK)
+async def orderflow_live() -> dict[str, Any]:
+    """Live FULL-mode order flow snapshot (15m + 1m delta, CVD, book, OI, lean & signal checks). View only."""
+    from engine_runner import is_mcx_market_open
+
+    runner = _ensure_engine_runner()
+    market_open = is_mcx_market_open(runner._clock())
+    ws_state = getattr(runner.stream, "ws_state", "")
+    flow = getattr(runner.stream, "flow", None)
+    if flow is None:
+        return {
+            "enabled": False, "ready": False, "reason": "ORDER_FLOW is off",
+            "market_open": market_open, "websocket": ws_state,
+            "series_15m": [], "series_1m": [], "recent_signals": [], "recent_calls": [],
+        }
+    return {**flow.snapshot(), "market_open": market_open, "websocket": ws_state}
+
+
 @app.get("/api/paper/trades", status_code=status.HTTP_200_OK)
 async def paper_trades_status() -> dict[str, Any]:
     """Live price, every open paper trade (manual and auto) and today's manual trades (read only)."""

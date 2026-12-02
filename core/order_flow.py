@@ -12,7 +12,7 @@ events (high or low first) and a plain-words read with what is expected and what
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime
 import logging
@@ -73,10 +73,22 @@ class FlowSet:
     def __init__(self) -> None:
         self.by = {1: OrderFlow(1), 15: OrderFlow(15)}
         self.token: int | None = None                 # the traded contract (M1)
+        self.contracts: dict[int, tuple[str, str]] = {}  # instrument_token -> (tradingsymbol, leg: "M1"/"M2")
         self.clock = lambda: datetime.now(IST_TZ)
         self._journal: Any = None
         self._said: Any = None
         self._said_at: datetime | None = None
+        self._log_lock = threading.Lock()
+        self._signals: deque[dict[str, Any]] = deque(maxlen=30)
+        self._calls: deque[dict[str, Any]] = deque(maxlen=30)
+
+    def set_contracts(
+        self, m1_token: int, m1_symbol: str, m2_token: int | None = None, m2_symbol: str | None = None
+    ) -> None:
+        self.token = int(m1_token)
+        self.contracts[int(m1_token)] = (m1_symbol, "M1")
+        if m2_token is not None and m2_symbol:
+            self.contracts[int(m2_token)] = (m2_symbol, "M2")
 
     def on_ticks(self, ticks: list[dict[str, Any]], now: datetime) -> None:
         for f in self.by.values():
@@ -123,30 +135,98 @@ class FlowSet:
         lean = [x for x in self.leans(self.token) if x]
         sg = 1 if side == "LONG" else -1
         verdict = ("UNCLEAR" if not lean or len(set(lean)) > 1 else "SUPPORTS" if lean[0] == sg else "WARNS")
-        self._journal.record({"event": "FLOW_AT_SIGNAL", "engine": e.get("engine") or e.get("book") or e["event"].split("_")[0],
-                              "source": e["event"], "action": e.get("action"), "side": side, "reason": str(e.get("reason", ""))[:160],
-                              "verdict": verdict, "flow": rd})
+        sym, _ = self.contracts.get(self.token, (None, None))
+        entry: dict[str, Any] = {
+            "event": "FLOW_AT_SIGNAL", "engine": e.get("engine") or e.get("book") or e["event"].split("_")[0],
+            "source": e["event"], "action": e.get("action"), "side": side, "reason": str(e.get("reason", ""))[:160],
+            "verdict": verdict, "token": self.token, "flow": rd,
+        }
+        if sym is not None:
+            entry["tradingsymbol"] = sym
+        with self._log_lock:
+            self._signals.append({"ts": self.clock().isoformat(), **{k: entry[k] for k in ("engine", "source", "action", "side", "verdict", "tradingsymbol") if k in entry},
+                                  "m15_read": ((rd.get("m15_forming") or {}).get("read") or "")})
+        self._journal.record(entry)
 
-    def speak(self, journal: Any, now: datetime) -> None:
+    def speak(self, journal: Any, now: datetime) -> bool:
         """Journal the moment the FORMING 15m candle's lean changes (at most once a minute)."""
         if self.token is None:
-            return
+            return False
         r = self.by[15].read(self.token)
         if not r or (self._said_at and (now - self._said_at).total_seconds() < 60):
-            return
+            return False
         key = (r["start"], r["lean"])
         if r["lean"] and key != self._said:
             self._said, self._said_at = key, now
-            journal.record({"event": "FLOW_NOW", **{k: r.get(k) for k in ("start", "c", "read", "lean", "expect", "wrong_if", "delta",
-                                                                         "delta_ratio", "book_now", "oi_change", "known_share")}})
+            sym, leg = self.contracts.get(self.token, (None, None))
+            entry: dict[str, Any] = {"event": "FLOW_NOW", "token": self.token}
+            if sym is not None:
+                entry["tradingsymbol"] = sym
+            if leg is not None:
+                entry["leg"] = leg
+            full = {**entry, **{k: r.get(k) for k in ("start", "c", "read", "lean", "expect", "wrong_if", "delta",
+                                                      "delta_ratio", "book_now", "oi_change", "known_share")}}
+            with self._log_lock:
+                self._calls.append({"ts": now.isoformat(), **full})
+            journal.record(full)
+            return True
+        return False
 
     def record(self, journal: Any) -> int:
         n = 0
         for m, f in self.by.items():
             for tok, r in f.drain():
-                journal.record({"event": "ORDER_FLOW", "minutes": m, "token": tok, **r})
+                sym, leg = self.contracts.get(tok, (None, None))
+                entry: dict[str, Any] = {"event": "ORDER_FLOW", "minutes": m, "token": tok}
+                if sym is not None:
+                    entry["tradingsymbol"] = sym
+                if leg is not None:
+                    entry["leg"] = leg
+                journal.record({**entry, **r})
                 n += 1
         return n
+
+    def snapshot(self, tok: int | None = None, *, limit_1m: int = 45, limit_15m: int = 64) -> dict[str, Any]:
+        """In-memory view-only snapshot for the live dashboard & chart (no Kite or GCS calls)."""
+        tok = self.token if tok is None else int(tok)
+        with self._log_lock:
+            sigs = list(reversed(self._signals))[:15]
+            calls = list(reversed(self._calls))[:15]
+        if tok is None:
+            return {"enabled": True, "ready": False, "reason": "waiting for active contract",
+                    "recent_signals": sigs, "recent_calls": calls, "series_15m": [], "series_1m": [],
+                    "errors": sum(f.errors for f in self.by.values())}
+        now = self.clock()
+        f15 = self.by[15]
+        with f15._lock:
+            p = f15._prev.get(tok)
+            last_t = p["t"] if p else None
+        stale_s = (now - last_t).total_seconds() if last_t is not None else None
+        stale = stale_s is None or stale_s > STALE_S
+        l15, l1 = self.leans(tok, now)
+        s15 = f15.series(tok, limit=limit_15m)
+        s1 = self.by[1].series(tok, limit=limit_1m)
+        sym, leg = self.contracts.get(tok, (None, None))
+        return {
+            "enabled": True,
+            "ready": bool(s15 or s1),
+            "reason": "" if (s15 or s1) else "waiting for FULL-mode ticks",
+            "token": tok,
+            "tradingsymbol": sym,
+            "leg": leg,
+            "stale": stale,
+            "stale_s": round(stale_s, 1) if stale_s is not None else None,
+            "leans": {"m15": l15, "m1": l1},
+            "m15_forming": f15.read(tok, closed=False),
+            "m15_closed": f15.read(tok, closed=True),
+            "m1_forming": self.by[1].read(tok, closed=False),
+            "m1_closed": self.by[1].read(tok, closed=True),
+            "series_15m": s15,
+            "series_1m": s1,
+            "recent_signals": sigs,
+            "recent_calls": calls,
+            "errors": sum(f.errors for f in self.by.values()),
+        }
 
 
 class OrderFlow:
@@ -253,6 +333,30 @@ class OrderFlow:
                 return None
             prior = [x for x in hist if x is not c][-20:]
             return describe(c, prior)
+
+    def series(self, tok: int, *, limit: int = 64) -> list[dict[str, Any]]:
+        """Closed candles plus the forming candle with session-day CVD, for the live delta sub-chart."""
+        with self._lock:
+            hist = list(self.done.get(tok, []))
+            cur = self.cur.get(tok)
+            items: list[tuple[Candle, list[Candle], bool]] = []
+            start_idx = max(0, len(hist) - limit)
+            for i in range(start_idx, len(hist)):
+                items.append((hist[i], hist[max(0, i - 20):i], False))
+            if cur is not None:
+                items.append((cur, hist[-20:], True))
+            out: list[dict[str, Any]] = []
+            cvd = 0.0
+            day = None
+            for c, prior, forming in items:
+                d_cur = c.start.astimezone(IST_TZ).date()
+                if day != d_cur:
+                    cvd = 0.0
+                    day = d_cur
+                cvd += c.delta
+                r = describe(c, prior)
+                out.append({**r, "t": int(c.start.timestamp()), "cvd": round(cvd, 2), "forming": forming})
+            return out
 
 
 def describe(c: Candle, prior: list[Candle]) -> dict[str, Any]:
