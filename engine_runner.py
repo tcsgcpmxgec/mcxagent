@@ -255,7 +255,9 @@ class LiveEngineRunner:
             if self.stream.flow is not None:     # record only: how each candle was made (ORDER_FLOW, off by default)
                 try:
                     self.stream.flow.token = int(pair.m1.instrument_token)
-                    self.stream.flow.record(self.journal)
+                    if self.stream.flow.record(self.journal):   # a 1m / 15m candle closed: save now so it can be read during the session
+                        self.journal.flush()
+                    self.stream.flow.speak(self.journal, ist)   # the forming 15m candle's buy / sell lean, when it changes (max once a minute)
                 except Exception as exc:  # noqa: BLE001 - recording must never stop the engine
                     logger.warning("order flow record failed: %s", exc)
             prices, source = await asyncio.to_thread(self.stream.prices, legs)
