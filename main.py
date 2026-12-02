@@ -577,6 +577,8 @@ async def orderflow_live() -> dict[str, Any]:
             "enabled": False, "ready": False, "reason": "ORDER_FLOW is off",
             "market_open": market_open, "websocket": ws_state,
             "series_15m": [], "series_1m": [], "recent_signals": [], "recent_calls": [],
+            "trade_calls": {"active": None, "today": [], "status_note": "ORDER_FLOW is off",
+                            "stats": {"total": 0, "wins": 0, "losses": 0, "be": 0, "net_pts": 0.0, "net_inr": 0.0}},
         }
     return {**flow.snapshot(), "market_open": market_open, "websocket": ws_state}
 

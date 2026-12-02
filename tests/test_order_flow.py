@@ -187,10 +187,80 @@ class OrderFlowTest(unittest.TestCase):
             body = r.json()
             self.assertIn("enabled", body)
             self.assertIn("series_15m", body)
+            self.assertIn("trade_calls", body)
             page = c.get("/").text
             self.assertIn("rb-flow-chart", page)
             self.assertIn("of-panel", page)
+            self.assertIn("of-call-banner", page)
             self.assertIn("/api/orderflow/live", page)
+
+    def test_buy_call_t1_breakeven_and_t2_hit(self):
+        from core.journal import DecisionJournal
+        j, seen = DecisionJournal(), []
+        j.add_listener(seen.append)
+        fs = of.FlowSet()
+        fs.set_contracts(1, "CRUDEOILM26DECFUT")
+        # 3.5 minutes of steady buyer push (+1 on 15m and closed 1m), range ~20 pts
+        feed(fs, [(7700 + i // 5, 5, 1) for i in range(105)], t0=T0, step=2)
+        t_call = T0 + timedelta(seconds=210)
+        self.assertTrue(fs.step_calls(j, t_call))
+        act = fs.tracker.snapshot()["active"]
+        self.assertIsNotNone(act)
+        self.assertEqual(act["side"], "BUY")
+        self.assertEqual(act["status"], "ACTIVE")
+        self.assertGreater(act["t1"], act["entry"])
+        self.assertGreater(act["t2"], act["t1"])
+        self.assertLess(act["stop"], act["entry"])
+        self.assertEqual(seen[-1]["event"], "FLOW_CALL_OPENED")
+        # Price hits T1 -> stop moves to breakeven
+        t1_px = act["t1"] + 1
+        fs.on_ticks([{"instrument_token": 1, "last_price": t1_px, "volume_traded": 2000}], t_call + timedelta(seconds=5))
+        self.assertTrue(fs.step_calls(j, t_call + timedelta(seconds=5)))
+        act2 = fs.tracker.snapshot()["active"]
+        self.assertTrue(act2["t1_hit"])
+        self.assertEqual(act2["stop"], act2["entry"])
+        self.assertEqual(seen[-1]["event"], "FLOW_CALL_UPDATE")
+        # Price hits T2 -> closes with T2_HIT and blended points
+        t2_px = act["t2"] + 1
+        fs.on_ticks([{"instrument_token": 1, "last_price": t2_px, "volume_traded": 2050}], t_call + timedelta(seconds=10))
+        self.assertTrue(fs.step_calls(j, t_call + timedelta(seconds=10)))
+        snap = fs.tracker.snapshot()
+        self.assertIsNone(snap["active"])
+        self.assertEqual(snap["stats"]["wins"], 1)
+        self.assertEqual(snap["today"][0]["status"], "T2_HIT")
+        self.assertAlmostEqual(snap["today"][0]["realized_pts"], round(0.5 * act["t1_pts"] + 0.5 * act["t2_pts"], 1))
+        # No second call in the same 15m candle
+        self.assertFalse(fs.step_calls(j, t_call + timedelta(seconds=15)))
+
+    def test_sell_call_mirror_and_stop_loss_and_guards(self):
+        from core.journal import DecisionJournal
+        j, seen = DecisionJournal(), []
+        j.add_listener(seen.append)
+        fs = of.FlowSet()
+        fs.set_contracts(1, "CRUDEOILM26DECFUT")
+        # Before 09:15 IST: no call allowed
+        t_early = datetime(2026, 11, 23, 9, 0, tzinfo=IST_TZ)
+        feed(fs, [(7800 - i // 5, 5, -1) for i in range(105)], t0=t_early, step=2)
+        self.assertFalse(fs.step_calls(j, t_early + timedelta(seconds=210)))
+        self.assertIsNone(fs.tracker.snapshot()["active"])
+        # During regular session: SELL call opens symmetrically
+        fs2 = of.FlowSet()
+        fs2.set_contracts(1, "CRUDEOILM26DECFUT")
+        feed(fs2, [(7800 - i // 5, 5, -1) for i in range(105)], t0=T0, step=2)
+        t_call = T0 + timedelta(seconds=210)
+        self.assertTrue(fs2.step_calls(j, t_call))
+        act = fs2.tracker.snapshot()["active"]
+        self.assertEqual(act["side"], "SELL")
+        self.assertGreater(act["stop"], act["entry"])
+        self.assertLess(act["t1"], act["entry"])
+        # Hits stop before T1 -> STOPPED with -risk_pts
+        fs2.on_ticks([{"instrument_token": 1, "last_price": act["stop"] + 1, "volume_traded": 2000}], t_call + timedelta(seconds=5))
+        self.assertTrue(fs2.step_calls(j, t_call + timedelta(seconds=5)))
+        snap = fs2.tracker.snapshot()
+        self.assertIsNone(snap["active"])
+        self.assertEqual(snap["today"][0]["status"], "STOPPED")
+        self.assertEqual(snap["today"][0]["realized_pts"], -act["risk_pts"])
+        self.assertEqual(snap["stats"]["losses"], 1)
 
 
 if __name__ == "__main__":

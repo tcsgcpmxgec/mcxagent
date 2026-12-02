@@ -263,7 +263,8 @@ class LiveEngineRunner:
                     )
                     recorded = self.stream.flow.record(self.journal)
                     spoke = self.stream.flow.speak(self.journal, ist)   # the forming 15m candle's buy / sell lean, when it changes (max once a minute)
-                    if recorded or spoke:   # a 1m / 15m flow candle closed or forming lean changed: save off the event loop
+                    called = self.stream.flow.step_calls(self.journal, ist)  # shadow BUY/SELL calls from 15m + 1m flow agreement (view only)
+                    if recorded or spoke or called:   # a flow candle closed, lean shifted, or call changed: save off the event loop
                         await asyncio.to_thread(self._flush, True)
                 except Exception as exc:  # noqa: BLE001 - recording must never stop the engine
                     logger.warning("order flow record failed: %s", exc)

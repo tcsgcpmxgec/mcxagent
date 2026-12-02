@@ -26,6 +26,15 @@ logger = logging.getLogger("mcxagent.order_flow")
 SIGNAL_EVENTS = ("RULEBOOK_DECISION", "CTB_DECISION", "CMV_DECISION", "VER_DECISION", "PAPER_OPENED")
 STALE_S = 30.0               # no tick for this long: the flow has no opinion
 MAX_GAP_S = 60.0            # volume that appears after a longer silence (reconnect) is not credited to a side
+CALL_FIRST_MIN = 9 * 60 + 15   # 09:15 IST: skip opening 15m auction noise
+CALL_LAST_MIN = 22 * 60 + 45   # 22:45 IST: no new calls into the close
+CALL_FLATTEN_MIN = 23 * 60 + 15  # 23:15 IST: flatten any open shadow call
+CALL_STOP_BUF = 3.0            # buffer beyond 15m invalidation extreme
+CALL_MIN_RISK = 10.0           # minimum stop distance (pts)
+CALL_MAX_RISK = 45.0           # skip wide bars where stop is too far
+CALL_MIN_T1 = 15.0             # minimum T1 distance (pts); half off + stop to BE
+CALL_MIN_T2 = 30.0             # minimum T2 distance (pts); full exit
+CRUDEOILM_PT_INR = 10.0        # Rs 10 per point per 1 CRUDEOILM lot
 
 
 def enabled() -> bool:
@@ -67,6 +76,207 @@ class Candle:
         return self.buy - self.sell
 
 
+class FlowCallTracker:
+    """Shadow / display-only BUY & SELL trade calls from live 15m + 1m order flow agreement.
+
+    Never places real orders or touches any engine book. Tracks Entry, Stop, T1 (half off + stop to BE),
+    T2 (full exit), opposite full-flow flip, and 23:15 EOD flatten, journaling every lifecycle event.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.active: dict[str, Any] | None = None
+        self.today: list[dict[str, Any]] = []
+        self._day: Any = None
+        self._seq: int = 0
+        self._last_entry_bar: str = ""
+        self.status_note: str = "waiting for live FULL-mode ticks"
+
+    def _close_active(self, status: str, exit_px: float, ist: datetime, journal: Any) -> dict[str, Any]:
+        c = dict(self.active or {})
+        sgn = 1 if c["side"] == "BUY" else -1
+        rem_pts = sgn * (exit_px - c["entry"])
+        blended = (0.5 * c["t1_pts"] + 0.5 * rem_pts) if c.get("t1_hit") else rem_pts
+        c["status"] = status
+        c["exit_price"] = round(exit_px, 1)
+        c["closed_at"] = ist.isoformat()
+        c["closed_t"] = int(ist.timestamp())
+        c["realized_pts"] = round(blended, 1)
+        c["realized_inr"] = round(blended * CRUDEOILM_PT_INR, 0)
+        c["live_pts"] = c["realized_pts"]
+        c["live_inr"] = c["realized_inr"]
+        self.today.append(c)
+        self.active = None
+        self.status_note = f"last call {c['side']} {status.lower().replace('_', ' ')} ({c['realized_pts']:+.1f} pts)"
+        journal.record({"event": "FLOW_CALL_CLOSED", **c})
+        return c
+
+    def step(self, flow: "FlowSet", journal: Any, now: datetime) -> bool:
+        """Evaluate live order flow to manage an active call or open a new BUY/SELL call. Returns True if journaled."""
+        ist = now.astimezone(IST_TZ)
+        day = ist.date()
+        mins = ist.hour * 60 + ist.minute
+        with self._lock:
+            if self._day != day:
+                if self.active is not None:
+                    self._close_active("SESSION_ROLL", float(self.active["last_price"]), ist, journal)
+                self.today = []
+                self._day = day
+                self._last_entry_bar = ""
+            tok = flow.token
+            if tok is None:
+                self.status_note = "waiting for active contract"
+                return False
+            f15 = flow.by[15]
+            with f15._lock:
+                p = f15._prev.get(tok)
+                last_t = p["t"] if p else None
+            r15 = f15.read(tok, closed=False)
+            stale = last_t is None or (ist - last_t).total_seconds() > STALE_S
+            px = float(r15["c"]) if r15 and r15.get("c") is not None else None
+            if stale or px is None:
+                if self.active is not None and mins >= CALL_FLATTEN_MIN:
+                    self._close_active("EOD_CLOSE", px or float(self.active["last_price"]), ist, journal)
+                    return True
+                self.status_note = "feed silent — waiting for fresh FULL ticks"
+                return False
+
+            l15, l1 = flow.leans(tok, ist)
+            bar_key = str(r15["start"])
+            sym, _ = flow.contracts.get(tok, (None, None))
+
+            # 1. Manage active call
+            if self.active is not None:
+                c = self.active
+                sgn = 1 if c["side"] == "BUY" else -1
+                pts_now = round(sgn * (px - c["entry"]), 1)
+                c["last_price"] = px
+                c["live_pts"] = round(0.5 * c["t1_pts"] + 0.5 * pts_now, 1) if c["t1_hit"] else pts_now
+                c["live_inr"] = round(c["live_pts"] * CRUDEOILM_PT_INR, 0)
+                c["mfe_pts"] = max(c["mfe_pts"], pts_now)
+                c["mae_pts"] = min(c["mae_pts"], pts_now)
+                changed = False
+                if sgn * (px - c["stop"]) <= 0:
+                    st = "BREAKEVEN" if c["t1_hit"] else "STOPPED"
+                    self._close_active(st, float(c["stop"]), ist, journal)
+                    return True
+                if not c["t1_hit"] and sgn * (px - c["t1"]) >= 0:
+                    c["t1_hit"] = True
+                    c["t1_hit_at"] = ist.isoformat()
+                    c["stop"] = c["entry"]
+                    c["status"] = "T1_HIT"
+                    self.status_note = f"{c['side']} T1 hit @ {c['t1']:.0f} — half booked, stop at breakeven {c['entry']:.0f}"
+                    journal.record({"event": "FLOW_CALL_UPDATE", "update": "T1_HIT", **c})
+                    changed = True
+                if sgn * (px - c["t2"]) >= 0:
+                    self._close_active("T2_HIT", float(c["t2"]), ist, journal)
+                    return True
+                if mins >= CALL_FLATTEN_MIN:
+                    self._close_active("EOD_CLOSE", px, ist, journal)
+                    return True
+                if bar_key != c["bar_start"] and l15 == -sgn and l1 == -sgn:
+                    self._close_active("FLOW_FLIP", px, ist, journal)
+                    return True
+                return changed
+
+            # 2. Look for a new BUY / SELL call (15m + 1m must both agree)
+            if mins < CALL_FIRST_MIN:
+                self.status_note = "waiting until 09:15 IST (opening volatility)"
+                return False
+            if mins > CALL_LAST_MIN:
+                self.status_note = "past 22:45 IST — no new calls today"
+                return False
+            if self._last_entry_bar == bar_key:
+                self.status_note = "already called this 15m candle — waiting for next candle"
+                return False
+            if l15 == 0:
+                self.status_note = f"15m neutral ({r15.get('read', 'waiting')}) — no call"
+                return False
+            if l1 != l15:
+                who = "BUYERS" if l15 > 0 else "SELLERS"
+                self.status_note = f"15m leans {who} ({l15:+d}) — waiting for 1m to confirm"
+                return False
+
+            side = "BUY" if l15 > 0 else "SELL"
+            sgn = l15
+            wrong = r15.get("wrong_if") if r15.get("lean") == l15 else None
+            if wrong is None:
+                cl15 = f15.read(tok, closed=True)
+                if cl15 and cl15.get("lean") == l15:
+                    wrong = cl15.get("wrong_if")
+            if wrong is None:
+                wrong = r15["l"] if sgn > 0 else r15["h"]
+            raw_stop = round(float(wrong) - sgn * CALL_STOP_BUF, 1)
+            risk = round(sgn * (px - raw_stop), 1)
+            if risk > CALL_MAX_RISK:
+                self.status_note = f"{side} confirmed, skipped: stop too far ({risk:.0f} pts > {CALL_MAX_RISK:.0f} max)"
+                return False
+            if risk < CALL_MIN_RISK:
+                risk = CALL_MIN_RISK
+                stop = round(px - sgn * risk, 1)
+            else:
+                stop = raw_stop
+
+            t1_pts = round(max(risk, CALL_MIN_T1), 1)
+            t2_pts = round(max(2.0 * risk, CALL_MIN_T2), 1)
+            t1 = round(px + sgn * t1_pts, 1)
+            t2 = round(px + sgn * t2_pts, 1)
+            self._seq += 1
+            call: dict[str, Any] = {
+                "id": f"of_{ist.strftime('%H%M%S')}_{self._seq}",
+                "side": side,
+                "status": "ACTIVE",
+                "opened_at": ist.isoformat(),
+                "opened_t": int(ist.timestamp()),
+                "bar_start": bar_key,
+                "bar_t": int(datetime.fromisoformat(bar_key).timestamp()),
+                "token": tok,
+                "tradingsymbol": sym,
+                "entry": round(px, 1),
+                "stop": stop,
+                "initial_stop": stop,
+                "t1": t1,
+                "t2": t2,
+                "risk_pts": round(risk, 1),
+                "t1_pts": t1_pts,
+                "t2_pts": t2_pts,
+                "t1_hit": False,
+                "last_price": round(px, 1),
+                "live_pts": 0.0,
+                "live_inr": 0.0,
+                "mfe_pts": 0.0,
+                "mae_pts": 0.0,
+                "reason": r15.get("read") or "",
+                "delta": r15.get("delta"),
+                "delta_ratio": r15.get("delta_ratio"),
+                "book_now": r15.get("book_now"),
+                "oi_change": r15.get("oi_change"),
+                "poc": r15.get("poc"),
+            }
+            self.active = call
+            self._last_entry_bar = bar_key
+            self.status_note = f"{side} call active @ {px:.0f} (SL {stop:.0f}, T1 {t1:.0f}, T2 {t2:.0f})"
+            journal.record({"event": "FLOW_CALL_OPENED", **call})
+            return True
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            closed = list(reversed(self.today))
+            active = dict(self.active) if self.active else None
+            wins = sum(1 for x in closed if x["realized_pts"] > 0)
+            losses = sum(1 for x in closed if x["realized_pts"] < 0)
+            be = sum(1 for x in closed if x["realized_pts"] == 0)
+            net_pts = round(sum(x["realized_pts"] for x in closed), 1)
+            net_inr = round(sum(x["realized_inr"] for x in closed), 0)
+            return {
+                "active": active,
+                "today": closed,
+                "status_note": self.status_note,
+                "stats": {"total": len(closed), "wins": wins, "losses": losses, "be": be,
+                          "net_pts": net_pts, "net_inr": net_inr},
+            }
+
+
 class FlowSet:
     """The same ticks read as 1-minute and 15-minute candles: how the big candle is built, minute by minute."""
 
@@ -81,6 +291,7 @@ class FlowSet:
         self._log_lock = threading.Lock()
         self._signals: deque[dict[str, Any]] = deque(maxlen=30)
         self._calls: deque[dict[str, Any]] = deque(maxlen=30)
+        self.tracker = FlowCallTracker()
 
     def set_contracts(
         self, m1_token: int, m1_symbol: str, m2_token: int | None = None, m2_symbol: str | None = None
@@ -186,15 +397,21 @@ class FlowSet:
                 n += 1
         return n
 
+    def step_calls(self, journal: Any, now: datetime) -> bool:
+        """Update shadow BUY/SELL order flow trade calls from live FULL ticks."""
+        return self.tracker.step(self, journal, now)
+
     def snapshot(self, tok: int | None = None, *, limit_1m: int = 45, limit_15m: int = 64) -> dict[str, Any]:
         """In-memory view-only snapshot for the live dashboard & chart (no Kite or GCS calls)."""
         tok = self.token if tok is None else int(tok)
         with self._log_lock:
             sigs = list(reversed(self._signals))[:15]
             calls = list(reversed(self._calls))[:15]
+        tcalls = self.tracker.snapshot()
         if tok is None:
             return {"enabled": True, "ready": False, "reason": "waiting for active contract",
-                    "recent_signals": sigs, "recent_calls": calls, "series_15m": [], "series_1m": [],
+                    "recent_signals": sigs, "recent_calls": calls, "trade_calls": tcalls,
+                    "series_15m": [], "series_1m": [],
                     "errors": sum(f.errors for f in self.by.values())}
         now = self.clock()
         f15 = self.by[15]
@@ -225,6 +442,7 @@ class FlowSet:
             "series_1m": s1,
             "recent_signals": sigs,
             "recent_calls": calls,
+            "trade_calls": tcalls,
             "errors": sum(f.errors for f in self.by.values()),
         }
 
