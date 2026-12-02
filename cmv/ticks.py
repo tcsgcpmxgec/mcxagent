@@ -15,6 +15,7 @@ import logging
 import threading
 from typing import Any, Callable, Final
 
+from core import order_flow
 from core.freshness import IST_TZ, parse_timestamp
 from data_feed import NoLiveDataError
 
@@ -37,6 +38,10 @@ class PriceStream:
         self._tokens: list[int] = []
         self._ws_token: str = ""
         self.ws_state: str = "NOT_STARTED"
+        # order flow recording (ORDER_FLOW, off by default): FULL-mode ticks carry the book, volume and OI as well as the last price
+        self.flow: Any = None
+        if order_flow.enabled():
+            self.flow = order_flow.FlowSet()
 
     # ---------------------------------------------------------------- WebSocket
     def reset_for_new_session(self) -> None:
@@ -83,7 +88,7 @@ class PriceStream:
                     if old:
                         self._ticker.unsubscribe(old)
                     self._ticker.subscribe(tokens)
-                    self._ticker.set_mode(self._ticker.MODE_LTP, tokens)
+                    self._ticker.set_mode(self._ticker.MODE_FULL if self.flow else self._ticker.MODE_LTP, tokens)
                     self._tokens = list(tokens)
                 return
             is_reconnect = self._ticker is not None
@@ -96,7 +101,7 @@ class PriceStream:
 
             def on_connect(ws: Any, response: Any) -> None:
                 ws.subscribe(self._tokens)
-                ws.set_mode(ws.MODE_LTP, self._tokens)
+                ws.set_mode(ws.MODE_FULL if self.flow else ws.MODE_LTP, self._tokens)
                 self.ws_state = "CONNECTED"
 
             def on_ticks(ws: Any, ticks: list[dict[str, Any]]) -> None:
@@ -106,6 +111,8 @@ class PriceStream:
                         if t.get("last_price"):
                             self._cache[int(t["instrument_token"])] = (float(t["last_price"]), now)
                             self._add_tick(int(t["instrument_token"]), float(t["last_price"]), now)
+                if self.flow is not None:      # after the price is stored; never raises
+                    self.flow.on_ticks(ticks, now)
 
             def on_close(ws: Any, code: Any, reason: Any) -> None:
                 self.ws_state = f"CLOSED ({code})"

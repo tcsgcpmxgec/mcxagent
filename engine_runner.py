@@ -252,6 +252,12 @@ class LiveEngineRunner:
             if pair.m2:
                 legs.append((pair.m2.tradingsymbol, pair.m2.instrument_token))
             self.stream.ensure_subscribed([t for _, t in legs])
+            if self.stream.flow is not None:     # record only: how each candle was made (ORDER_FLOW, off by default)
+                try:
+                    self.stream.flow.token = int(pair.m1.instrument_token)
+                    self.stream.flow.record(self.journal)
+                except Exception as exc:  # noqa: BLE001 - recording must never stop the engine
+                    logger.warning("order flow record failed: %s", exc)
             prices, source = await asyncio.to_thread(self.stream.prices, legs)
         except (NoLiveDataError, ValueError) as exc:
             return self._blocked(sym, STATUS_NO_LIVE_DATA, str(exc))

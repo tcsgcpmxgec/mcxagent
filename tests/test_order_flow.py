@@ -1,0 +1,113 @@
+import os
+import unittest
+from datetime import datetime, timedelta
+from unittest import mock
+from core import order_flow as of
+from core.freshness import IST_TZ
+
+T0 = datetime(2026, 11, 23, 11, 45, tzinfo=IST_TZ)
+
+
+def feed(flow, seq, t0=T0, step=2, v0=1000):
+    """seq: (price, volume since last, who) with who +1 trades at the ask, -1 at the bid."""
+    v = v0
+    prev = seq[0][0]
+    for i, (px, dv, who) in enumerate(seq):
+        v += dv
+        # the book BEFORE this trade is what the previous snapshot showed; put the next trade's side into it
+        nxt = seq[i + 1] if i + 1 < len(seq) else (px, 0, 1)
+        bid, ask = (nxt[0] - 1, nxt[0]) if nxt[2] > 0 else (nxt[0], nxt[0] + 1)
+        flow.on_ticks([{"instrument_token": 1, "last_price": px, "volume_traded": v, "oi": 100 + i,
+                        "depth": {"buy": [{"price": bid, "quantity": 10}], "sell": [{"price": ask, "quantity": 5}]}}],
+                      t0 + timedelta(seconds=step * i))
+        prev = px
+    return flow
+
+
+class OrderFlowTest(unittest.TestCase):
+    def test_off_by_default(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(of.enabled())
+            from cmv.ticks import PriceStream
+            self.assertIsNone(PriceStream(object()).flow)
+
+    def test_buyers_push_price_obeys(self):
+        r = feed(of.OrderFlow(), [(7700 + i, 5, 1) for i in range(40)]).read(1)
+        self.assertGreater(r["delta"], 0)
+        self.assertEqual(r["lean"], 1)
+
+    def test_absorption(self):
+        """Heavy buying at the top, price ends lower: sellers absorbed it."""
+        seq = [(7700 + min(i, 10), 10, 1) for i in range(30)] + [(7710 - i, 1, -1) for i in range(15)]
+        r = feed(of.OrderFlow(), seq).read(1)
+        self.assertGreater(r["delta"], 0)
+        self.assertEqual(r["lean"], -1)
+        self.assertIn("absorbing", r["read"])
+        self.assertIn("trapped at the top", r["read"])
+
+    def test_mirror(self):
+        up = feed(of.OrderFlow(), [(7700 + i, 5, 1) for i in range(40)]).read(1)
+        dn = feed(of.OrderFlow(), [(7700 - i, 5, -1) for i in range(40)]).read(1)
+        self.assertEqual(up["delta"], -dn["delta"])
+        self.assertEqual(up["lean"], -dn["lean"])
+
+    def test_reconnect_gap_and_new_session_are_not_credited(self):
+        f = feed(of.OrderFlow(), [(7700, 5, 1)] * 3)
+        f.on_ticks([{"instrument_token": 1, "last_price": 7701, "volume_traded": 9000}], T0 + timedelta(minutes=5))
+        c = f.cur[1]
+        self.assertLess(c.buy + c.sell, 100)
+        self.assertGreater(c.unknown, 1000)
+        f.on_ticks([{"instrument_token": 1, "last_price": 7701, "volume_traded": 3}], T0 + timedelta(days=1))
+        self.assertEqual(f.cur[1].buy + f.cur[1].sell + f.cur[1].unknown, 0)
+
+    def test_bad_ticks_never_raise(self):
+        f = of.OrderFlow()
+        f.on_ticks([{}, {"instrument_token": "x"}, {"instrument_token": 1, "last_price": 5, "depth": {"buy": [{"price": 1}]}}], T0)
+        self.assertGreater(f.errors, 0)
+
+    def test_new_candle_starts(self):
+        f = feed(of.OrderFlow(), [(7700 + i % 3, 5, 1) for i in range(30)])
+        f.on_ticks([{"instrument_token": 1, "last_price": 7701, "volume_traded": 9999}], T0 + timedelta(minutes=16))
+        self.assertEqual(len(f.done[1]), 1)
+        self.assertIsNotNone(f.read(1, closed=True))
+
+    def test_record_once(self):
+        fs, got = of.FlowSet(), []
+        feed(fs, [(7700 + i % 3, 5, 1) for i in range(90)])
+        j = mock.Mock(record=got.append)
+        n = fs.record(j)
+        self.assertGreaterEqual(n, 2)                      # two closed 1m candles, the 15m one still forming
+        self.assertEqual(fs.record(j), 0)
+        self.assertTrue(all(g["event"] == "ORDER_FLOW" and g["minutes"] == 1 for g in got))
+
+    def test_flow_beside_signal(self):
+        from core.journal import DecisionJournal
+        j, seen = DecisionJournal(), []
+        fs = of.FlowSet()
+        fs.attach(j)
+        fs.clock = lambda: T0 + timedelta(seconds=165)
+        j.add_listener(seen.append)
+        feed(fs, [(7700 + i // 2, 5, 1) for i in range(80)])
+        j.record({"event": "RULEBOOK_DECISION", "book": "rej", "action": "ENTER", "side": "SHORT", "reason": "x"})
+        self.assertFalse([e for e in seen if e["event"] == "FLOW_AT_SIGNAL"])      # token not known yet
+        fs.token = 1
+        for side, want in (("SHORT", "WARNS"), ("LONG", "SUPPORTS")):
+            j.record({"event": "RULEBOOK_DECISION", "book": "rej", "action": "ENTER", "side": side, "reason": "x"})
+            self.assertEqual([e for e in seen if e["event"] == "FLOW_AT_SIGNAL"][-1]["verdict"], want)
+        n = len(seen)
+        j.record({"event": "VER_DECISION", "action": "NONE", "side": None})
+        self.assertEqual(len(seen), n + 1)
+        fs.speak(j, T0 + timedelta(minutes=3))
+        fs.speak(j, T0 + timedelta(minutes=3, seconds=10))
+        self.assertEqual(sum(e["event"] == "FLOW_NOW" for e in seen), 1)
+
+    def test_dead_feed_has_no_opinion(self):
+        fs = feed(of.FlowSet(), [(7700 + i // 4, 5, 1) for i in range(200)])
+        last = T0 + timedelta(seconds=398)
+        self.assertNotEqual(fs.leans(1, last + timedelta(seconds=5)), (0, 0))
+        self.assertEqual(fs.leans(1, last + timedelta(seconds=45)), (0, 0))
+        self.assertEqual(fs.leans(99, last), (0, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()
