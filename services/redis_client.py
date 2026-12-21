@@ -265,6 +265,9 @@ class MemorystoreRedisClient:
     def client(self) -> Any:
         """Lazily initialize the pooled Redis connection or fall back to in-memory store for dry runs."""
         if self._client is None:
+            require_redis = os.getenv("REQUIRE_REDIS", "false").strip().lower() in ("1", "true", "yes", "on")
+            if require_redis and not os.getenv("REDIS_HOST") and self.host == "127.0.0.1":
+                raise RuntimeError("REQUIRE_REDIS is enabled but REDIS_HOST is not configured.")
             if redis is not None:
                 try:
                     pool = redis.ConnectionPool(
@@ -280,8 +283,12 @@ class MemorystoreRedisClient:
                     candidate = redis.Redis(connection_pool=pool)
                     candidate.ping()
                     self._client = candidate
-                except Exception:
+                except Exception as exc:
+                    if require_redis:
+                        raise RuntimeError("Redis is required but the configured server did not pass PING.") from exc
                     self._client = _InMemoryRedisStore()
+            elif require_redis:
+                raise RuntimeError("Redis is required but the redis package is not installed.")
             else:
                 self._client = _InMemoryRedisStore()
         return self._client
