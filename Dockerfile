@@ -30,7 +30,7 @@ RUN pip install --upgrade pip setuptools wheel && \
 FROM python:3.11-slim-bookworm AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/tcsgcpmxgec/mcxagent.git" \
-      org.opencontainers.image.description="MCX Crude Oil Quantitative Engine & Gemini 2.5 Flash AI Council" \
+      org.opencontainers.image.description="MCX crude-oil CMV research and paper-trading platform" \
       com.google.cloud.run.region="asia-south1" \
       com.google.cloud.run.cpu-throttling="false" \
       com.google.cloud.run.min-instances="1"
