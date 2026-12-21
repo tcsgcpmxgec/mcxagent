@@ -1,44 +1,58 @@
-# mcxagent: notes for Claude Code
+# Maintainer notes
 
-Owner: Navaneeth (Coimbatore, India). Works from a browser and Cloud Shell only. Deploys manually.
-This file is a hand-off from a long chat session. Read it first, then the code.
+This file contains repository-level development guidance. Do not put personal
+information, production project identifiers, credentials, or private incident
+notes here.
 
-## What this is
-MCX crude oil (CRUDEOIL / CRUDEOILM) quant engine plus a rule-based "council", running on GCP Cloud Run
-(service `mcxagent-quant-council`, project `mcx01-514711`, region `asia-south1`). Kite Connect for data.
-PAPER trading only (no real money, Rs 20,000 paper account). Runtime LLM is Gemini on Vertex; it is a non-binding audit.
-History + decision journal live in GCS bucket `mcx01-514711-mcx-history` (`journal/YYYY-MM-DD/*.jsonl`).
+## Project summary
 
-## Rules the owner set
-- Live Kite data only. No invented numbers. Fail closed.
-- No rule changes during a live session unless he asks. Merge to `main` only when he says so; deploy is his, from Cloud Shell.
-- Evidence before changes: backtest on stored history, then live paper results and the daily shadow report.
-- Do not put secrets in chat or files. The admin key and Kite API secret were exposed earlier; rotation is pending.
-- Honest reporting: say plainly when something is untested or a result is too small to trust.
+MCX Agent is a Python FastAPI application for MCX crude futures market data,
+research, and paper trading. The CMV strategy is implemented in `cmv/`.
+`engine_runner.py` runs the strategy loop; `main.py` exposes the API and
+dashboard. Kite Connect supplies market data. Redis persists the paper ledger.
+Google Cloud services are optional deployment integrations.
 
-## Engine today (2026-11-17, branch cmv-engine): Curve + Momentum + Volatility, see README.md
-One rule set in cmv/decision.py, used by engine_runner.py (live) and research/cmv_backtest.py (backtest).
-The old quant engine, trend/levels/range/candle/price-action/mtf rules, trade manager and the AI council were deleted
-(git history keeps them). No LLM call on the decision path. Risk limits: MAX_RISK_FRACTION, MAX_DAILY_LOSS_FRACTION,
-one position, kill switch (cooldown, max trades/day and consecutive-loss limits were removed on the owner's instruction).
+## Non-negotiable development rules
 
-## Known limits (2026-11-17)
-- Curve evidence is thin: stored M1+M2 overlap only 19 Oct - 11 Nov 2026 (about 17 sessions). The daily job now stores
-  M1, M2 and M3 so the curve history grows every day. Momentum alone: 62 liquid sessions.
-- Paper capital is PAPER_CAPITAL_INR (default Rs 20,000). At Rs 40,000 the margin assumption (core/costs.py) allows up
-  to 3 CRUDEOILM lots. CRUDEOIL (x100) still rarely fits the risk cap.
-- MAX_RISK_FRACTION defaults to 0.02 in code; with 2 ATR stops that is usually under 1 lot. Live env sets 0.05.
-- KiteTicker cannot restart inside one process: after a new daily login the engine runs on REST quotes until a restart.
-- Costs are about 7-8 points per round trip and are unverified against Kite calculators.
+- Keep `TRADING_MODE=PAPER` in development, tests, CI, and example deployment
+  configuration.
+- Never introduce synthetic, stale, or cached prices into production decision
+  paths. Missing or stale broker data must fail closed.
+- Do not put credentials, tokens, personal account data, or production resource
+  identifiers in source files, tests, fixtures, logs, or documentation.
+- Do not alter strategy parameters or risk rules without tests and a documented
+  backtest comparison.
+- Do not deploy or promote a change to production automatically from a pull
+  request. Production deployments require an explicit maintainer action.
+- Keep a single active engine worker. Multiple application instances can each
+  start an engine loop; horizontal scaling requires a distributed leader lease
+  or a separately deployed worker with singleton coordination.
 
-## Useful commands
-Tests: `python3 -m unittest discover -s tests -t .` (pytest is not installed in Cloud Shell)
-Backtest: see README.md (research/cmv_backtest.py; --variants for the fine-tuning runs).
-Deploy: `gcloud builds submit --config cloudbuild.yaml --project mcx01-514711 --region asia-south1 .` then
-`gcloud run services update mcxagent-quant-council --project mcx01-514711 --region asia-south1 --update-env-vars KEY=VALUE`
-Journal: `gsutil -m cp "gs://mcx01-514711-mcx-history/journal/YYYY-MM-DD/*.jsonl" ~/j/` (CMV_DECISION, CURVE_BAR, PAPER_*).
+## Development
 
-## Open work, in the owner's priority order
-1. Live paper test of the CMV engine; compare with the backtest on the watchdog panel; daily post-market curve report.
-2. Re-run research/cmv_backtest.py as M1/M2/M3 history accumulates; choose the spread method on that evidence.
-3. Backfill continuous daily history from Kite for a longer daily-bias test.
+Install dependencies with `pip install -r requirements.txt`.
+
+Run the full test suite:
+
+```bash
+python -m unittest discover -s tests -t . -v
+```
+
+Build the container:
+
+```bash
+docker build -t mcxagent:local .
+```
+
+Before changing dependencies, use automated dependency updates and run the
+full unit suite plus a container build. Before changing strategy logic, run
+backtests on verified market data and preserve the report with the change.
+
+## Deployment safety
+
+Production requires a durable Redis instance, a private network connection
+where applicable, Secret Manager configuration, least-privilege service
+accounts, a unique deployment environment, and a configured Telegram webhook
+secret when Telegram is enabled. Never silently fall back to an in-memory
+ledger in production. Do not enable live brokerage execution as part of a
+routine code upgrade.
