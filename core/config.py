@@ -55,7 +55,7 @@ class SecretManagerConfigLoader:
             or os.environ.get("GCP_PROJECT_ID")
             or os.environ.get("GOOGLE_CLOUD_PROJECT")
             or os.environ.get("GCLOUD_PROJECT")
-            or "mcx01-514711"
+            or ""
         )
 
         self.project_id: str = resolved_project
@@ -94,6 +94,10 @@ class SecretManagerConfigLoader:
         if env_val:
             logger.debug("Loaded '%s' from environment variable '%s'.", secret_id, primary_env_key)
             return env_val
+
+        if not self.project_id:
+            logger.debug("Skipping Secret Manager lookup for '%s': set GCP_PROJECT_ID or use an environment secret.", secret_id)
+            return None if not required else ""
 
         resource_name = self.build_secret_path(secret_id, version=version)
         try:
