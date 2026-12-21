@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# End-to-End GCP Production Deployment Script for MCX Crude Quant & Audit Council
+# End-to-End GCP Deployment Script for the MCX CMV paper-trading engine
 # Target GCP Project: mcx01-514711
 # Target Region:      asia-south1 (Mumbai)
-# Cloud Run Service:  mcxagent-quant-council
+# Cloud Run Service:  mcxagent-cmv-engine
 # ==============================================================================
 set -euo pipefail
 
@@ -77,7 +77,7 @@ echo "=================================================================="
 gcloud builds submit \
   --config=cloudbuild.yaml \
   --project="${PROJECT_ID}" \
-  --substitutions=_REGION="${REGION}",_SERVICE_NAME="${SERVICE_NAME}",_AR_REPO="${AR_REPO}",_MIN_INSTANCES="1",_MAX_INSTANCES="3",_CONCURRENCY="80"
+  --substitutions=_REGION="${REGION}",_SERVICE_NAME="${SERVICE_NAME}",_AR_REPO="${AR_REPO}",_MIN_INSTANCES="1",_MAX_INSTANCES="1",_CONCURRENCY="80"
 
 echo "=================================================================="
 echo "6. Verifying Live Cloud Run Service URL & Health Endpoints"
