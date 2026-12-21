@@ -75,7 +75,8 @@ def _initialize_cold_start_services() -> None:
     project_id = (
         os.getenv("GCP_PROJECT_ID")
         or os.getenv("GOOGLE_CLOUD_PROJECT")
-        or "mcx01-514711"
+        or os.getenv("GCLOUD_PROJECT")
+        or ""
     )
     try:
         runtime.config = get_config(project_id=project_id, allow_env_fallback=True)
@@ -93,7 +94,7 @@ def _initialize_cold_start_services() -> None:
 
     runtime.redis_client = MemorystoreRedisClient()
     runtime.redis_client.initialize_paper_ledger(force_reset=False)
-    runtime.telemetry_logger = FirestoreBigQueryLogger(project_id=project_id)
+    runtime.telemetry_logger = FirestoreBigQueryLogger(project_id=project_id or None)
     runtime.broker_executor = get_broker_executor(redis_client=runtime.redis_client)
     _ = gemini_key  # Gemini is used only by the optional, non-blocking pre/post-market summaries (market_routines)
     runtime.telegram_bot = TelegramSignalBot(
