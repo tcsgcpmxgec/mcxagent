@@ -633,8 +633,18 @@ async def execute_broker_order_endpoint(payload: dict[str, Any]) -> dict[str, An
 
 @app.post("/telegram/webhook", status_code=status.HTTP_200_OK)
 @app.post("/api/v1/telegram/webhook", status_code=status.HTTP_200_OK)
-async def telegram_webhook_handler(update: dict[str, Any]) -> dict[str, Any]:
-    """Telegram webhook endpoint handling manual operator approval ([ ✅ Execute via Broker ] / [ ❌ Dismiss ])."""
+async def telegram_webhook_handler(
+    update: dict[str, Any],
+    x_telegram_bot_api_secret_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Telegram webhook endpoint; reject requests unless Telegram's configured secret token matches."""
+    controller = get_telegram_controller()
+    if not controller.verify_webhook_secret(x_telegram_bot_api_secret_token):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid or unconfigured Telegram webhook secret token.",
+        )
+
     redis_client = _ensure_redis_client()
     cb_data = str((update.get("callback_query") or {}).get("data", ""))
     if cb_data.startswith("execute_broker:") or cb_data.startswith("dismiss:"):
@@ -643,7 +653,10 @@ async def telegram_webhook_handler(update: dict[str, Any]) -> dict[str, Any]:
             broker_executor=runtime.broker_executor,
             telemetry_logger=runtime.telemetry_logger,
         )
-        return await controller.process_webhook_update(update)
+        return await controller.process_webhook_update(
+            update,
+            secret_token_header=x_telegram_bot_api_secret_token,
+        )
     if runtime.telegram_bot is None:
         runtime.telegram_bot = TelegramSignalBot(redis_client=redis_client)
     return await runtime.telegram_bot.handle_webhook_update(update)
