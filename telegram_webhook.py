@@ -225,7 +225,9 @@ class TelegramControlService:
         """Constant-time verification of `X-Telegram-Bot-Api-Secret-Token` when configured."""
         expected = self.webhook_secret or os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
         if not expected:
-            return True
+            # Never accept unauthenticated webhook traffic. Configure TELEGRAM_WEBHOOK_SECRET
+            # in the runtime secret store before registering this endpoint with Telegram.
+            return False
         if not header_secret:
             return False
         return hmac.compare_digest(expected.encode("utf-8"), header_secret.encode("utf-8"))
