@@ -116,3 +116,26 @@ class TelegramWebhookFailClosedTests(unittest.TestCase):
         self.assertTrue(service.verify_webhook_secret("expected-secret"))
         self.assertFalse(service.verify_webhook_secret(None))
         self.assertFalse(service.verify_webhook_secret("wrong-secret"))
+
+
+    def test_webhook_routes_reject_missing_secret(self):
+        with mock.patch.dict("os.environ", {
+            "APP_ENV": "test",
+            "ADMIN_API_KEY": "test-key",
+            "TELEGRAM_WEBHOOK_SECRET": "",
+        }):
+            for path in ("/api/telegram/webhook", "/telegram/webhook", "/api/v1/telegram/webhook"):
+                response = self.c.post(path, json={"message": {"text": "/status"}})
+                self.assertEqual(response.status_code, 403, path)
+
+    def test_required_redis_does_not_fall_back_to_memory(self):
+        from services.redis_client import MemorystoreRedisClient
+
+        with mock.patch.dict("os.environ", {
+            "APP_ENV": "production",
+            "REQUIRE_REDIS": "true",
+            "REDIS_HOST": "",
+        }):
+            client = MemorystoreRedisClient(host="127.0.0.1", port=1)
+            with self.assertRaises(RuntimeError):
+                _ = client.client
