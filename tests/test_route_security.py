@@ -97,3 +97,22 @@ class RedisHonestyTests(unittest.TestCase):
                                           session={"session_state": "ACTIVE"}, contracts={}, levels={}, news={"status": "OK"},
                                           redis_backend="IN_MEMORY_FALLBACK")
         self.assertTrue(any("in-memory fallback" in w for w in rep["warnings"]))
+
+
+
+class TelegramWebhookFailClosedTests(unittest.TestCase):
+    def test_missing_webhook_secret_is_rejected(self):
+        from telegram_webhook import TelegramControlService
+
+        service = TelegramControlService(webhook_secret="")
+        with mock.patch.dict("os.environ", {"TELEGRAM_WEBHOOK_SECRET": ""}):
+            self.assertFalse(service.verify_webhook_secret(None))
+            self.assertFalse(service.verify_webhook_secret("attacker-supplied-value"))
+
+    def test_configured_webhook_secret_must_match(self):
+        from telegram_webhook import TelegramControlService
+
+        service = TelegramControlService(webhook_secret="expected-secret")
+        self.assertTrue(service.verify_webhook_secret("expected-secret"))
+        self.assertFalse(service.verify_webhook_secret(None))
+        self.assertFalse(service.verify_webhook_secret("wrong-secret"))
